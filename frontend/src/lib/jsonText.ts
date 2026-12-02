@@ -63,3 +63,20 @@ function lineColumn(text: string, position: number): { line: number; column: num
   const lines = before.split("\n")
   return { line: lines.length, column: (lines[lines.length - 1]?.length ?? 0) + 1 }
 }
+
+/**
+ * Pretty-print a string whose contents are a JSON object or array. Returns null
+ * for plain text, invalid JSON and JSON primitives so only embedded documents
+ * are reformatted in previews.
+ */
+export function prettyJSONString(value: string): string | null {
+  const text = value.trim()
+  if (!text.startsWith("{") && !text.startsWith("[")) return null
+  try {
+    const parsed: unknown = JSON.parse(text)
+    if (parsed === null || typeof parsed !== "object") return null
+    return JSON.stringify(parsed, null, 2)
+  } catch {
+    return null
+  }
+}

@@ -1250,9 +1250,11 @@ export function DocumentsTab({
 
   return (
     <div ref={rootRef} className="flex h-full min-h-0 flex-col">
-      {/* Toolbar */}
-      <div className="shrink-0 space-y-2 border-b p-3">
-        <DocumentsFilterBar
+      {/* Toolbar: query controls and secondary tools share one wrapping row so
+          the table starts as high as possible. */}
+      <div className="shrink-0 border-b px-3 py-2">
+        <div className="flex flex-wrap items-center gap-2">
+          <DocumentsFilterBar
           value={filter}
           onApply={(next) => {
             setFilter(next)
@@ -1288,7 +1290,7 @@ export function DocumentsTab({
         />
 
         {/* Secondary query tools, grouped and scrollable on narrow screens. */}
-        <div className="scrollbar-thin flex items-center gap-1.5 overflow-x-auto pb-0.5">
+        <div className="scrollbar-thin flex min-w-0 max-w-full items-center gap-1.5 overflow-x-auto sm:border-l sm:pl-2">
           <RecentQueries
             items={recentFilters}
             favorites={favoriteFilters}
@@ -1384,9 +1386,10 @@ export function DocumentsTab({
             sortProjectionActive={sortActive || projectionActive}
           />
         </div>
+        </div>
 
         {filterActive || sortActive || projectionActive || queryDirty ? (
-          <div className="flex flex-wrap items-center gap-1.5">
+          <div className="mt-2 flex flex-wrap items-center gap-1.5">
             {filterActive ? (
               <QueryChip
                 label={t("docs.filterChip")}
@@ -1422,7 +1425,7 @@ export function DocumentsTab({
           </div>
         ) : null}
 
-        {loading ? <AsyncProgress active label={t("docs.loading")} /> : null}
+        {loading ? <AsyncProgress active label={t("docs.loading")} className="mt-2" /> : null}
       </div>
 
       <div ref={splitRef} className="relative flex min-h-0 flex-1">

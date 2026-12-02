@@ -37,6 +37,9 @@ export interface DocumentsFilterBarProps {
 /**
  * Owns the draft MQL filter text so typing does not re-render the document
  * table. The draft is committed with Run, Ctrl/Cmd+Enter or plain Enter.
+ *
+ * The returned elements are flex items: DocumentsTab lays them out in a single
+ * wrapping toolbar row together with the secondary query tools.
  */
 export function DocumentsFilterBar({
   value,
@@ -114,105 +117,90 @@ export function DocumentsFilterBar({
 
   return (
     <>
-      <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
-        <span
-          className="border-primary/30 bg-primary/5 text-primary rounded border px-1.5 py-0.5 font-mono text-[10px] font-semibold tracking-wider"
-          title={t("mql.entryHint")}
-        >
-          MQL
-        </span>
-        <span className="text-muted-foreground hidden text-[11px] sm:inline">
-          {t("mql.entryHint")}
-        </span>
-        {!error && hasFilter ? (
-          <span className="text-[11px] text-emerald-600 dark:text-emerald-400">
-            {t("mql.valid")}
-          </span>
-        ) : null}
-        <div className="ml-auto flex items-center gap-1">
-          <Button
-            variant="ghost"
-            size="sm"
-            className="h-7 px-2 text-[11px]"
-            onClick={onOpenBuilder}
-            title={t("filter.builder")}
-          >
-            <ListFilter className="size-3.5" /> {t("filter.visual")}
-          </Button>
-          <Button
-            variant="ghost"
-            size="sm"
-            className="h-7 px-2 text-[11px]"
-            onClick={formatDraft}
-            disabled={Boolean(error)}
-            title={t("docs.formatQuery")}
-          >
-            <Braces className="size-3.5" /> {t("docs.format")}
-          </Button>
-        </div>
-      </div>
+      <span
+        className="border-primary/30 bg-primary/5 text-primary shrink-0 rounded border px-1.5 py-0.5 font-mono text-[10px] font-semibold tracking-wider"
+        title={t("mql.entryHint")}
+      >
+        MQL
+      </span>
 
-      <div className="flex flex-wrap items-center gap-2">
-        <div className="relative min-w-[12rem] flex-1 basis-full sm:basis-auto">
-          <MongoFilterEditor
-            value={draft}
-            onChange={setDraft}
-            onKeyDown={(event) => {
-              if (event.key !== "Enter" || event.shiftKey) return
-              event.preventDefault()
-              apply()
-            }}
-            placeholder={t("docs.filterPlaceholder")}
-            suggestions={suggestions}
-          />
-        </div>
-        {loading ? (
-          <Button variant="outline" onClick={onCancel} title={t("docs.cancelQuery")}>
-            <Ban /> {t("docs.cancelQuery")}
-          </Button>
-        ) : (
-          <Button
-            data-testid="documents-run"
-            onClick={apply}
-            disabled={Boolean(error)}
-            title={error ? `${t("docs.invalidJson")}: ${error}` : t("docs.runShortcut")}
-          >
-            <Play /> {t("common.run")}
-          </Button>
-        )}
-        <Button
-          variant="outline"
-          size="icon"
-          onClick={onClear}
-          disabled={!hasFilter || loading}
-          title={t("mql.clear")}
-          aria-label={t("mql.clear")}
-          data-testid="documents-clear"
-        >
-          <Eraser />
-        </Button>
-        <Button
-          variant="outline"
-          size="icon"
-          onClick={onRefresh}
-          title={t("common.refresh")}
-          aria-label={t("common.refresh")}
-          data-testid="documents-refresh"
-        >
-          <RefreshCw className={cn(loading && "animate-spin")} />
-        </Button>
-        <Button
-          className="ml-auto sm:ml-0"
-          onClick={onInsert}
-          disabled={readOnly}
-          title={readOnly ? t("docs.readonlyTip") : t("docs.insertTitle")}
-        >
-          <Plus /> {t("docs.insert")}
-        </Button>
+      <div className="relative min-w-[12rem] flex-1 basis-full sm:basis-auto">
+        <MongoFilterEditor
+          value={draft}
+          onChange={setDraft}
+          onKeyDown={(event) => {
+            if (event.key !== "Enter" || event.shiftKey) return
+            event.preventDefault()
+            apply()
+          }}
+          placeholder={t("docs.filterPlaceholder")}
+          suggestions={suggestions}
+        />
       </div>
+      <Button
+        variant="outline"
+        size="icon"
+        onClick={onOpenBuilder}
+        title={t("filter.builder")}
+        aria-label={t("filter.visual")}
+      >
+        <ListFilter />
+      </Button>
+      <Button
+        variant="outline"
+        size="icon"
+        onClick={formatDraft}
+        disabled={Boolean(error)}
+        title={t("docs.formatQuery")}
+        aria-label={t("docs.format")}
+      >
+        <Braces />
+      </Button>
+      {loading ? (
+        <Button variant="outline" onClick={onCancel} title={t("docs.cancelQuery")}>
+          <Ban /> {t("docs.cancelQuery")}
+        </Button>
+      ) : (
+        <Button
+          data-testid="documents-run"
+          onClick={apply}
+          disabled={Boolean(error)}
+          title={error ? `${t("docs.invalidJson")}: ${error}` : t("docs.runShortcut")}
+        >
+          <Play /> {t("common.run")}
+        </Button>
+      )}
+      <Button
+        variant="outline"
+        size="icon"
+        onClick={onClear}
+        disabled={!hasFilter || loading}
+        title={t("mql.clear")}
+        aria-label={t("mql.clear")}
+        data-testid="documents-clear"
+      >
+        <Eraser />
+      </Button>
+      <Button
+        variant="outline"
+        size="icon"
+        onClick={onRefresh}
+        title={t("common.refresh")}
+        aria-label={t("common.refresh")}
+        data-testid="documents-refresh"
+      >
+        <RefreshCw className={cn(loading && "animate-spin")} />
+      </Button>
+      <Button
+        onClick={onInsert}
+        disabled={readOnly}
+        title={readOnly ? t("docs.readonlyTip") : t("docs.insertTitle")}
+      >
+        <Plus /> {t("docs.insert")}
+      </Button>
 
       {error ? (
-        <div className="flex flex-wrap items-start gap-2">
+        <div className="flex w-full flex-wrap items-start gap-2">
           <p className="text-destructive flex min-w-0 flex-1 items-start gap-1.5 text-xs" role="alert">
             <AlertCircle className="mt-0.5 size-3.5 shrink-0" />
             <span className="min-w-0 break-words">

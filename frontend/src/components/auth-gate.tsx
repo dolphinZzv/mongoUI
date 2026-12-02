@@ -12,6 +12,7 @@ import {
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { LanguageToggle } from "@/components/language-toggle"
+import { Logo } from "@/components/logo"
 import { api } from "@/lib/api"
 import { useI18n } from "@/lib/i18n"
 import type { AuthSetup, AuthStatus, AuthRole } from "@/lib/types"
@@ -112,9 +113,7 @@ function AuthLayout({
       <Card className="w-full max-w-md">
         <CardHeader>
           <div className="mb-1 flex items-center justify-between">
-            <div className="from-primary to-chart-2 flex size-8 items-center justify-center rounded-md bg-gradient-to-br text-sm font-bold text-white">
-              M
-            </div>
+            <Logo className="size-8" />
             <LanguageToggle />
           </div>
           <CardTitle>{title}</CardTitle>

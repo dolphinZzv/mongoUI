@@ -11,6 +11,7 @@ import { toast } from "sonner"
 
 import { useAuth } from "@/components/auth-gate"
 import { AliasDialog } from "@/components/alias-dialog"
+import { Logo } from "@/components/logo"
 import { ConnectionTree } from "@/components/sidebar/connection-tree"
 import { PinnedSection, type PinnedNavItem } from "@/components/sidebar/pinned-section"
 import { Button } from "@/components/ui/button"
@@ -512,9 +513,7 @@ export function AppSidebar({
   return (
     <div className="bg-sidebar text-sidebar-foreground flex h-full min-h-0 flex-col border-r" data-testid="sidebar">
       <div className="flex h-14 shrink-0 items-center gap-2 border-b px-3">
-        <div className="from-primary to-chart-2 flex size-7 items-center justify-center rounded-md bg-gradient-to-br text-xs font-bold text-white">
-          M
-        </div>
+        <Logo className="size-7" label={null} />
         <span className="font-semibold tracking-tight">MongoUI</span>
         <div className="ml-auto flex items-center gap-1">
           {canManageConnections ? (

@@ -1,7 +1,8 @@
 import type { ReactNode } from "react"
-import { Database, Keyboard, Leaf, Plus, Search, Server, Table2 } from "lucide-react"
+import { Database, Keyboard, Plus, Search, Server, Table2 } from "lucide-react"
 
 import { Button } from "@/components/ui/button"
+import { Logo } from "@/components/logo"
 import { useI18n } from "@/lib/i18n"
 import type { Connection } from "@/lib/types"
 
@@ -26,9 +27,7 @@ export function WelcomeScreen({
   return (
     <div className="scrollbar-thin h-full overflow-auto">
       <div className="mx-auto flex max-w-3xl flex-col items-center justify-center px-6 py-20 text-center">
-        <div className="from-primary to-chart-2 mb-6 flex size-14 items-center justify-center rounded-2xl bg-gradient-to-br shadow-lg">
-          <Leaf className="size-7 text-white" />
-        </div>
+        <Logo className="mb-6 size-14 shadow-lg" label={null} />
         <h1 className="text-3xl font-semibold tracking-tight">MongoUI</h1>
         <p className="text-muted-foreground mt-3 max-w-xl text-sm">{t("app.tagline")}</p>
 

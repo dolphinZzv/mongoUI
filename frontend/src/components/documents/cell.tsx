@@ -3,6 +3,7 @@ import * as React from "react"
 import { Checkbox } from "@/components/ui/checkbox"
 import { Input } from "@/components/ui/input"
 import { Switch } from "@/components/ui/switch"
+import { excludeValue, filterByField, filterByValue } from "@/lib/cellQuery"
 import { findDictionaryEntry } from "@/lib/columnDictionary"
 import { formatDateValue, formatDurationValue } from "@/lib/columnRender"
 import { useDateTimeZone } from "@/lib/dateTime"
@@ -277,9 +278,11 @@ interface CellContextMenuProps {
   document: MongoDocument
   onCopy: (text: string) => void
   onEdit?: () => void
+  /** Apply a filter derived from this cell; `only` replaces the filter. */
+  onQuery?: (condition: Record<string, unknown>, mode: "add" | "only") => void
 }
 
-/** Right-click menu for a table cell: copy value / JSON / field / _id / $set. */
+/** Right-click menu for a table cell: filter, copy, edit. */
 export function CellContextMenu({
   x,
   y,
@@ -288,17 +291,67 @@ export function CellContextMenu({
   document,
   onCopy,
   onEdit,
+  onQuery,
 }: CellContextMenuProps) {
   const { t } = useI18n()
+  const menuRef = React.useRef<HTMLDivElement>(null)
+  const [position, setPosition] = React.useState({ top: y, left: x })
+
+  // Keep the menu inside the viewport when the user right-clicks near an edge.
+  React.useLayoutEffect(() => {
+    const menu = menuRef.current
+    if (!menu) return
+    const margin = 8
+    const rect = menu.getBoundingClientRect()
+    setPosition({
+      top: Math.max(margin, Math.min(y, window.innerHeight - rect.height - margin)),
+      left: Math.max(margin, Math.min(x, window.innerWidth - rect.width - margin)),
+    })
+  }, [column, value, x, y])
+
   const item =
     "hover:bg-accent/50 flex w-full items-center rounded px-2 py-1.5 text-left text-sm"
 
   return (
     <div
+      ref={menuRef}
       data-cell-menu
-      style={{ top: y, left: x }}
+      style={{ top: position.top, left: position.left }}
       className="bg-popover text-popover-foreground fixed z-50 min-w-44 rounded-md border p-1 shadow-md"
     >
+      {onQuery ? (
+        <>
+          <button
+            type="button"
+            onClick={() => onQuery(filterByValue(column, value), "add")}
+            className={item}
+          >
+            {t("docs.filterByValue")}
+          </button>
+          <button
+            type="button"
+            onClick={() => onQuery(filterByValue(column, value), "only")}
+            className={item}
+          >
+            {t("docs.onlyThisValue")}
+          </button>
+          <button
+            type="button"
+            onClick={() => onQuery(excludeValue(column, value), "add")}
+            className={item}
+          >
+            {t("docs.excludeThisValue")}
+          </button>
+          <button
+            type="button"
+            onClick={() => onQuery(filterByField(column), "add")}
+            className={item}
+          >
+            {t("docs.filterByField")}
+          </button>
+          <div className="bg-border -mx-1 my-1 h-px" />
+        </>
+      ) : null}
       {onEdit ? (
         <>
           <button type="button" onClick={onEdit} className={item}>

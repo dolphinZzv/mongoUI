@@ -25,6 +25,7 @@ import { DocumentsMoreMenu } from "@/components/documents/documents-more-menu"
 import { SortProjectionDialog } from "@/components/documents/sort-projection-dialog"
 import { ViewsMenu } from "@/components/documents/views-menu"
 import { api } from "@/lib/api"
+import { mergeFilter } from "@/lib/cellQuery"
 import { useRecentQueries } from "@/hooks/useRecentQueries"
 import { useDocumentsQuery } from "@/hooks/useDocumentsQuery"
 import { useFrozenColumns } from "@/hooks/useFrozenColumns"
@@ -562,6 +563,17 @@ export function DocumentsTab({
       )
     },
     [t],
+  )
+
+  const applyCellQuery = React.useCallback(
+    (condition: Record<string, unknown>, mode: "add" | "only") => {
+      const next =
+        mode === "only" ? JSON.stringify(condition, null, 2) : mergeFilter(filter, condition)
+      setCellMenu(null)
+      setFilter(next)
+      void load({ skip: 0, filter: next })
+    },
+    [filter, load, setFilter],
   )
 
   const copyText = React.useCallback(
@@ -1591,6 +1603,7 @@ export function DocumentsTab({
           value={cellValue}
           document={cellDoc}
           onCopy={copyCellMenu}
+          onQuery={applyCellQuery}
           onEdit={
             canEditCell(cellMenu.row, cellMenu.column)
               ? () => beginInlineEdit(cellMenu.row, cellMenu.column)

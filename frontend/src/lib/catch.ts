@@ -45,16 +45,15 @@ function flushPending() {
 
 export async function initCatch() {
   if (typeof window === "undefined" || !baseURL || !ingestKey || window.Catch) return
-  // The server-side switch is authoritative; an unreachable endpoint keeps the
-  // build-time default so older deployments keep working.
+  // Error tracking is opt-in: the server must explicitly report that the admin
+  // enabled it. An unreachable endpoint or an older server leaves it off.
   try {
     const res = await fetch("/api/telemetry", { cache: "no-store", credentials: "same-origin" })
-    if (res.ok) {
-      const body = (await res.json()) as { data?: { errorTracking?: boolean }; errorTracking?: boolean }
-      if ((body.data?.errorTracking ?? body.errorTracking) === false) return
-    }
+    if (!res.ok) return
+    const body = (await res.json()) as { data?: { errorTracking?: boolean }; errorTracking?: boolean }
+    if ((body.data?.errorTracking ?? body.errorTracking) !== true) return
   } catch {
-    /* keep the build-time default */
+    return
   }
   const script = document.createElement("script")
   script.src = `${baseURL}/catch-sdk.js`

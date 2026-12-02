@@ -546,7 +546,7 @@ export function SettingsDialog({ authEnabled, onFeedback }: SettingsDialogProps)
                       description={t("settings.errorTrackingDesc")}
                       control={
                         <Switch
-                          checked={errorTracking ?? true}
+                          checked={errorTracking ?? false}
                           disabled={savingErrorTracking}
                           onCheckedChange={(value) => void toggleErrorTracking(value)}
                         />

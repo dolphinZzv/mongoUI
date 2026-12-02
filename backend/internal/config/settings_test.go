@@ -409,3 +409,26 @@ func TestConcurrentSettingsPersistKeepsValidJSON(t *testing.T) {
 		t.Fatalf("reload: %v", err)
 	}
 }
+
+func TestErrorTrackingDefaultsOffAndPersists(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "settings.json")
+
+	s, err := LoadSettings(path, DefaultMCPSettings())
+	if err != nil {
+		t.Fatalf("load: %v", err)
+	}
+	if s.GetErrorTracking() {
+		t.Fatal("error tracking should default to off")
+	}
+	if err := s.SetErrorTracking(true); err != nil {
+		t.Fatalf("set: %v", err)
+	}
+
+	reloaded, err := LoadSettings(path, DefaultMCPSettings())
+	if err != nil {
+		t.Fatalf("reload: %v", err)
+	}
+	if !reloaded.GetErrorTracking() {
+		t.Fatal("explicitly enabled error tracking should persist")
+	}
+}

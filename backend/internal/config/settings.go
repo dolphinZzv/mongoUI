@@ -219,7 +219,7 @@ var ErrSavedQueriesConflict = errors.New("saved queries were changed by someone 
 // when no path has been configured.
 func NewSettings(mcp MCPSettings) *Settings {
 	return &Settings{
-		ErrorTracking:       true,
+		ErrorTracking:       false,
 		MCP:                 mcp,
 		Update:              DefaultUpdateSettings(),
 		Aliases:             emptyAliases(),

@@ -1,5 +1,5 @@
 import * as React from "react"
-import { AlertCircle, Ban, Braces, Eraser, Play, Plus, RefreshCw, Sparkles } from "lucide-react"
+import { AlertCircle, Ban, Play, Plus, RefreshCw, Sparkles } from "lucide-react"
 import { toast } from "sonner"
 
 import { MongoFilterEditor } from "@/components/mongo-filter-editor"
@@ -7,6 +7,11 @@ import { Button } from "@/components/ui/button"
 import { useI18n } from "@/lib/i18n"
 import { jsonObjectError } from "@/lib/jsonText"
 import { cn } from "@/lib/utils"
+
+export interface DocumentsFilterBarActions {
+  format: () => void
+  clear: () => void
+}
 
 export interface DocumentsFilterBarProps {
   /** The applied filter, mirrored from the query hook. */
@@ -20,8 +25,8 @@ export interface DocumentsFilterBarProps {
   /** Sort/projection errors from the query hook; filter errors are local. */
   queryError: string | null
   suggestions: string[]
-  /** Reset the filter to the match-all document. */
-  onClear: () => void
+  /** Exposes draft actions to the toolbar's overflow menu. */
+  actionsRef?: { current: DocumentsFilterBarActions | null }
   /** Ask the configured BYOK model to repair an invalid MQL draft. */
   onFixWithAI: (query: string, error: string) => Promise<string>
   /** Restored draft, e.g. when returning to a collection tab. */
@@ -49,7 +54,7 @@ export function DocumentsFilterBar({
   onInsert,
   queryError,
   suggestions,
-  onClear,
+  actionsRef,
   onFixWithAI,
   initialDraft,
   draftStorageKey,
@@ -82,21 +87,37 @@ export function DocumentsFilterBar({
 
   const draftError = jsonObjectError(draft)
   const error = draftError ?? queryError
-  const hasFilter = draft.trim() !== "" && draft.trim() !== "{}"
 
   const apply = React.useCallback(() => {
     if (draftError) return
     onApply(draft)
   }, [draft, draftError, onApply])
 
-  const formatDraft = () => {
+  const formatDraft = React.useCallback(() => {
     if (draftError) return
     try {
       setDraft(JSON.stringify(JSON.parse(draft.trim() || "{}"), null, 2))
     } catch {
       /* the inline error already explains the problem */
     }
-  }
+  }, [draft, draftError])
+
+  // Clearing should also discard an unapplied draft, not just reset the filter
+  // that is currently applied.
+  const clearDraft = React.useCallback(() => {
+    setDraft("{}")
+    onApply("{}")
+  }, [onApply])
+
+  // The toolbar only keeps Run/Refresh/Insert; format and clear live in the
+  // "..." menu, so expose the draft actions to that menu.
+  React.useEffect(() => {
+    if (!actionsRef) return
+    actionsRef.current = { format: formatDraft, clear: clearDraft }
+    return () => {
+      actionsRef.current = null
+    }
+  }, [actionsRef, clearDraft, formatDraft])
 
   const fixWithAI = async () => {
     if (!draftError || fixing) return
@@ -134,16 +155,6 @@ export function DocumentsFilterBar({
           suggestions={suggestions}
         />
       </div>
-      <Button
-        variant="outline"
-        size="icon"
-        onClick={formatDraft}
-        disabled={Boolean(error)}
-        title={t("docs.formatQuery")}
-        aria-label={t("docs.format")}
-      >
-        <Braces />
-      </Button>
       {loading ? (
         <Button variant="outline" onClick={onCancel} title={t("docs.cancelQuery")}>
           <Ban /> {t("docs.cancelQuery")}
@@ -158,17 +169,6 @@ export function DocumentsFilterBar({
           <Play /> {t("common.run")}
         </Button>
       )}
-      <Button
-        variant="outline"
-        size="icon"
-        onClick={onClear}
-        disabled={!hasFilter || loading}
-        title={t("mql.clear")}
-        aria-label={t("mql.clear")}
-        data-testid="documents-clear"
-      >
-        <Eraser />
-      </Button>
       <Button
         variant="outline"
         size="icon"

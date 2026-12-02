@@ -278,11 +278,13 @@ interface CellContextMenuProps {
   document: MongoDocument
   onCopy: (text: string) => void
   onEdit?: () => void
+  /** Hide this column from the table (restore from the columns picker). */
+  onHide?: () => void
   /** Apply a filter derived from this cell; `only` replaces the filter. */
   onQuery?: (condition: Record<string, unknown>, mode: "add" | "only") => void
 }
 
-/** Right-click menu for a table cell: filter, copy, edit. */
+/** Right-click menu for a table cell: filter, hide, copy, edit. */
 export function CellContextMenu({
   x,
   y,
@@ -291,6 +293,7 @@ export function CellContextMenu({
   document,
   onCopy,
   onEdit,
+  onHide,
   onQuery,
 }: CellContextMenuProps) {
   const { t } = useI18n()
@@ -349,9 +352,14 @@ export function CellContextMenu({
           >
             {t("docs.filterByField")}
           </button>
-          <div className="bg-border -mx-1 my-1 h-px" />
         </>
       ) : null}
+      {onHide ? (
+        <button type="button" onClick={onHide} className={item}>
+          {t("docs.hideColumn")}
+        </button>
+      ) : null}
+      {onQuery || onHide ? <div className="bg-border -mx-1 my-1 h-px" /> : null}
       {onEdit ? (
         <>
           <button type="button" onClick={onEdit} className={item}>

@@ -17,7 +17,10 @@ import { ColumnsPicker } from "@/components/documents/columns-picker"
 import { DocumentsPagination } from "@/components/documents/documents-pagination"
 import { CellContextMenu } from "@/components/documents/cell"
 import { DocumentsDialogs, type DeleteConfirm, type EditingState } from "@/components/documents/documents-dialogs"
-import { DocumentsFilterBar } from "@/components/documents/documents-filter-bar"
+import {
+  DocumentsFilterBar,
+  type DocumentsFilterBarActions,
+} from "@/components/documents/documents-filter-bar"
 import { ColumnColorsDialog } from "@/components/documents/column-colors-dialog"
 import { DocumentsChartPane } from "@/components/documents/documents-chart-pane"
 import { DocumentsResults } from "@/components/documents/documents-results"
@@ -142,6 +145,7 @@ export function DocumentsTab({
   const splitRef = React.useRef<HTMLDivElement>(null)
   const chartResizeCleanupRef = React.useRef<(() => void) | null>(null)
   const [builderOpen, setBuilderOpen] = React.useState(false)
+  const filterActionsRef = React.useRef<DocumentsFilterBarActions | null>(null)
   const [cellMenu, setCellMenu] = React.useState<{
     x: number
     y: number
@@ -1279,10 +1283,7 @@ export function DocumentsTab({
           onInsert={() => setEditing({ mode: "insert" })}
           queryError={queryError}
           suggestions={mqlFields}
-          onClear={() => {
-            setFilter("{}")
-            void load({ skip: 0, filter: "{}" })
-          }}
+          actionsRef={filterActionsRef}
           initialDraft={initialFilterDraft}
           draftStorageKey={draftStorageKey}
           onDirtyChange={onDirtyChange}
@@ -1384,6 +1385,8 @@ export function DocumentsTab({
             }}
             onCopyCollection={() => setCopyOpen(true)}
             onOpenBuilder={() => setBuilderOpen(true)}
+            onFormatFilter={() => filterActionsRef.current?.format()}
+            onClearFilter={() => filterActionsRef.current?.clear()}
             onChart={openChart}
             onCopyMongo={() =>
               copyText(toFindJS(collection, { filter, sort, projection, skip, limit }))
@@ -1604,6 +1607,10 @@ export function DocumentsTab({
           document={cellDoc}
           onCopy={copyCellMenu}
           onQuery={applyCellQuery}
+          onHide={() => {
+            setColumnHidden(cellMenu.column, true)
+            setCellMenu(null)
+          }}
           onEdit={
             canEditCell(cellMenu.row, cellMenu.column)
               ? () => beginInlineEdit(cellMenu.row, cellMenu.column)

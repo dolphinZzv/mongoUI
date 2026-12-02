@@ -1279,7 +1279,6 @@ export function DocumentsTab({
           onInsert={() => setEditing({ mode: "insert" })}
           queryError={queryError}
           suggestions={mqlFields}
-          onOpenBuilder={() => setBuilderOpen(true)}
           onClear={() => {
             setFilter("{}")
             void load({ skip: 0, filter: "{}" })
@@ -1384,6 +1383,7 @@ export function DocumentsTab({
               setExplainOpen(true)
             }}
             onCopyCollection={() => setCopyOpen(true)}
+            onOpenBuilder={() => setBuilderOpen(true)}
             onChart={openChart}
             onCopyMongo={() =>
               copyText(toFindJS(collection, { filter, sort, projection, skip, limit }))

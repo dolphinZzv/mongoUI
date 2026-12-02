@@ -1,5 +1,5 @@
 import * as React from "react"
-import { AlertCircle, Ban, Braces, Eraser, ListFilter, Play, Plus, RefreshCw, Sparkles } from "lucide-react"
+import { AlertCircle, Ban, Braces, Eraser, Play, Plus, RefreshCw, Sparkles } from "lucide-react"
 import { toast } from "sonner"
 
 import { MongoFilterEditor } from "@/components/mongo-filter-editor"
@@ -20,8 +20,6 @@ export interface DocumentsFilterBarProps {
   /** Sort/projection errors from the query hook; filter errors are local. */
   queryError: string | null
   suggestions: string[]
-  /** Open the visual query builder with the current draft as its seed. */
-  onOpenBuilder: () => void
   /** Reset the filter to the match-all document. */
   onClear: () => void
   /** Ask the configured BYOK model to repair an invalid MQL draft. */
@@ -51,7 +49,6 @@ export function DocumentsFilterBar({
   onInsert,
   queryError,
   suggestions,
-  onOpenBuilder,
   onClear,
   onFixWithAI,
   initialDraft,
@@ -137,15 +134,6 @@ export function DocumentsFilterBar({
           suggestions={suggestions}
         />
       </div>
-      <Button
-        variant="outline"
-        size="icon"
-        onClick={onOpenBuilder}
-        title={t("filter.builder")}
-        aria-label={t("filter.visual")}
-      >
-        <ListFilter />
-      </Button>
       <Button
         variant="outline"
         size="icon"

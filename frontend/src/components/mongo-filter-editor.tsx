@@ -248,6 +248,16 @@ export function MongoFilterEditor({
     pre.scrollLeft = textarea.scrollLeft
   }, [])
 
+  // Start as a single row matching the toolbar buttons and grow with the
+  // content (up to the container's max height) instead of wasting a blank row.
+  React.useEffect(() => {
+    const textarea = textareaRef.current
+    if (!textarea) return
+    textarea.style.height = "auto"
+    textarea.style.height = `${Math.min(textarea.scrollHeight, 256)}px`
+    syncScroll()
+  }, [value, syncScroll])
+
   const caretPosition = React.useCallback((text: string, caret: number) => {
     const textarea = textareaRef.current
     const container = containerRef.current
@@ -400,7 +410,7 @@ export function MongoFilterEditor({
         <div
           ref={containerRef}
           className={cn(
-            "border-input focus-within:border-ring focus-within:ring-ring/50 relative min-h-9 max-h-[16rem] resize-y overflow-hidden rounded-md border shadow-xs transition-[color,box-shadow] focus-within:ring-[3px]",
+            "border-input focus-within:border-ring focus-within:ring-ring/50 relative min-h-9 max-h-[16rem] overflow-hidden rounded-md border shadow-xs transition-[color,box-shadow] focus-within:ring-[3px]",
             className,
           )}
         >
@@ -436,6 +446,7 @@ export function MongoFilterEditor({
           autoCorrect="off"
           autoCapitalize="off"
           wrap="off"
+          rows={1}
           autoFocus={autoFocus}
           className={cn(
             "scrollbar-thin caret-foreground placeholder:text-muted-foreground selection:bg-primary/30 relative block min-h-9 w-full resize-none overflow-auto bg-transparent p-2 font-mono text-xs leading-relaxed whitespace-pre text-transparent outline-none",

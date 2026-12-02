@@ -1,4 +1,4 @@
-import { Activity, BarChart3, Braces, Code2, Copy, Download, Ellipsis, Lightbulb, Radio, Rows3, ShieldCheck, Upload } from "lucide-react"
+import { Activity, BarChart3, Braces, Code2, Copy, Download, Ellipsis, Lightbulb, ListFilter, Radio, Rows3, ShieldCheck, Upload } from "lucide-react"
 
 import { Button } from "@/components/ui/button"
 import {
@@ -16,6 +16,7 @@ interface DocumentsMoreMenuProps {
   onImport: () => void
   onExport: () => void
   onExplain: () => void
+  onOpenBuilder: () => void
   onCopyCollection: () => void
   onChart: () => void
   onCopyMongo: () => void
@@ -36,6 +37,7 @@ export function DocumentsMoreMenu({
   onImport,
   onExport,
   onExplain,
+  onOpenBuilder,
   onCopyCollection,
   onChart,
   onCopyMongo,
@@ -56,6 +58,10 @@ export function DocumentsMoreMenu({
         </Button>
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end" className="w-56">
+        <DropdownMenuItem onSelect={onOpenBuilder}>
+          <ListFilter /> {t("filter.builder")}
+        </DropdownMenuItem>
+        <DropdownMenuSeparator />
         <DropdownMenuItem onSelect={onSortProjection}>
           <Rows3 /> {t("docs.sortProjection")}
           {sortProjectionActive ? (

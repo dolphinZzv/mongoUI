@@ -7,6 +7,7 @@ import { findDictionaryEntry } from "@/lib/columnDictionary"
 import { formatDateValue, formatDurationValue } from "@/lib/columnRender"
 import { useDateTimeZone } from "@/lib/dateTime"
 import type { ColumnDictionaryEntry, ColumnRender } from "@/lib/columnPrefs"
+import { inlineDraft, parseInlineDraft } from "@/lib/inlineEdit"
 import { classForType, formatValue, prettyJSON, valueType } from "@/lib/mongo"
 import { useI18n } from "@/lib/i18n"
 import { cn } from "@/lib/utils"
@@ -183,36 +184,6 @@ export function CellValue({
   )
 }
 
-/** Render a value as compact Extended JSON so it can round-trip through parse. */
-function inlineText(value: unknown): string {
-  if (value === undefined) return ""
-  try {
-    return JSON.stringify(value)
-  } catch {
-    return String(value)
-  }
-}
-
-type ParsedInline = { ok: true; value: unknown } | { ok: false }
-
-/**
- * Parse an inline edit draft. JSON is preferred so numbers, booleans, null and
- * Extended JSON (ObjectId/date/…) keep their types. Bare text is accepted for
- * string-ish cells, which makes editing a string feel natural.
- */
-function parseInline(text: string, current: unknown): ParsedInline {
-  const trimmed = text.trim()
-  if (trimmed === "") return { ok: true, value: undefined }
-  try {
-    return { ok: true, value: JSON.parse(trimmed) }
-  } catch {
-    if (typeof current === "string" || current === undefined) {
-      return { ok: true, value: text }
-    }
-    return { ok: false }
-  }
-}
-
 interface InlineCellEditorProps {
   value: unknown
   busy: boolean
@@ -222,11 +193,12 @@ interface InlineCellEditorProps {
 
 /**
  * In-place editor for a table cell. Enter or blur saves, Escape cancels.
- * Complex values are edited as JSON; a string can be typed without quotes.
+ * Single-line strings are edited as plain text and keep their type; other
+ * values are edited as JSON so BSON types round-trip.
  */
 export function InlineCellEditor({ value, busy, onSave, onCancel }: InlineCellEditorProps) {
   const { t } = useI18n()
-  const [draft, setDraft] = React.useState(() => inlineText(value))
+  const [draft, setDraft] = React.useState(() => inlineDraft(value))
   const [error, setError] = React.useState<string | null>(null)
   const inputRef = React.useRef<HTMLInputElement>(null)
   const committingRef = React.useRef(false)
@@ -243,7 +215,7 @@ export function InlineCellEditor({ value, busy, onSave, onCancel }: InlineCellEd
     if (busy || committingRef.current || cancelledRef.current) return
     committingRef.current = true
     try {
-      const parsed = parseInline(draft, value)
+      const parsed = parseInlineDraft(draft, value)
       if (!parsed.ok) {
         setError(t("docs.inlineInvalid"))
         inputRef.current?.focus()

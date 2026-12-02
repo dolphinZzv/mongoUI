@@ -519,7 +519,7 @@ const zh: Record<string, string> = {
   "docs.editDocument": "编辑文档",
   "docs.editValue": "编辑值",
   "docs.copyJson": "复制 JSON",
-  "docs.inlineEditHint": "回车保存 · Esc 取消 · 支持 JSON 或纯文本",
+  "docs.inlineEditHint": "回车保存 · Esc 取消 · 单行字符串按纯文本保存，其他类型用 JSON",
   "docs.inlineInvalid": "值不是合法的 JSON",
   "docs.deleteDocument": "删除文档",
   "docs.selectAll": "全选",

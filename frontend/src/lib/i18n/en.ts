@@ -520,7 +520,7 @@ const en: Record<string, string> = {
   "docs.editDocument": "Edit document",
   "docs.editValue": "Edit value",
   "docs.copyJson": "Copy JSON",
-  "docs.inlineEditHint": "Enter saves · Esc cancels · JSON or plain text",
+  "docs.inlineEditHint": "Enter saves · Esc cancels · Single-line strings save as plain text, other values as JSON",
   "docs.inlineInvalid": "Value is not valid JSON",
   "docs.deleteDocument": "Delete document",
   "docs.selectAll": "Select all",

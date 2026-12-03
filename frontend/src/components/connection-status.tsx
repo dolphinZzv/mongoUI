@@ -82,6 +82,9 @@ export function ConnectionStatus({ connection, onReconnect }: ConnectionStatusPr
 
   // Automatic reconnect with exponential backoff when the server goes away.
   React.useEffect(() => {
+    // A manual disconnect flips `connection.connected` to false. Do not fight
+    // the user by reconnecting; only recover from an unexpected health drop.
+    if (!connection.connected) return
     if (health.state !== "offline" || attempt >= MAX_AUTO_ATTEMPTS) return
     const delay = 1000 * 2 ** attempt
     const timer = window.setTimeout(() => {
@@ -90,7 +93,7 @@ export function ConnectionStatus({ connection, onReconnect }: ConnectionStatusPr
     }, delay)
     timerRef.current = timer
     return () => window.clearTimeout(timer)
-  }, [health.state, attempt, reconnect])
+  }, [connection.connected, health.state, attempt, reconnect])
 
   React.useEffect(() => {
     return () => {

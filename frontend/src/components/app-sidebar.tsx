@@ -308,6 +308,9 @@ export function AppSidebar({
   }, [selection, connections, busyConn])
 
   const handleDisconnect = async (connection: Connection) => {
+    // A deep-linked collection must not immediately reconnect after an
+    // explicit disconnect.
+    autoConnectedRef.current.add(connection.id)
     setBusyConn((prev) => ({ ...prev, [connection.id]: true }))
     try {
       await api.disconnect(connection.id)

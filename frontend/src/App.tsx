@@ -1,17 +1,15 @@
 import * as React from "react"
-import { Loader2, Menu, PanelLeft, PanelLeftClose, ScanSearch, Search, SquareTerminal, X } from "lucide-react"
+import { Loader2 } from "lucide-react"
 import { toast } from "sonner"
 
 import { AppSidebar } from "@/components/app-sidebar"
 import { CollectionTabs } from "@/components/collection-tabs"
-import { ConnectionStatus } from "@/components/connection-status"
 import { FeedbackWidget } from "@/components/feedback-widget"
-import { HeaderSearch } from "@/components/header-search"
 import { DashboardView } from "@/components/dashboard-view"
 import { WelcomeScreen } from "@/components/welcome-screen"
 import { useAuth } from "@/components/auth-gate"
+import { AppHeader } from "@/components/app-header"
 import { LazyMount } from "@/components/lazy-mount"
-import { SettingsDialog } from "@/components/settings-dialog"
 import { ShortcutsDialog } from "@/components/shortcuts-dialog"
 import { Button } from "@/components/ui/button"
 import { Toaster } from "@/components/ui/sonner"
@@ -51,9 +49,6 @@ const SlowQueriesDialog = React.lazy(() =>
 const ScriptPanel = React.lazy(() =>
   import("@/components/script-panel").then((m) => ({ default: m.ScriptPanel })),
 )
-
-const IS_MAC =
-  typeof navigator !== "undefined" && /Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent)
 
 function useIsDesktop() {
   const [isDesktop, setIsDesktop] = React.useState(
@@ -702,87 +697,25 @@ export default function App() {
         </div>
 
         <div className="flex min-w-0 flex-1 flex-col">
-          <header className="flex h-11 shrink-0 items-center gap-2 border-b px-3">
-            <Button
-              variant="ghost"
-              size="icon-sm"
-              onClick={toggleSidebar}
-              title={t("sidebar.toggle")}
-              aria-label={t("sidebar.toggle")}
-            >
-              {isDesktop ? (
-                sidebarCollapsed ? (
-                  <PanelLeft />
-                ) : (
-                  <PanelLeftClose />
-                )
-              ) : sidebarOpen ? (
-                <X />
-              ) : (
-                <Menu />
-              )}
-            </Button>
-            <div className="min-w-0 truncate text-sm">
-              {/* The collection view already renders its own db/collection path,
-                  so the top bar only shows the connection (scope) instead of
-                  repeating it. */}
-              {selection.kind === "dashboard" ? (
-                <span className="font-medium">{t("dashboard.title")}</span>
-              ) : selection.kind !== "welcome" && selectedConnection ? (
-                <span className="font-medium">{selectedConnection.name}</span>
-              ) : (
-                <span className="font-medium md:hidden">MongoUI</span>
-              )}
-            </div>
-            <div className="ml-auto flex items-center gap-2">
-              <HeaderSearch
-                connections={connections}
-                tabs={tabs}
-                onSelect={handleSelect}
-                onOpenQuery={handleOpenQuery}
-                onOpenGlobalSearch={openGlobalSearch}
-                onOpenPalette={() => setPaletteOpen(true)}
-              />
-              {selectedConnection ? (
-                <ConnectionStatus
-                  connection={selectedConnection}
-                  onReconnect={() => void refreshConnections()}
-                />
-              ) : null}
-              <Button
-                variant="ghost"
-                size="icon-sm"
-                onClick={() => openGlobalSearch()}
-                title={t("search.globalTitle")}
-                aria-label={t("search.globalTitle")}
-              >
-                <ScanSearch />
-              </Button>
-              <Button
-                variant="outline"
-                size="sm"
-                onClick={() => setPaletteOpen(true)}
-                title={t("palette.open")}
-                className="text-muted-foreground gap-2 lg:hidden"
-              >
-                <Search className="size-3.5" />
-                <kbd className="hidden font-mono text-[10px] sm:inline">
-                  {IS_MAC ? "⌘K" : "Ctrl K"}
-                </kbd>
-              </Button>
-              <Button
-                variant={scriptOpen ? "secondary" : "ghost"}
-                size="icon-sm"
-                onClick={() => setScriptOpen((prev) => !prev)}
-                disabled={selection.kind !== "collection"}
-                title={t("script.toggle")}
-                aria-label={t("script.toggle")}
-              >
-                <SquareTerminal />
-              </Button>
-              <SettingsDialog authEnabled={authEnabled} onFeedback={() => setFeedbackOpen(true)} />
-            </div>
-          </header>
+          <AppHeader
+            selection={selection}
+            selectedConnection={selectedConnection}
+            connections={connections}
+            tabs={tabs}
+            isDesktop={isDesktop}
+            sidebarCollapsed={sidebarCollapsed}
+            sidebarOpen={sidebarOpen}
+            scriptOpen={scriptOpen}
+            authEnabled={authEnabled}
+            onToggleSidebar={toggleSidebar}
+            onToggleScript={() => setScriptOpen((prev) => !prev)}
+            onSelect={handleSelect}
+            onOpenQuery={handleOpenQuery}
+            onOpenGlobalSearch={openGlobalSearch}
+            onOpenPalette={() => setPaletteOpen(true)}
+            onReconnect={() => void refreshConnections()}
+            onFeedback={() => setFeedbackOpen(true)}
+          />
           <CollectionTabs
             tabs={tabs}
             connections={connections}

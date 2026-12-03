@@ -96,6 +96,8 @@ export function AppSidebar({
   // Deduplicate overlapping loads from the filter and expanded-tree effects.
   const inflightDbs = React.useRef<Set<string>>(new Set())
   const inflightCols = React.useRef<Set<string>>(new Set())
+  const connectionsRef = React.useRef(connections)
+  connectionsRef.current = connections
   const [filter, setFilter] = React.useState("")
   const aliases = useAliases()
   const [aliasTarget, setAliasTarget] = React.useState<AliasTarget | null>(null)
@@ -117,6 +119,8 @@ export function AppSidebar({
     setLoadingDbs((prev) => ({ ...prev, [connectionId]: true }))
     try {
       const res = await api.listDatabases(connectionId)
+      // Ignore a response that arrives after the user disconnected.
+      if (!connectionsRef.current.some((c) => c.id === connectionId && c.connected)) return
       setDatabases((prev) => ({ ...prev, [connectionId]: res.databases }))
       setFailedDbs((prev) => {
         if (!prev[connectionId]) return prev
@@ -140,6 +144,7 @@ export function AppSidebar({
     setLoadingCols((prev) => ({ ...prev, [key]: true }))
     try {
       const res = await api.listCollections(connectionId, database)
+      if (!connectionsRef.current.some((c) => c.id === connectionId && c.connected)) return
       setCollections((prev) => ({ ...prev, [key]: res }))
       setFailedCols((prev) => {
         if (!prev[key]) return prev

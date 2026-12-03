@@ -104,6 +104,90 @@ test("filters by a cell and hides its column from the context menu", async ({ pa
   await expect(page.locator('th[data-column="region"]')).toHaveCount(0)
 })
 
+test("keeps string types and previews JSON strings from inline edits", async ({ page }) => {
+  test.setTimeout(120_000)
+  const apiBase = `/api/connections/${state.connectionId}/databases/${state.database}/collections/inline_items`
+  await page.request.post(`${apiBase}/insert`, {
+    data: { documents: [{ value: "seed", num: 1, meta: '{"a":1}' }] },
+  })
+  await page.goto(collectionPath(state, "inline_items"))
+  await page.locator('th[data-column="value"]').waitFor({ timeout: 60_000 })
+  await page.locator('tbody tr[data-row-index="0"]').waitFor({ timeout: 60_000 })
+
+  const update = () =>
+    page.waitForResponse(
+      (res) => res.request().method() === "POST" && res.url().endsWith("/update"),
+    )
+  const find = async (filter: Record<string, unknown>) => {
+    const res = await page.request.post(`${apiBase}/find`, { data: { filter } })
+    return (await res.json()) as {
+      data: { documents: Array<Record<string, unknown>>; total?: number }
+    }
+  }
+
+  await page.locator('tbody tr[data-row-index="0"] td[data-column="value"]').dblclick()
+  const stringInput = page.locator('tbody tr[data-row-index="0"] td[data-column="value"] input')
+  await stringInput.fill("123")
+  const updated = update()
+  await stringInput.press("Enter")
+  await updated
+  const numericString = await find({ value: "123" })
+  expect(numericString.data.total).toBe(1)
+  expect(typeof numericString.data.documents[0]?.value).toBe("string")
+
+  await page.locator('tbody tr[data-row-index="0"] td[data-column="value"]').dblclick()
+  await page.locator('tbody tr[data-row-index="0"] td[data-column="value"] input').fill("")
+  const cleared = update()
+  await page.keyboard.press("Enter")
+  await cleared
+  const empty = await find({ num: 1 })
+  expect(empty.data.documents[0]?.value).toBe("")
+  expect("value" in (empty.data.documents[0] ?? {})).toBe(true)
+
+  await page.locator('tbody tr[data-row-index="0"] td[data-column="num"]').dblclick()
+  await page.locator('tbody tr[data-row-index="0"] td[data-column="num"] input').fill("42")
+  const numeric = update()
+  await page.keyboard.press("Enter")
+  await numeric
+  expect((await find({ num: 42 })).data.total).toBe(1)
+
+  await page.locator('tbody tr[data-row-index="0"] td[data-column="meta"]').click()
+  await page.keyboard.press("o")
+  const dialog = page.getByRole("dialog")
+  await expect(dialog).toContainText('"a": 1')
+  expect(await dialog.locator("pre code span").count()).toBeGreaterThan(0)
+})
+
+test("keeps the sidebar resize gutter interactive", async ({ page }) => {
+  test.setTimeout(90_000)
+  const separator = page.getByRole("separator", {
+    name: "Drag to resize (double-click to reset)",
+  })
+  const box = await separator.boundingBox()
+  if (!box) throw new Error("sidebar resize gutter is not visible")
+
+  const hit = await page.evaluate(
+    ({ x, y }) => document.elementFromPoint(x, y)?.getAttribute("role"),
+    { x: box.x + box.width / 2, y: 300 },
+  )
+  expect(hit).toBe("separator")
+
+  await page.mouse.move(box.x + box.width / 2, 300)
+  await page.mouse.down()
+  await page.mouse.move(420, 300, { steps: 6 })
+  await page.mouse.up()
+
+  await expect
+    .poll(async () => {
+      const current = await separator.boundingBox()
+      return current ? Math.round(current.x + current.width / 2) : 0
+    })
+    .toBe(420)
+  await expect
+    .poll(() => page.evaluate(() => localStorage.getItem("mongoui-sidebar-width")))
+    .toBe("420")
+})
+
 test("moves the active cell with j/k and selects with Space", async ({ page }) => {
   await page.keyboard.press("j")
   await expect(page.locator('tr[data-active="true"]')).toHaveAttribute("data-row-index", "0")

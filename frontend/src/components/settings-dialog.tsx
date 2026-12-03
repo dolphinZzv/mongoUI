@@ -1,17 +1,11 @@
 import * as React from "react"
 import {
   BotIcon,
-  CheckIcon,
-  Clock,
   DatabaseBackup,
   KeyRound,
-  Languages,
-  Loader2,
   LockKeyhole,
   LogOut,
   MessageSquare,
-  MonitorIcon,
-  MoonIcon,
   Palette,
   RefreshCw,
   Server,
@@ -19,7 +13,6 @@ import {
   ShieldCheck,
   ShieldOff,
   Sparkles,
-  SunIcon,
   Tag,
   Workflow,
   Ticket,
@@ -43,28 +36,21 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select"
-import { Switch } from "@/components/ui/switch"
+import { AgentPanel } from "@/components/settings/agent-panel"
 import { AISettingsPanel } from "@/components/settings/ai-settings-panel"
+import { AliasSettingsPanel } from "@/components/settings/alias-settings-panel"
+import { AppearancePanel } from "@/components/settings/appearance-panel"
+import { ErrorTrackingRow } from "@/components/settings/error-tracking-row"
 import { AutomationPanel } from "@/components/settings/automation-panel"
 import { Panel } from "@/components/settings/panel"
+import { ActionRow } from "@/components/settings/rows"
 import { MCPSettingsPanel } from "@/components/settings/mcp-panel"
 import { UpdatesPanel } from "@/components/settings/updates-panel"
-import { ActionRow, SettingRow } from "@/components/settings/rows"
 import { useAuth } from "@/components/auth-gate"
-import { refreshTeamAliases, setAliasMode, useAliasStore } from "@/lib/aliases"
 import { LazyMount } from "@/components/lazy-mount"
 import { api } from "@/lib/api"
-import { LOCALES, useI18n } from "@/lib/i18n"
-import {
-  LOCAL_TIME_ZONE,
-  UTC_TIME_ZONE,
-  supportedTimeZones,
-  useDateTimeZone,
-  writeDateTimeZone,
-} from "@/lib/dateTime"
-import { useTheme, type Theme } from "@/lib/theme"
 import { cn } from "@/lib/utils"
-import { agentToolList, setAgentEnabled, useAgentEnabled } from "@/lib/browserAgent"
+import { useI18n } from "@/lib/i18n"
 
 const UsersDialog = React.lazy(() =>
   import("@/components/users-dialog").then((m) => ({ default: m.UsersDialog })),
@@ -108,8 +94,7 @@ interface SettingsDialogProps {
  * dropdown menu.
  */
 export function SettingsDialog({ authEnabled, onFeedback }: SettingsDialogProps) {
-  const { t, locale, setLocale } = useI18n()
-  const { theme, setTheme } = useTheme()
+  const { t } = useI18n()
   const { role, username, source } = useAuth()
   const [open, setOpen] = React.useState(false)
   const [section, setSection] = React.useState<SettingsSectionId>(() =>
@@ -121,13 +106,6 @@ export function SettingsDialog({ authEnabled, onFeedback }: SettingsDialogProps)
   const [oidcOpen, setOidcOpen] = React.useState(false)
   const [tokensOpen, setTokensOpen] = React.useState(false)
   const [passwordOpen, setPasswordOpen] = React.useState(false)
-  const [errorTracking, setErrorTracking] = React.useState<boolean | null>(null)
-  const [savingErrorTracking, setSavingErrorTracking] = React.useState(false)
-  const aliasStore = useAliasStore()
-  const agentEnabled = useAgentEnabled()
-  const agentTools = React.useMemo(() => agentToolList(), [])
-  const timeZones = React.useMemo(() => supportedTimeZones(), [])
-  const dateTimeZone = useDateTimeZone()
 
   const isAdmin = !authEnabled || role === "admin"
   const sections = React.useMemo(() => {
@@ -158,28 +136,6 @@ export function SettingsDialog({ authEnabled, onFeedback }: SettingsDialogProps)
   }, [authEnabled, username, isAdmin, role, t])
 
   React.useEffect(() => {
-    if (!open || section !== "admin" || !isAdmin) return
-    let cancelled = false
-    void api.telemetrySettings()
-      .then((value) => { if (!cancelled) setErrorTracking(value.errorTracking) })
-      .catch(() => { if (!cancelled) setErrorTracking(null) })
-    return () => { cancelled = true }
-  }, [open, section, isAdmin])
-
-  const toggleErrorTracking = async (enabled: boolean) => {
-    setSavingErrorTracking(true)
-    try {
-      const value = await api.updateTelemetrySettings(enabled)
-      setErrorTracking(value.errorTracking)
-      // Catch SDK handlers are installed at load time; reload so disabling or
-      // enabling takes effect immediately for this browser session.
-      window.setTimeout(() => window.location.reload(), 250)
-    } finally {
-      setSavingErrorTracking(false)
-    }
-  }
-
-  React.useEffect(() => {
     if (sections.some((item) => item.id === section)) return
     setSection(sections[0]?.id ?? "appearance")
   }, [sections, section])
@@ -193,12 +149,6 @@ export function SettingsDialog({ authEnabled, onFeedback }: SettingsDialogProps)
     setOpen(false)
     onFeedback()
   }
-
-  const themeOptions: { value: Theme; label: string; icon: React.ReactNode }[] = [
-    { value: "light", label: t("theme.light"), icon: <SunIcon /> },
-    { value: "dark", label: t("theme.dark"), icon: <MoonIcon /> },
-    { value: "system", label: t("theme.system"), icon: <MonitorIcon /> },
-  ]
 
   const sourceLabel =
     source === "oidc"
@@ -324,188 +274,11 @@ export function SettingsDialog({ authEnabled, onFeedback }: SettingsDialogProps)
                 </Panel>
               ) : null}
 
-              {section === "appearance" ? (
-                <Panel
-                  title={t("settings.section.appearance")}
-                  description={t("settings.appearanceDesc")}
-                >
-                  <div className="space-y-2">
-                    <p className="text-sm font-medium">{t("theme.title")}</p>
-                    <div className="grid grid-cols-3 gap-2">
-                      {themeOptions.map((option) => {
-                        const active = theme === option.value
-                        return (
-                          <button
-                            key={option.value}
-                            type="button"
-                            onClick={() => setTheme(option.value)}
-                            aria-pressed={active}
-                            className={cn(
-                              "flex flex-col items-center gap-2 rounded-lg border p-3 text-sm transition-colors",
-                              active
-                                ? "border-primary bg-primary/5 text-foreground"
-                                : "text-muted-foreground hover:bg-accent/50 hover:text-foreground",
-                            )}
-                          >
-                            <span className="[&_svg]:size-5">{option.icon}</span>
-                            <span>{option.label}</span>
-                          </button>
-                        )
-                      })}
-                    </div>
-                  </div>
+              {section === "appearance" ? <AppearancePanel /> : null}
 
-                  <div className="grid gap-2">
-                    <p className="flex items-center gap-2 text-sm font-medium">
-                      <Languages className="size-4" /> {t("lang.label")}
-                    </p>
-                    <Select
-                      value={locale}
-                      onValueChange={(value) => setLocale(value as typeof locale)}
-                    >
-                      <SelectTrigger className="w-full sm:w-56">
-                        <SelectValue />
-                      </SelectTrigger>
-                      <SelectContent>
-                        {LOCALES.map((option) => (
-                          <SelectItem key={option.value} value={option.value}>
-                            {option.label}
-                          </SelectItem>
-                        ))}
-                      </SelectContent>
-                    </Select>
-                  </div>
+              {section === "aliases" ? <AliasSettingsPanel /> : null}
 
-                  <div className="grid gap-2">
-                    <p className="flex items-center gap-2 text-sm font-medium">
-                      <Clock className="size-4" /> {t("settings.dateTimeZone")}
-                    </p>
-                    <Select value={dateTimeZone} onValueChange={writeDateTimeZone}>
-                      <SelectTrigger className="w-full sm:w-56">
-                        <SelectValue />
-                      </SelectTrigger>
-                      <SelectContent className="max-h-72">
-                        <SelectItem value={LOCAL_TIME_ZONE}>{t("dateTime.local")}</SelectItem>
-                        <SelectItem value={UTC_TIME_ZONE}>{t("dateTime.utc")}</SelectItem>
-                        {timeZones
-                          .filter((zone) => zone !== "UTC")
-                          .map((zone) => (
-                            <SelectItem key={zone} value={zone}>
-                              {zone}
-                            </SelectItem>
-                          ))}
-                      </SelectContent>
-                    </Select>
-                    <p className="text-muted-foreground text-xs">
-                      {t("settings.dateTimeZoneHint")}
-                    </p>
-                  </div>
-                </Panel>
-              ) : null}
-
-              {section === "aliases" ? (
-                <Panel
-                  title={t("alias.settingsTitle")}
-                  description={t("alias.settingsDesc")}
-                >
-                  <div className="grid gap-3 sm:grid-cols-2">
-                    {(
-                      [
-                        {
-                          id: "local" as const,
-                          title: t("alias.modeLocal"),
-                          description: t("alias.modeLocalDesc"),
-                          icon: <MonitorIcon />,
-                        },
-                        {
-                          id: "team" as const,
-                          title: t("alias.modeTeam"),
-                          description: t("alias.modeTeamDesc"),
-                          icon: <Users />,
-                        },
-                      ]
-                    ).map((option) => {
-                      const active = aliasStore.mode === option.id
-                      return (
-                        <button
-                          key={option.id}
-                          type="button"
-                          onClick={() => setAliasMode(option.id)}
-                          aria-pressed={active}
-                          className={cn(
-                            "flex flex-col gap-2 rounded-lg border p-4 text-left transition-colors",
-                            active
-                              ? "border-primary bg-primary/5"
-                              : "text-muted-foreground hover:bg-accent/50 hover:text-foreground",
-                          )}
-                        >
-                          <span className="flex items-center gap-2 text-sm font-medium">
-                            <span className="[&_svg]:size-4">{option.icon}</span>
-                            <span className="flex-1">{option.title}</span>
-                            {active ? <CheckIcon className="size-4 text-primary" /> : null}
-                          </span>
-                          <span className="text-xs leading-relaxed">{option.description}</span>
-                        </button>
-                      )
-                    })}
-                  </div>
-
-                  {aliasStore.mode === "team" ? (
-                    <div className="space-y-2 rounded-lg border p-4 text-sm">
-                      {aliasStore.teamLoading ? (
-                        <p className="text-muted-foreground flex items-center gap-2 text-xs">
-                          <Loader2 className="size-3.5 animate-spin" />
-                          {t("alias.teamLoading")}
-                        </p>
-                      ) : aliasStore.teamError ? (
-                        <>
-                          <p className="text-destructive text-xs">
-                            {t("alias.teamError")}: {aliasStore.teamError}
-                          </p>
-                          <Button
-                            variant="outline"
-                            size="sm"
-                            onClick={() => void refreshTeamAliases().catch(() => undefined)}
-                          >
-                            {t("common.retry")}
-                          </Button>
-                        </>
-                      ) : (
-                        <p className="text-muted-foreground text-xs">{t("alias.teamWriteHint")}</p>
-                      )}
-                    </div>
-                  ) : null}
-                </Panel>
-              ) : null}
-
-              {section === "agent" ? (
-                <Panel
-                  title={t("settings.section.agent")}
-                  description={t("settings.agentDesc")}
-                >
-                  <div className="divide-y rounded-lg border">
-                    <SettingRow
-                      title={t("agent.allow")}
-                      description={t("agent.hint")}
-                      control={
-                        <Switch checked={agentEnabled} onCheckedChange={setAgentEnabled} />
-                      }
-                    />
-                  </div>
-                  {agentEnabled ? (
-                    <div className="space-y-2">
-                      <p className="text-muted-foreground text-xs">{t("agent.toolsHint")}</p>
-                      <div className="text-muted-foreground scrollbar-thin max-h-64 overflow-auto rounded-lg border p-3 font-mono text-[11px] leading-relaxed">
-                        {agentTools.map((tool) => (
-                          <div key={tool.name} className="truncate" title={tool.description}>
-                            {tool.name}
-                          </div>
-                        ))}
-                      </div>
-                    </div>
-                  ) : null}
-                </Panel>
-              ) : null}
+              {section === "agent" ? <AgentPanel /> : null}
 
               {section === "mcp" && isAdmin ? <MCPSettingsPanel /> : null}
 
@@ -540,17 +313,7 @@ export function SettingsDialog({ authEnabled, onFeedback }: SettingsDialogProps)
                         />
                       </>
                     ) : null}
-                    <SettingRow
-                      title={t("settings.errorTracking")}
-                      description={t("settings.errorTrackingDesc")}
-                      control={
-                        <Switch
-                          checked={errorTracking ?? false}
-                          disabled={savingErrorTracking}
-                          onCheckedChange={(value) => void toggleErrorTracking(value)}
-                        />
-                      }
-                    />
+                    <ErrorTrackingRow />
                     <ActionRow
                       icon={<ShieldCheck />}
                       title={t("aiApprovals.title")}

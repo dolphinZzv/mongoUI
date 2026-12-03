@@ -12,6 +12,8 @@ import { ChartViewsDialog } from "@/components/chart-views-dialog"
 import { Button } from "@/components/ui/button"
 import { ApiError, api, isAbortError } from "@/lib/api"
 import { copyToClipboard } from "@/lib/clipboard"
+import { csvField, csvSafe } from "@/lib/csv"
+import { downloadBlob } from "@/lib/download"
 import { useI18n } from "@/lib/i18n"
 import {
   buildChartData,
@@ -122,20 +124,6 @@ function readSavedViews(key: string): SavedChartView[] {
   }
 }
 
-function escapeCSV(value: string): string {
-  return /[",\n]/.test(value) ? `"${value.replace(/"/g, '""')}"` : value
-}
-
-function saveBlob(blob: Blob, filename: string) {
-  const url = URL.createObjectURL(blob)
-  const anchor = document.createElement("a")
-  anchor.href = url
-  anchor.download = filename
-  anchor.click()
-  URL.revokeObjectURL(url)
-}
-
-/** Resolve CSS classes/variables so the SVG still looks right outside the app. */
 function inlineSVG(source: SVGSVGElement, width: number, height: number): SVGSVGElement {
   const clone = source.cloneNode(true) as SVGSVGElement
   clone.setAttribute("xmlns", "http://www.w3.org/2000/svg")
@@ -1103,11 +1091,11 @@ export function ChartView({
   const csv = () => {
     const exportSeries = baseData.series.filter((item) => !hidden.has(item.name))
     const header = ["category", ...exportSeries.map((item) => item.name)]
-    const lines = [header.map(escapeCSV).join(",")]
+    const lines = [header.map((value) => csvField(csvSafe(value))).join(",")]
     baseData.categories.forEach((category, index) => {
       lines.push(
         [category, ...exportSeries.map((item) => String(item.values[index] ?? 0))]
-          .map(escapeCSV)
+          .map((value) => csvField(csvSafe(value)))
           .join(","),
       )
     })
@@ -1120,7 +1108,7 @@ export function ChartView({
   }
 
   const downloadCSV = () => {
-    saveBlob(new Blob([csv()], { type: "text/csv;charset=utf-8" }), "chart.csv")
+    downloadBlob("chart.csv", new Blob([csv()], { type: "text/csv;charset=utf-8" }))
   }
 
   const copyJSON = async () => {
@@ -1137,11 +1125,11 @@ export function ChartView({
     const svg = svgRef.current
     if (!svg) return
     const clone = inlineSVG(svg, chartWidth, chartHeight)
-    saveBlob(
+    downloadBlob(
+      "chart.svg",
       new Blob([new XMLSerializer().serializeToString(clone)], {
         type: "image/svg+xml;charset=utf-8",
       }),
-      "chart.svg",
     )
   }
 
@@ -1173,7 +1161,7 @@ export function ChartView({
       context.fillRect(0, 0, chartWidth, chartHeight)
       context.drawImage(image, 0, 0, chartWidth, chartHeight)
       canvas.toBlob((blob) => {
-        if (blob) saveBlob(blob, "chart.png")
+        if (blob) downloadBlob("chart.png", blob)
       })
     } catch {
       toast.error(t("chart.exportFailed"))

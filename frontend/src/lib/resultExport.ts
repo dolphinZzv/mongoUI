@@ -1,3 +1,4 @@
+import { csvField, csvSafe } from "@/lib/csv"
 import type { MongoDocument } from "@/lib/types"
 
 function safeCell(value: unknown): string {
@@ -9,27 +10,6 @@ function safeCell(value: unknown): string {
   } catch {
     return String(value)
   }
-}
-
-/** Keep spreadsheet apps from evaluating attacker-controlled result values. */
-function csvSafe(value: string): string {
-  if (!value) return value
-  switch (value[0]) {
-    case "=":
-    case "+":
-    case "@":
-    case "\t":
-    case "\r":
-      return `'${value}`
-    case "-":
-      return value.length > 1 && value[1] >= "0" && value[1] <= "9" ? value : `'${value}`
-    default:
-      return value
-  }
-}
-
-function escapeCSV(value: string): string {
-  return /[",\n\r]/.test(value) ? `"${value.replace(/"/g, '""')}"` : value
 }
 
 export function resultToJSON(documents: MongoDocument[]): string {
@@ -50,11 +30,11 @@ export function resultToCSV(documents: MongoDocument[]): string {
     headers.splice(headers.indexOf("_id"), 1)
     headers.unshift("_id")
   }
-  const lines = [headers.map((header) => escapeCSV(csvSafe(header))).join(",")]
+  const lines = [headers.map((header) => csvField(csvSafe(header))).join(",")]
   for (const doc of documents) {
     lines.push(
       headers
-        .map((header) => escapeCSV(csvSafe(safeCell(doc[header]))))
+        .map((header) => csvField(csvSafe(safeCell(doc[header]))))
         .join(","),
     )
   }

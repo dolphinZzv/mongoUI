@@ -133,6 +133,24 @@ export function DocumentsTable() {
     onDrop: reorderColumn,
   })
 
+  // Hiding the active column must also drop its keyboard cursor/editor.
+  const hideColumn = React.useCallback(
+    (column: string) => {
+      setColumnHidden(column, true)
+      setActiveCell((current) => (current?.column === column ? null : current))
+      setInlineEdit((current) => (current?.column === column ? null : current))
+    },
+    [setActiveCell, setColumnHidden, setInlineEdit],
+  )
+  const showOnly = React.useCallback(
+    (column: string) => {
+      showOnlyColumn(column)
+      setActiveCell((current) => (current && current.column !== column ? null : current))
+      setInlineEdit((current) => (current && current.column !== column ? null : current))
+    },
+    [setActiveCell, setInlineEdit, showOnlyColumn],
+  )
+
   return (
         <Table className="min-w-[720px]">
           <TableHeader className="bg-background sticky top-0 z-20">
@@ -329,10 +347,10 @@ export function DocumentsTable() {
                             {isPinned ? t("docs.unpinColumn") : t("docs.pinColumn")}
                           </DropdownMenuItem>
                           <DropdownMenuSeparator />
-                          <DropdownMenuItem onSelect={() => setColumnHidden(column, true)}>
+                          <DropdownMenuItem onSelect={() => hideColumn(column)}>
                             {t("docs.hideColumn")}
                           </DropdownMenuItem>
-                          <DropdownMenuItem onSelect={() => showOnlyColumn(column)}>
+                          <DropdownMenuItem onSelect={() => showOnly(column)}>
                             {t("docs.showOnly")}
                           </DropdownMenuItem>
                           <DropdownMenuItem onSelect={resetColumns}>

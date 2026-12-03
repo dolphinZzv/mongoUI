@@ -12,6 +12,7 @@ import { ChartView } from "@/components/chart-view"
 import { useChartFilter } from "@/hooks/useChartFilter"
 import { api } from "@/lib/api"
 import { copyToClipboard } from "@/lib/clipboard"
+import { mergeFilterText } from "@/lib/filterMerge"
 import { useI18n } from "@/lib/i18n"
 import { encodeChartParam } from "@/lib/router"
 import type { ChartConfig } from "@/lib/chart"
@@ -79,15 +80,7 @@ export function ChartDialog({
   }, [debounced, onFilterChange])
 
   const drilldown = (extra: Record<string, unknown>) => {
-    let current: Record<string, unknown> = {}
-    try {
-      current = JSON.parse(filterText.trim() || "{}") as Record<string, unknown>
-    } catch {
-      current = {}
-    }
-    const next =
-      Object.keys(current).length > 0 ? { $and: [current, extra] } : extra
-    const text = JSON.stringify(next, null, 2)
+    const text = mergeFilterText(filterText, extra)
     setFilterText(text)
     setDebounced(text)
   }

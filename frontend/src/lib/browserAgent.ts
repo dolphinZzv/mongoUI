@@ -38,10 +38,6 @@ function readPref(): boolean {
   }
 }
 
-export function isAgentEnabled(): boolean {
-  return agentEnabled
-}
-
 export function setAgentEnabled(value: boolean): void {
   if (agentEnabled === value) return
   agentEnabled = value

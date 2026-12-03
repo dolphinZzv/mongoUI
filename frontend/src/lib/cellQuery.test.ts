@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest"
 
-import { excludeValue, filterByField, filterByValue, mergeFilter } from "./cellQuery"
+import { excludeValue, filterByField, filterByValue } from "./cellQuery"
 
 describe("cell query conditions", () => {
   it("keeps the cell value as-is so BSON types survive", () => {
@@ -22,32 +22,5 @@ describe("cell query conditions", () => {
   it("builds exclude and field-exists conditions", () => {
     expect(excludeValue("region", "APAC")).toEqual({ region: { $ne: "APAC" } })
     expect(filterByField("region")).toEqual({ region: { $exists: true } })
-  })
-})
-
-describe("mergeFilter", () => {
-  it("uses the condition directly when the current filter matches everything", () => {
-    expect(mergeFilter("{}", { region: "APAC" })).toBe('{\n  "region": "APAC"\n}')
-    expect(mergeFilter("", { region: "APAC" })).toBe('{\n  "region": "APAC"\n}')
-  })
-
-  it("wraps the existing filter and the condition in $and", () => {
-    expect(mergeFilter('{"amount":{"$gt":100}}', { region: "APAC" })).toBe(
-      '{\n  "$and": [\n    {\n      "amount": {\n        "$gt": 100\n      }\n    },\n    {\n      "region": "APAC"\n    }\n  ]\n}',
-    )
-  })
-
-  it("appends to an existing top-level $and array", () => {
-    expect(mergeFilter('{"$and":[{"a":1}]}', { b: 2 })).toBe(
-      '{\n  "$and": [\n    {\n      "a": 1\n    },\n    {\n      "b": 2\n    }\n  ]\n}',
-    )
-  })
-
-  it("replaces an invalid applied filter", () => {
-    expect(mergeFilter("{oops", { a: 1 })).toBe('{\n  "a": 1\n}')
-  })
-
-  it("ignores a non-object applied filter", () => {
-    expect(mergeFilter("[1,2]", { a: 1 })).toBe('{\n  "a": 1\n}')
   })
 })

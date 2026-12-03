@@ -25,7 +25,7 @@ import { DocumentsMoreMenu } from "@/components/documents/documents-more-menu"
 import { SortProjectionDialog } from "@/components/documents/sort-projection-dialog"
 import { ViewsMenu } from "@/components/documents/views-menu"
 import { api } from "@/lib/api"
-import { mergeFilter } from "@/lib/cellQuery"
+import { mergeFilterText } from "@/lib/filterMerge"
 import { useRecentQueries } from "@/hooks/useRecentQueries"
 import { useDocumentsQuery } from "@/hooks/useDocumentsQuery"
 import { useFrozenColumns } from "@/hooks/useFrozenColumns"
@@ -575,7 +575,7 @@ export function DocumentsTab({
   const applyCellQuery = React.useCallback(
     (condition: Record<string, unknown>, mode: "add" | "only") => {
       const next =
-        mode === "only" ? JSON.stringify(condition, null, 2) : mergeFilter(filter, condition)
+        mode === "only" ? JSON.stringify(condition, null, 2) : mergeFilterText(filter, condition)
       setCellMenu(null)
       setFilter(next)
       void load({ skip: 0, filter: next })

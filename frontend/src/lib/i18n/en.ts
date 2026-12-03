@@ -91,7 +91,6 @@ const en: Record<string, string> = {
   "app.connecting": "Connecting to {{name}}…",
   "app.connectNow": "Connect now",
   "app.loadingConnection": "Loading connection…",
-  "app.browserAgent": "Browser agent access",
 
   // command palette
   "palette.open": "Command palette",
@@ -173,18 +172,10 @@ const en: Record<string, string> = {
   "theme.aria": "Theme: {{label}}. Switch light, dark or system theme.",
 
   // agent toggle
-  "agent.button": "Agent",
-  "agent.title": "Browser agent access",
   "agent.allow": "Allow browser agent",
   "agent.hint":
     "When on, browser extensions, bookmarklets and the console can read and modify your data through window.mongouiAgent.",
-  "agent.tools": "{{count}} tools",
   "agent.toolsHint": "exposed while enabled:",
-  "agent.serverMcp": "Server MCP",
-  "agent.serverMcpHint":
-    "External agents (Claude Desktop, Cursor, ...) can drive mongoUI over the Model Context Protocol:",
-  "agent.serverMcpReadonly":
-    "Start the server with -mcp-readonly to expose read tools only; the local agent can also use mongoui mcp over stdio.",
 
   // settings menu
   "settings.button": "Settings",
@@ -1284,9 +1275,7 @@ const en: Record<string, string> = {
   "mql.fixAIHint": "Ask the configured AI provider to repair this MQL error",
   "mql.fixApplied": "AI repaired the draft. Review it, then press Run.",
   "mql.fixFailed": "AI could not repair this MQL",
-  "mql.valid": "JSON valid",
   "mql.clear": "Clear filter",
-  "filter.visual": "Visual",
   "filter.builder": "Query builder",
   "filter.sourceInvalid": "The MQL filter could not be parsed, so the builder started empty. Fix the filter first or use AI repair below.",
   "filter.builderTitle": "Query builder",

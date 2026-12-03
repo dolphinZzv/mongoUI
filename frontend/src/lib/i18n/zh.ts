@@ -91,7 +91,6 @@ const zh: Record<string, string> = {
   "app.connecting": "正在连接 {{name}}…",
   "app.connectNow": "立即连接",
   "app.loadingConnection": "正在加载连接…",
-  "app.browserAgent": "浏览器 Agent 授权",
 
   // 命令面板
   "palette.open": "命令面板",
@@ -172,18 +171,10 @@ const zh: Record<string, string> = {
   "theme.aria": "主题：{{label}}。可切换明亮、暗黑或跟随系统。",
 
   // agent toggle
-  "agent.button": "Agent",
-  "agent.title": "浏览器 Agent 授权",
   "agent.allow": "允许浏览器 Agent 操作",
   "agent.hint":
     "开启后，浏览器扩展、书签脚本和控制台可以通过 window.mongouiAgent 读写数据。",
-  "agent.tools": "{{count}} 个工具",
   "agent.toolsHint": "开启后暴露：",
-  "agent.serverMcp": "服务端 MCP",
-  "agent.serverMcpHint":
-    "外部 agent（Claude Desktop、Cursor 等）可以通过 Model Context Protocol 操作 mongoUI：",
-  "agent.serverMcpReadonly":
-    "用 -mcp-readonly 启动可只暴露只读工具；本地 agent 也可用 stdio 方式 `mongoui mcp`。",
 
   // 设置菜单
   "settings.button": "设置",
@@ -1277,9 +1268,7 @@ const zh: Record<string, string> = {
   "mql.fixAIHint": "调用已配置的 AI 服务修复当前 MQL 错误",
   "mql.fixApplied": "AI 已修复草稿，请确认后点击运行。",
   "mql.fixFailed": "AI 无法修复这段 MQL",
-  "mql.valid": "JSON 合法",
   "mql.clear": "清空过滤",
-  "filter.visual": "可视化",
   "filter.builder": "查询构造器",
   "filter.sourceInvalid": "当前 MQL 过滤无法解析，构造器已从空条件开始。请先修复过滤，或使用下方 AI 修复。",
   "filter.builderTitle": "查询构造器",

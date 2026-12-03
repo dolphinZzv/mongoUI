@@ -659,7 +659,7 @@ export default function App() {
           ref={sidebarRef}
           style={{ "--sidebar-width": `${sidebarWidth}px` } as React.CSSProperties}
           className={cn(
-            "bg-sidebar fixed inset-y-0 left-0 z-40 w-72 -translate-x-full transition-transform duration-200 md:relative md:z-auto md:w-[var(--sidebar-width)] md:translate-x-0",
+            "bg-sidebar fixed inset-y-0 left-0 z-40 w-72 -translate-x-full transition-transform duration-200 md:relative md:z-30 md:w-[var(--sidebar-width)] md:translate-x-0",
             sidebarOpen && "translate-x-0",
             sidebarCollapsed && "md:hidden",
           )}
@@ -692,7 +692,7 @@ export default function App() {
               )
             }}
             title={t("sidebar.resize")}
-            className="hover:bg-primary/40 focus-visible:ring-ring absolute inset-y-0 -right-1 z-50 hidden w-2 cursor-col-resize focus-visible:ring-2 focus-visible:outline-hidden md:block"
+            className="hover:bg-primary/40 active:bg-primary/50 focus-visible:bg-primary/40 focus-visible:ring-ring absolute inset-y-0 -right-1 z-50 hidden w-2 cursor-col-resize transition-colors focus-visible:ring-2 focus-visible:outline-hidden md:block"
           />
         </div>
 

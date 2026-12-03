@@ -46,6 +46,8 @@ jobs:
 
       - name: Check for code changes and compute the next patch version
         id: check
+        env:
+          FORCE: ${{ inputs.force }}
         run: |
           set -euo pipefail
           last="$(git tag --list 'v[0-9]*' --sort=-v:refname | head -n1)"
@@ -80,11 +82,8 @@ jobs:
           fi
           echo "changed=$changed" >> "$GITHUB_OUTPUT"
 
-          if [ "$changed" != true ]; then
-            echo "No code changes since ${last}; skipping release."
-            exit 0
-          fi
-
+          # Compute the next version before the skip check so a manual
+          # force=true run still has a version when nothing changed.
           if [ -z "$last" ]; then
             next="0.1.0"
           else
@@ -94,6 +93,11 @@ jobs:
             next="${major:-0}.${minor:-0}.$((patch+1))"
           fi
           echo "version=$next" >> "$GITHUB_OUTPUT"
+
+          if [ "$changed" != true ] && [ "${FORCE:-}" != "true" ]; then
+            echo "No code changes since ${last}; skipping release."
+            exit 0
+          fi
           echo "Next release: v$next (previous: ${last:-none})"
 
       - name: Summarize skip

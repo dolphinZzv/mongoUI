@@ -93,6 +93,9 @@ export function AppSidebar({
   const [failedDbs, setFailedDbs] = React.useState<Record<string, boolean>>({})
   const [failedCols, setFailedCols] = React.useState<Record<string, boolean>>({})
   const [busyConn, setBusyConn] = React.useState<Record<string, boolean>>({})
+  // Deduplicate overlapping loads from the filter and expanded-tree effects.
+  const inflightDbs = React.useRef<Set<string>>(new Set())
+  const inflightCols = React.useRef<Set<string>>(new Set())
   const [filter, setFilter] = React.useState("")
   const aliases = useAliases()
   const [aliasTarget, setAliasTarget] = React.useState<AliasTarget | null>(null)
@@ -109,6 +112,8 @@ export function AppSidebar({
   const [confirm, setConfirm] = React.useState<PendingConfirm>(null)
 
   const loadDatabases = React.useCallback(async (connectionId: string) => {
+    if (inflightDbs.current.has(connectionId)) return
+    inflightDbs.current.add(connectionId)
     setLoadingDbs((prev) => ({ ...prev, [connectionId]: true }))
     try {
       const res = await api.listDatabases(connectionId)
@@ -123,12 +128,15 @@ export function AppSidebar({
       setFailedDbs((prev) => ({ ...prev, [connectionId]: true }))
       toast.error(err instanceof Error ? err.message : t("sidebar.listDatabasesFailed"))
     } finally {
+      inflightDbs.current.delete(connectionId)
       setLoadingDbs((prev) => ({ ...prev, [connectionId]: false }))
     }
   }, [])
 
   const loadCollections = React.useCallback(async (connectionId: string, database: string) => {
     const key = dbKey(connectionId, database)
+    if (inflightCols.current.has(key)) return
+    inflightCols.current.add(key)
     setLoadingCols((prev) => ({ ...prev, [key]: true }))
     try {
       const res = await api.listCollections(connectionId, database)
@@ -143,6 +151,7 @@ export function AppSidebar({
       setFailedCols((prev) => ({ ...prev, [key]: true }))
       toast.error(err instanceof Error ? err.message : t("sidebar.listCollectionsFailed"))
     } finally {
+      inflightCols.current.delete(key)
       setLoadingCols((prev) => ({ ...prev, [key]: false }))
     }
   }, [])

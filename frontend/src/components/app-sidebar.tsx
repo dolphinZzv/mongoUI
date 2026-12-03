@@ -3,9 +3,6 @@ import {
   LayoutDashboard,
   Plus,
   RefreshCw,
-  Search,
-  SlidersHorizontal,
-  X,
 } from "lucide-react"
 import { toast } from "sonner"
 
@@ -13,21 +10,15 @@ import { useAuth } from "@/components/auth-gate"
 import { AliasDialog } from "@/components/alias-dialog"
 import { Logo } from "@/components/logo"
 import { ConnectionTree } from "@/components/sidebar/connection-tree"
+import { SidebarFilter } from "@/components/sidebar/sidebar-filter"
 import { PinnedSection, type PinnedNavItem } from "@/components/sidebar/pinned-section"
 import { Button } from "@/components/ui/button"
 import { ConfirmDialog } from "@/components/confirm-dialog"
-import { Input } from "@/components/ui/input"
 import {
   CreateCollectionDialog,
   CreateDatabaseDialog,
 } from "@/components/resource-dialogs"
-import {
-  Popover,
-  PopoverContent,
-  PopoverTrigger,
-} from "@/components/ui/popover"
 import { ScrollArea } from "@/components/ui/scroll-area"
-import { Switch } from "@/components/ui/switch"
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip"
 import { api } from "@/lib/api"
 import {
@@ -540,79 +531,14 @@ export function AppSidebar({
         </Button>
       </div>
 
-      <div className="flex shrink-0 items-center gap-1 border-b px-2 py-2">
-        <div className="relative min-w-0 flex-1">
-          <Search className="text-muted-foreground pointer-events-none absolute top-1/2 left-2.5 size-3.5 -translate-y-1/2" />
-          <Input
-            value={filter}
-            onChange={(event) => setFilter(event.target.value)}
-            placeholder={t("sidebar.filter")}
-            aria-label={t("sidebar.filterAria")}
-            spellCheck={false}
-            autoComplete="off"
-            className="h-8 pr-7 pl-8 text-xs"
-          />
-          {filter ? (
-            <button
-              type="button"
-              onClick={() => setFilter("")}
-              aria-label={t("sidebar.clearFilter")}
-              className="text-muted-foreground hover:text-foreground absolute top-1/2 right-2 -translate-y-1/2 rounded-sm p-0.5"
-            >
-              <X className="size-3.5" />
-            </button>
-          ) : null}
-        </div>
-        <Popover>
-          <PopoverTrigger asChild>
-            <Button
-              variant="ghost"
-              size="icon-sm"
-              title={t("sidebar.filterOptions")}
-              aria-label={t("sidebar.filterOptions")}
-            >
-              <SlidersHorizontal />
-            </Button>
-          </PopoverTrigger>
-          <PopoverContent align="end" className="w-64 space-y-3">
-            <div className="space-y-1">
-              <p className="text-xs font-medium">{t("sidebar.filterSyntaxTitle")}</p>
-              <p className="text-muted-foreground text-[11px] leading-relaxed">
-                {t("sidebar.filterSyntax")}
-              </p>
-            </div>
-            <div className="bg-border h-px" />
-            <div className="flex items-center justify-between gap-3">
-              <label
-                htmlFor="sidebar-show-system-collections"
-                className="cursor-pointer text-xs"
-              >
-                {t("sidebar.showSystemCollections")}
-              </label>
-              <Switch
-                id="sidebar-show-system-collections"
-                checked={showSystemCollections}
-                onCheckedChange={setShowSystemCollections}
-                aria-label={t("sidebar.showSystemCollections")}
-              />
-            </div>
-            <div className="flex items-center justify-between gap-3">
-              <label
-                htmlFor="sidebar-show-system-databases"
-                className="cursor-pointer text-xs"
-              >
-                {t("sidebar.showSystemDatabases")}
-              </label>
-              <Switch
-                id="sidebar-show-system-databases"
-                checked={showSystemDatabases}
-                onCheckedChange={setShowSystemDatabases}
-                aria-label={t("sidebar.showSystemDatabases")}
-              />
-            </div>
-          </PopoverContent>
-        </Popover>
-      </div>
+      <SidebarFilter
+        filter={filter}
+        onFilterChange={setFilter}
+        showSystemCollections={showSystemCollections}
+        onShowSystemCollectionsChange={setShowSystemCollections}
+        showSystemDatabases={showSystemDatabases}
+        onShowSystemDatabasesChange={setShowSystemDatabases}
+      />
 
       <ScrollArea className="min-h-0 flex-1">
         <div className="space-y-0.5 p-2">

@@ -1,0 +1,559 @@
+import * as React from "react"
+import { toast } from "sonner"
+import {
+  ArrowDown,
+  ArrowLeft,
+  ArrowRight,
+  ArrowUp,
+  ArrowUpDown,
+  BookOpen,
+  CalendarDays,
+  Check,
+  CheckSquare,
+  ChevronDown,
+  Columns3,
+  Copy,
+  LineChart,
+  Palette,
+  Pencil,
+  Pin,
+  PinOff,
+  Rows3,
+  SlidersHorizontal,
+  Timer,
+  ToggleLeft,
+  Trash2,
+} from "lucide-react"
+
+import { DocumentsTableStates } from "@/components/documents/documents-table-states"
+import {
+  CellValue,
+  InlineCellEditor,
+  cellValueOverflows,
+  isPreviewableValue,
+} from "@/components/documents/cell"
+import { useDocumentsTable } from "@/components/documents/documents-table-context"
+import { Button } from "@/components/ui/button"
+import { Checkbox } from "@/components/ui/checkbox"
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuSeparator,
+  DropdownMenuSub,
+  DropdownMenuSubContent,
+  DropdownMenuSubTrigger,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu"
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from "@/components/ui/table"
+import { useColumnDrag } from "@/hooks/useColumnDrag"
+import { useI18n } from "@/lib/i18n"
+import { columnRenderMode } from "@/lib/columnPrefs"
+import { columnColorRule, columnColorStyle } from "@/lib/columnColors"
+import { documentId, prettyJSON } from "@/lib/mongo"
+import { cn } from "@/lib/utils"
+
+/** Inset shadow marking the right edge of the frozen region once scrolled. */
+const PINNED_EDGE_SHADOW = "cell-frozen-edge"
+
+/** Desktop documents table, reading shared state from DocumentsTableContext. */
+export function DocumentsTable() {
+  const { t } = useI18n()
+  const {
+    loading,
+    error,
+    documents,
+    columns,
+    displayColumns,
+    prefs,
+    sortSpec,
+    pinnedSet,
+    pinnedColumns,
+    frozen,
+    selected,
+    selectedColumns,
+    allSelected,
+    allMatching,
+    filterActive,
+    readOnly,
+    activeRow,
+    activeCell,
+    inlineEdit,
+    inlineBusy,
+    copyText,
+    load,
+    clearFilter,
+    setEditing,
+    setTransfer,
+    setInlineEdit,
+    setValuePreview,
+    setCellMenu,
+    setConfirm,
+    setSort,
+    setDictionaryColumn,
+    setColumnRenderer,
+    setActiveCell,
+    toggleOne,
+    toggleAll,
+    toggleSort,
+    startResize,
+    moveColumn,
+    reorderColumn,
+    toggleColumnPinned,
+    setColumnHidden,
+    onSelectColumn,
+    onVisualizeColumn,
+    onEditColumnColors,
+    showOnlyColumn,
+    resetColumns,
+    copyToClipboard,
+    beginInlineEdit,
+    saveInlineEdit,
+    canEditCell,
+    onRowMouseDown,
+    onRowMouseEnter,
+    onRowMouseUp,
+    dragMovedRef,
+  } = useDocumentsTable()
+
+  const canDropColumn = React.useCallback(
+    (source: string, target: string) =>
+      source !== target && pinnedSet.has(source) === pinnedSet.has(target),
+    [pinnedSet],
+  )
+  const { dragSource: dragColumn, dropTarget, headerProps } = useColumnDrag({
+    canDrop: canDropColumn,
+    onDrop: reorderColumn,
+  })
+
+  return (
+        <Table className="min-w-[720px]">
+          <TableHeader className="bg-background sticky top-0 z-20">
+            <TableRow className="hover:bg-transparent">
+              <TableHead
+                data-sticky-checkbox
+                className="cell-frozen sticky left-0 z-30 w-10"
+              >
+                <Checkbox
+                  checked={allSelected || allMatching}
+                  onCheckedChange={(checked) => toggleAll(checked === true)}
+                  aria-label={t("docs.selectAll")}
+                />
+              </TableHead>
+              {displayColumns.map((column) => {
+                const direction = sortSpec?.column === column ? sortSpec.direction : undefined
+                const width = prefs.widths[column]
+                const isPinned = pinnedSet.has(column)
+                const left = frozen.offsets[column]
+                const isLastPinned = isPinned && pinnedColumns[pinnedColumns.length - 1] === column
+                const isColumnSelected = selectedColumns.has(column)
+                const renderMode = columnRenderMode(
+                  prefs.renderers,
+                  prefs.dictionaries,
+                  column,
+                )
+                const hasColorRules = (prefs.colors[column]?.length ?? 0) > 0
+                return (
+                  <TableHead
+                    key={column}
+                    data-column={column}
+                    data-dragging={dragColumn === column ? "true" : undefined}
+                    scope="col"
+                    title={t("docs.dragColumn")}
+                    {...headerProps(column)}
+                    className={cn(
+                      "group cursor-grab font-mono text-xs active:cursor-grabbing",
+                      isPinned ? "cell-frozen sticky z-30" : "relative",
+                      isLastPinned && frozen.scrolled && PINNED_EDGE_SHADOW,
+                      isColumnSelected && "bg-primary/10 text-foreground",
+                      dragColumn === column && "opacity-50",
+                    )}
+                    style={{
+                      ...(width ? { width, minWidth: width, maxWidth: width } : {}),
+                      ...(isPinned && left !== undefined ? { left } : {}),
+                    }}
+                  >
+                    <div className="flex items-center gap-1">
+                      <button
+                        type="button"
+                        onClick={(event) => {
+                          if (event.altKey || event.metaKey || event.ctrlKey || event.shiftKey) {
+                            event.preventDefault()
+                            onSelectColumn(
+                              column,
+                              event.metaKey || event.ctrlKey || event.shiftKey,
+                            )
+                            return
+                          }
+                          toggleSort(column)
+                        }}
+                        title={
+                          direction
+                            ? direction === 1
+                              ? t("docs.sortedAsc")
+                              : t("docs.sortedDesc")
+                            : t("docs.sortBy", { column })
+                        }
+                        aria-pressed={isColumnSelected}
+                        className={cn(
+                          "hover:text-foreground flex min-w-0 flex-1 items-center gap-1 rounded",
+                          isColumnSelected && "text-primary",
+                        )}
+                      >
+                        <span className="truncate">{column}</span>
+                        {isColumnSelected ? (
+                          <Columns3 className="text-primary size-3 shrink-0" />
+                        ) : null}
+                        {renderMode === "dictionary" ? (
+                          <BookOpen className="text-primary size-3 shrink-0" />
+                        ) : renderMode === "checkbox" ? (
+                          <CheckSquare className="text-primary size-3 shrink-0" />
+                        ) : renderMode === "switch" ? (
+                          <ToggleLeft className="text-primary size-3 shrink-0" />
+                        ) : renderMode === "date" ? (
+                          <CalendarDays className="text-primary size-3 shrink-0" />
+                        ) : null}
+                        {hasColorRules ? (
+                          <Palette className="text-primary size-3 shrink-0" />
+                        ) : null}
+                        {direction === 1 ? (
+                          <ArrowUp className="size-3 shrink-0" />
+                        ) : direction === -1 ? (
+                          <ArrowDown className="size-3 shrink-0" />
+                        ) : (
+                          <ArrowUpDown className="size-3 shrink-0 opacity-0 group-hover:opacity-60" />
+                        )}
+                      </button>
+                      <DropdownMenu>
+                        <DropdownMenuTrigger asChild>
+                          <button
+                            type="button"
+                            title={t("docs.columnActions")}
+                            aria-label={t("docs.columnActions")}
+                            className="text-muted-foreground hover:text-foreground shrink-0 rounded p-0.5 opacity-0 group-hover:opacity-100 data-[state=open]:opacity-100"
+                          >
+                            <ChevronDown className="size-3" />
+                          </button>
+                        </DropdownMenuTrigger>
+                        <DropdownMenuContent align="start" className="w-52">
+                          <DropdownMenuItem onSelect={() => onSelectColumn(column, true)}>
+                            <Columns3 />{" "}
+                            {isColumnSelected
+                              ? t("docs.deselectColumn")
+                              : t("docs.selectColumn")}
+                          </DropdownMenuItem>
+                          <DropdownMenuItem onSelect={() => onVisualizeColumn(column)}>
+                            <LineChart /> {t("docs.visualizeColumn")}
+                          </DropdownMenuItem>
+                          <DropdownMenuSeparator />
+                          <DropdownMenuItem onSelect={() => toggleSort(column)}>
+                            {direction === 1 ? t("docs.sortDesc") : t("docs.sortAsc")}
+                          </DropdownMenuItem>
+                          {direction ? (
+                            <DropdownMenuItem
+                              onSelect={() => {
+                                setSort("")
+                                void load({ skip: 0, sort: "" })
+                              }}
+                            >
+                              {t("docs.clearSort")}
+                            </DropdownMenuItem>
+                          ) : null}
+                          <DropdownMenuSub>
+                            <DropdownMenuSubTrigger>
+                              <SlidersHorizontal /> {t("docs.renderAs")}
+                            </DropdownMenuSubTrigger>
+                            <DropdownMenuSubContent className="w-48">
+                              <DropdownMenuItem onSelect={() => setColumnRenderer(column, "default")}>
+                                <Rows3 /> {t("docs.render.default")}
+                                {renderMode === "default" ? <Check className="ml-auto size-4" /> : null}
+                              </DropdownMenuItem>
+                              <DropdownMenuItem onSelect={() => setDictionaryColumn(column)}>
+                                <BookOpen /> {t("docs.render.dictionary")}
+                                {renderMode === "dictionary" ? <Check className="ml-auto size-4" /> : null}
+                              </DropdownMenuItem>
+                              <DropdownMenuItem onSelect={() => setColumnRenderer(column, "checkbox")}>
+                                <CheckSquare /> {t("docs.render.checkbox")}
+                                {renderMode === "checkbox" ? <Check className="ml-auto size-4" /> : null}
+                              </DropdownMenuItem>
+                              <DropdownMenuItem onSelect={() => setColumnRenderer(column, "switch")}>
+                                <ToggleLeft /> {t("docs.render.switch")}
+                                {renderMode === "switch" ? <Check className="ml-auto size-4" /> : null}
+                              </DropdownMenuItem>
+                              <DropdownMenuItem onSelect={() => setColumnRenderer(column, "date")}>
+                                <CalendarDays /> {t("docs.render.date")}
+                                {renderMode === "date" ? <Check className="ml-auto size-4" /> : null}
+                              </DropdownMenuItem>
+                              <DropdownMenuItem
+                                onSelect={() => setColumnRenderer(column, "duration")}
+                              >
+                                <Timer /> {t("docs.render.duration")}
+                                {renderMode === "duration" ? (
+                                  <Check className="ml-auto size-4" />
+                                ) : null}
+                              </DropdownMenuItem>
+                            </DropdownMenuSubContent>
+                          </DropdownMenuSub>
+                          <DropdownMenuItem onSelect={() => onEditColumnColors(column)}>
+                            <Palette /> {t("docs.conditionalColors")}
+                          </DropdownMenuItem>
+                          <DropdownMenuSeparator />
+                          <DropdownMenuItem
+                            onSelect={() =>
+                              void copyToClipboard(column).then((ok) =>
+                                ok
+                                  ? toast.success(t("common.copied"))
+                                  : toast.error(t("common.copyFailed")),
+                              )
+                            }
+                          >
+                            <Copy /> {t("docs.copyField")}
+                          </DropdownMenuItem>
+                          <DropdownMenuSeparator />
+                          <DropdownMenuItem onSelect={() => moveColumn(column, -1)}>
+                            <ArrowLeft /> {t("docs.moveLeft")}
+                          </DropdownMenuItem>
+                          <DropdownMenuItem onSelect={() => moveColumn(column, 1)}>
+                            <ArrowRight /> {t("docs.moveRight")}
+                          </DropdownMenuItem>
+                          <DropdownMenuSeparator />
+                          <DropdownMenuItem onSelect={() => toggleColumnPinned(column)}>
+                            {isPinned ? <PinOff /> : <Pin />}
+                            {isPinned ? t("docs.unpinColumn") : t("docs.pinColumn")}
+                          </DropdownMenuItem>
+                          <DropdownMenuSeparator />
+                          <DropdownMenuItem onSelect={() => setColumnHidden(column, true)}>
+                            {t("docs.hideColumn")}
+                          </DropdownMenuItem>
+                          <DropdownMenuItem onSelect={() => showOnlyColumn(column)}>
+                            {t("docs.showOnly")}
+                          </DropdownMenuItem>
+                          <DropdownMenuItem onSelect={resetColumns}>
+                            {t("docs.resetColumns")}
+                          </DropdownMenuItem>
+                        </DropdownMenuContent>
+                      </DropdownMenu>
+                    </div>
+                    <div
+                      role="separator"
+                      aria-orientation="vertical"
+                      data-column-resize
+                      onMouseDown={(event) => startResize(column, event)}
+                      className="hover:bg-primary/40 absolute inset-y-0 right-0 w-1 cursor-col-resize"
+                    />
+                    {dropTarget?.column === column && dragColumn ? (
+                      <span
+                        aria-hidden
+                        className={cn(
+                          "bg-primary pointer-events-none absolute inset-y-0 z-40 w-0.5",
+                          dropTarget.position === "before" ? "left-0" : "right-0",
+                        )}
+                      />
+                    ) : null}
+                  </TableHead>
+                )
+              })}
+              <TableHead className="w-12" />
+            </TableRow>
+          </TableHeader>
+          <TableBody
+            onContextMenu={(event) => {
+              const td = (event.target as HTMLElement).closest("td[data-column]")
+              const tr = (event.target as HTMLElement).closest("tr[data-row-index]")
+              const column = td?.getAttribute("data-column")
+              const raw = tr?.getAttribute("data-row-index")
+              if (!column || raw === null || raw === undefined) return
+              event.preventDefault()
+              setCellMenu({ x: event.clientX, y: event.clientY, row: Number(raw), column })
+            }}
+            onMouseMove={(event) => {
+              const tr = (event.target as HTMLElement).closest("tr")
+              const raw = tr?.getAttribute("data-row-index")
+              if (raw !== null && raw !== undefined) onRowMouseEnter(Number(raw))
+            }}
+            onMouseUp={onRowMouseUp}
+          >
+            <DocumentsTableStates
+              loading={loading}
+              error={error}
+              hasDocuments={documents.length > 0}
+              columnCount={columns.length}
+              filterActive={filterActive}
+              readOnly={readOnly}
+              onRetry={() => void load({})}
+              onCopyError={copyText}
+              onClearFilter={clearFilter}
+              onInsert={() => setEditing({ mode: "insert" })}
+              onImport={() => setTransfer("import")}
+            />
+            {documents.map((doc, index) => {
+              const id = documentId(doc)
+              const isSelected = id !== null && selected.has(id)
+              return (
+                <TableRow
+                  key={id ?? index}
+                  data-row-index={index}
+                  data-state={isSelected ? "selected" : undefined}
+                  data-active={activeRow === index ? "true" : undefined}
+                  className={cn("group", activeRow === index && "bg-accent/40 hover:bg-accent/40")}
+                  style={{ contentVisibility: "auto", containIntrinsicSize: "auto 2rem" }}
+                  onMouseDown={(event) => onRowMouseDown(index, event)}
+                  onDoubleClick={() => {
+                    if (dragMovedRef.current) {
+                      dragMovedRef.current = false
+                      return
+                    }
+                    setInlineEdit(null)
+                    if (!readOnly) setEditing({ mode: "edit", document: doc })
+                  }}
+                >
+                  <TableCell
+                    data-sticky-checkbox
+                    className="cell-frozen sticky left-0 z-10 w-10"
+                  >
+                    <Checkbox
+                      checked={isSelected}
+                      disabled={id === null}
+                      onCheckedChange={(checked) => id && toggleOne(id, checked === true)}
+                      aria-label={t("docs.selectRow")}
+                    />
+                  </TableCell>
+                  {displayColumns.map((column) => {
+                    const isPinned = pinnedSet.has(column)
+                    const left = frozen.offsets[column]
+                    const isLastPinned =
+                      isPinned && pinnedColumns[pinnedColumns.length - 1] === column
+                    const isColumnSelected = selectedColumns.has(column)
+                    const isEditing =
+                      inlineEdit?.row === index && inlineEdit.column === column
+                    const isActiveCell =
+                      activeCell?.row === index && activeCell.column === column
+                    const previewable = readOnly && isPreviewableValue(doc[column])
+                    const colorRule = columnColorRule(prefs.colors, column, doc[column])
+                    return (
+                      <TableCell
+                        key={column}
+                        data-column={column}
+                        data-active-cell={isActiveCell ? "true" : undefined}
+                        className={cn(
+                          "max-w-[320px]",
+                          !isEditing && "truncate",
+                          previewable && "cursor-pointer",
+                          isColumnSelected && "bg-primary/5",
+                          isActiveCell && "bg-primary/10 ring-primary/60 ring-1 ring-inset",
+                          isPinned && "cell-frozen sticky z-10",
+                          isLastPinned && frozen.scrolled && PINNED_EDGE_SHADOW,
+                        )}
+                        style={{
+                          ...(prefs.widths[column]
+                            ? {
+                                width: prefs.widths[column],
+                                minWidth: prefs.widths[column],
+                                maxWidth: prefs.widths[column],
+                              }
+                            : {}),
+                          ...(isPinned && left !== undefined ? { left } : {}),
+                          ...(columnColorStyle(colorRule, "background") ?? {}),
+                        }}
+                        onClick={
+                          readOnly
+                            ? (event) => {
+                                setActiveCell({ row: index, column })
+                                if (!cellValueOverflows(event.currentTarget)) return
+                                setValuePreview({ column, value: doc[column] })
+                              }
+                            : () => setActiveCell({ row: index, column })
+                        }
+                        onDoubleClick={(event) => {
+                          if (!canEditCell(index, column)) return
+                          event.stopPropagation()
+                          beginInlineEdit(index, column)
+                        }}
+                      >
+                        {isEditing ? (
+                          <InlineCellEditor
+                            value={doc[column]}
+                            busy={inlineBusy}
+                            onSave={(value) => saveInlineEdit(index, column, value)}
+                            onCancel={() => setInlineEdit(null)}
+                          />
+                        ) : (
+                          <CellValue
+                            value={doc[column]}
+                            colorStyle={columnColorStyle(colorRule, "text")}
+                            dictionary={prefs.dictionaries[column]}
+                            renderer={columnRenderMode(
+                              prefs.renderers,
+                              prefs.dictionaries,
+                              column,
+                            )}
+                            toggleDisabled={inlineBusy}
+                            onToggle={
+                              canEditCell(index, column) &&
+                              (prefs.renderers[column] === "checkbox" ||
+                                prefs.renderers[column] === "switch")
+                                ? (next) => void saveInlineEdit(index, column, next)
+                                : undefined
+                            }
+                            onExpand={
+                              readOnly
+                                ? () => setValuePreview({ column, value: doc[column] })
+                                : undefined
+                            }
+                          />
+                        )}
+                      </TableCell>
+                    )
+                  })}
+                  <TableCell>
+                    <DropdownMenu>
+                      <DropdownMenuTrigger asChild>
+                        <Button variant="ghost" size="icon-sm" aria-label={t("docs.rowActions")}>
+                          <Rows3 />
+                        </Button>
+                      </DropdownMenuTrigger>
+                      <DropdownMenuContent align="end" className="w-48">
+                        <DropdownMenuItem
+                          disabled={readOnly}
+                          onSelect={() => {
+                            setInlineEdit(null)
+                            setEditing({ mode: "edit", document: doc })
+                          }}
+                        >
+                          <Pencil /> {t("docs.editDocument")}
+                        </DropdownMenuItem>
+                        <DropdownMenuItem
+                          onSelect={() => {
+                            void copyToClipboard(prettyJSON(doc)).then((ok) =>
+                              ok
+                                ? toast.success(t("docs.copyOk"))
+                                : toast.error(t("common.copyFailed")),
+                            )
+                          }}
+                        >
+                          <Copy /> {t("docs.copyJson")}
+                        </DropdownMenuItem>
+                        <DropdownMenuSeparator />
+                        <DropdownMenuItem
+                          variant="destructive"
+                          disabled={readOnly || !id}
+                          onSelect={() => setConfirm({ type: "one", document: doc })}
+                        >
+                          <Trash2 /> {t("common.delete")}
+                        </DropdownMenuItem>
+                      </DropdownMenuContent>
+                    </DropdownMenu>
+                  </TableCell>
+                </TableRow>
+              )
+            })}
+          </TableBody>
+        </Table>  )
+}

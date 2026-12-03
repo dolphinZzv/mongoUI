@@ -569,6 +569,11 @@ git push origin main v0.2.26
 
 > `frontend/package.json` 版本必须与 tag 一致：CI 会在 tag 构建时校验，`scripts/build.sh` 也会拒绝内嵌过期前端的构建。Release 会在构建前自动同步一次。
 
+**Daily release**（`.github/workflows/daily-release.yml`）每天 02:23 UTC 检查自上一个 `v*` tag 以来是否有产品代码变化（`backend/`、`frontend/src/`、`frontend/public/`、构建脚本与依赖等；README / docs / CI 配置不触发）。有变化时自动 bump patch 版本、同步 `frontend/package.json`、提交并打 tag，然后触发 CI / Release / Docker；没有代码变化则跳过。
+
+- 手动运行 **Daily release** 时可勾选 `dry_run` 只计算版本不推送，或 `force` 强制发布。
+- 默认使用 `GITHUB_TOKEN` 推送；这类推送不会触发其他 workflow，因此工作流会显式 dispatch tag 流水线。如果 `main` 有分支保护，配置 `RELEASE_TOKEN`（PAT，`contents: write`）让版本提交和 tag 正常推送并触发流水线。
+
 ## 常见问题
 
 **Q：连接配置 / 凭据放在哪里？**

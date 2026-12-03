@@ -1,0 +1,187 @@
+name: Daily release
+
+on:
+  schedule:
+    # Daily at 02:23 UTC. GitHub cron uses UTC and may be delayed under load.
+    - cron: "23 2 * * *"
+  workflow_dispatch:
+    inputs:
+      force:
+        description: "Release even when no code changed since the last tag"
+        type: boolean
+        default: false
+      dry_run:
+        description: "Compute the next version and changes without pushing"
+        type: boolean
+        default: false
+
+permissions:
+  contents: write
+  actions: write
+
+concurrency:
+  group: daily-release
+  cancel-in-progress: false
+
+jobs:
+  release:
+    name: Tag and publish if code changed
+    # Scheduled workflows can be enabled on forks too; never publish from a fork.
+    if: github.repository_owner == 'dolphinZzv'
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Checkout main
+        uses: actions/checkout@v7
+        with:
+          ref: main
+          fetch-depth: 0
+          # A PAT is only needed when main is protected against GITHUB_TOKEN.
+          # Without it, the workflow dispatches the tag pipelines explicitly.
+          token: ${{ secrets.RELEASE_TOKEN || secrets.GITHUB_TOKEN }}
+
+      - name: Configure git
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+
+      - name: Check for code changes and compute the next patch version
+        id: check
+        run: |
+          set -euo pipefail
+          last="$(git tag --list 'v[0-9]*' --sort=-v:refname | head -n1)"
+          echo "last=$last" >> "$GITHUB_OUTPUT"
+
+          # Only changes that affect the shipped product count as a release.
+          # Docs, CI config and tests do not trigger a new version on their own.
+          paths=(
+            backend
+            frontend/src
+            frontend/public
+            frontend/index.html
+            frontend/package.json
+            frontend/pnpm-lock.yaml
+            frontend/vite.config.ts
+            frontend/tsconfig.json
+            scripts
+            Dockerfile
+            docker-compose.yml
+            .goreleaser.yaml
+            Makefile
+            go.work
+            go.work.sum
+          )
+
+          if [ -z "$last" ]; then
+            changed=true
+          elif git diff --quiet "$last"..HEAD -- "${paths[@]}"; then
+            changed=false
+          else
+            changed=true
+          fi
+          echo "changed=$changed" >> "$GITHUB_OUTPUT"
+
+          if [ "$changed" != true ]; then
+            echo "No code changes since ${last}; skipping release."
+            exit 0
+          fi
+
+          if [ -z "$last" ]; then
+            next="0.1.0"
+          else
+            version="${last#v}"
+            IFS=. read -r major minor patch <<< "$version"
+            patch="${patch%%[!0-9]*}"
+            next="${major:-0}.${minor:-0}.$((patch+1))"
+          fi
+          echo "version=$next" >> "$GITHUB_OUTPUT"
+          echo "Next release: v$next (previous: ${last:-none})"
+
+      - name: Summarize skip
+        if: steps.check.outputs.changed != 'true' && inputs.force != true
+        run: |
+          {
+            echo "### No release"
+            echo
+            echo "No code changes since ${{ steps.check.outputs.last || 'the beginning' }}."
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Sync front-end version
+        if: (steps.check.outputs.changed == 'true' || inputs.force == true) && inputs.dry_run != true
+        run: ./scripts/sync-version.sh "v${{ steps.check.outputs.version }}"
+
+      - name: Commit version, tag and push
+        id: tag
+        if: (steps.check.outputs.changed == 'true' || inputs.force == true) && inputs.dry_run != true
+        env:
+          VERSION: ${{ steps.check.outputs.version }}
+          RELEASE_TOKEN: ${{ secrets.RELEASE_TOKEN }}
+        run: |
+          set -euo pipefail
+          tag="v$VERSION"
+          if git rev-parse -q --verify "refs/tags/$tag" >/dev/null; then
+            echo "::error::tag $tag already exists"
+            exit 1
+          fi
+
+          git add frontend/package.json
+          if git diff --cached --quiet; then
+            echo "frontend/package.json is already at $VERSION"
+          else
+            git commit -m "chore(release): $tag"
+          fi
+
+          git tag -a "$tag" -m "MongoUI $tag"
+          git push origin HEAD:main
+          git push origin "$tag"
+
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+          {
+            echo "### Released $tag"
+            echo
+            echo "Commit and tag pushed to main."
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Dispatch tag pipelines
+        if: (steps.check.outputs.changed == 'true' || inputs.force == true) && inputs.dry_run != true
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          RELEASE_TOKEN: ${{ secrets.RELEASE_TOKEN }}
+          TAG: ${{ steps.tag.outputs.tag }}
+        run: |
+          set -euo pipefail
+          if [ -n "${RELEASE_TOKEN:-}" ]; then
+            # A PAT push triggers tag workflows normally; dispatching again
+            # would run CI/Release/Docker twice.
+            echo "RELEASE_TOKEN is configured; tag push triggers the pipelines."
+            exit 0
+          fi
+
+          # Events caused by GITHUB_TOKEN do not trigger workflows, so start
+          # the tag pipelines explicitly. Retry briefly while the tag appears.
+          dispatch() {
+            local workflow="$1"
+            shift
+            for attempt in 1 2 3 4 5; do
+              if gh workflow run "$workflow" --ref "$TAG" "$@"; then
+                echo "Dispatched $workflow for $TAG"
+                return 0
+              fi
+              sleep 3
+            done
+            echo "::error::could not dispatch $workflow for $TAG"
+            return 1
+          }
+
+          dispatch ci.yml
+          dispatch docker.yml
+          dispatch release.yml -f snapshot=false
+
+      - name: Dry-run summary
+        if: (steps.check.outputs.changed == 'true' || inputs.force == true) && inputs.dry_run == true
+        run: |
+          {
+            echo "### Dry run"
+            echo
+            echo "Would release v${{ steps.check.outputs.version }} (previous: ${{ steps.check.outputs.last || 'none' }})."
+            echo "No commit, tag or workflow was created."
+          } >> "$GITHUB_STEP_SUMMARY"

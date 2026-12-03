@@ -92,7 +92,8 @@ export interface DocumentsQuery {
   clearFilter: () => void
   clearSort: () => void
   clearProjection: () => void
-  formatQuery: () => void
+  /** Pretty-print the applied sort and projection (the filter draft is handled by the toolbar). */
+  formatSortProjection: () => void
 }
 
 /**
@@ -272,7 +273,7 @@ export function useDocumentsQuery({
     void load({ skip: 0, projection: DOCS_QUERY_DEFAULTS.projection })
   }, [load])
 
-  const formatQuery = React.useCallback(() => {
+  const formatSortProjection = React.useCallback(() => {
     const pretty = (value: string) => {
       const text = value.trim()
       if (!text) return value
@@ -282,7 +283,6 @@ export function useDocumentsQuery({
         return value
       }
     }
-    setFilter(pretty)
     setSort(pretty)
     setProjection(pretty)
   }, [])
@@ -363,6 +363,6 @@ export function useDocumentsQuery({
     clearFilter,
     clearSort,
     clearProjection,
-    formatQuery,
+    formatSortProjection,
   }
 }

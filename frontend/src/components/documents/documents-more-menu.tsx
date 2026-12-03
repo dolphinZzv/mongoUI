@@ -1,5 +1,6 @@
 import { Activity, BarChart3, Braces, Code2, Copy, Download, Ellipsis, Eraser, Lightbulb, ListFilter, Radio, Rows3, ShieldCheck, Upload } from "lucide-react"
 
+import { useFilterActions } from "@/components/documents/filter-actions"
 import { Button } from "@/components/ui/button"
 import {
   DropdownMenu,
@@ -17,8 +18,6 @@ interface DocumentsMoreMenuProps {
   onExport: () => void
   onExplain: () => void
   onOpenBuilder: () => void
-  onFormatFilter: () => void
-  onClearFilter: () => void
   onCopyCollection: () => void
   onChart: () => void
   onCopyMongo: () => void
@@ -40,8 +39,6 @@ export function DocumentsMoreMenu({
   onExport,
   onExplain,
   onOpenBuilder,
-  onFormatFilter,
-  onClearFilter,
   onCopyCollection,
   onChart,
   onCopyMongo,
@@ -53,6 +50,7 @@ export function DocumentsMoreMenu({
   sortProjectionActive,
 }: DocumentsMoreMenuProps) {
   const { t } = useI18n()
+  const filterActions = useFilterActions()
 
   return (
     <DropdownMenu>
@@ -65,10 +63,14 @@ export function DocumentsMoreMenu({
         <DropdownMenuItem onSelect={onOpenBuilder}>
           <ListFilter /> {t("filter.builder")}
         </DropdownMenuItem>
-        <DropdownMenuItem onSelect={onFormatFilter}>
+        <DropdownMenuItem
+          disabled={!filterActions}
+          title={t("docs.formatQuery")}
+          onSelect={() => filterActions?.format()}
+        >
           <Braces /> {t("docs.format")}
         </DropdownMenuItem>
-        <DropdownMenuItem onSelect={onClearFilter}>
+        <DropdownMenuItem disabled={!filterActions} onSelect={() => filterActions?.clear()}>
           <Eraser /> {t("mql.clear")}
         </DropdownMenuItem>
         <DropdownMenuSeparator />

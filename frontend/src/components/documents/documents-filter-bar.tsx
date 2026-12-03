@@ -1,137 +1,49 @@
-import * as React from "react"
 import { AlertCircle, Ban, Play, Plus, RefreshCw, Sparkles } from "lucide-react"
-import { toast } from "sonner"
 
 import { MongoFilterEditor } from "@/components/mongo-filter-editor"
 import { Button } from "@/components/ui/button"
 import { useI18n } from "@/lib/i18n"
-import { jsonObjectError } from "@/lib/jsonText"
 import { cn } from "@/lib/utils"
 
-export interface DocumentsFilterBarActions {
-  format: () => void
-  clear: () => void
-}
-
-export interface DocumentsFilterBarProps {
-  /** The applied filter, mirrored from the query hook. */
-  value: string
-  onApply: (filter: string) => void
+interface DocumentsFilterBarProps {
+  draft: string
+  onChange: (value: string) => void
+  onApply: () => void
   onRefresh: () => void
   loading: boolean
   onCancel: () => void
   readOnly: boolean
   onInsert: () => void
-  /** Sort/projection errors from the query hook; filter errors are local. */
-  queryError: string | null
   suggestions: string[]
-  /** Exposes draft actions to the toolbar's overflow menu. */
-  actionsRef?: { current: DocumentsFilterBarActions | null }
-  /** Ask the configured BYOK model to repair an invalid MQL draft. */
-  onFixWithAI: (query: string, error: string) => Promise<string>
-  /** Restored draft, e.g. when returning to a collection tab. */
-  initialDraft?: string
-  /** localStorage scope for the unapplied MQL draft. */
-  draftStorageKey?: string
-  /** Report whether the draft differs from the applied filter. */
-  onDirtyChange?: (dirty: boolean) => void
+  /** Draft error or a sort/projection error from the query hook. */
+  error: string | null
+  /** Set only when the draft itself is invalid (enables AI repair). */
+  draftError: string | null
+  fixing: boolean
+  onFixWithAI: () => void
 }
 
 /**
- * Owns the draft MQL filter text so typing does not re-render the document
- * table. The draft is committed with Run, Ctrl/Cmd+Enter or plain Enter.
- *
- * The returned elements are flex items: DocumentsTab lays them out in a single
- * wrapping toolbar row together with the secondary query tools.
+ * Presentational MQL editor and primary query actions. The draft state lives
+ * in DocumentsToolbar so formatting/clearing can also be reached from its
+ * overflow menu without an imperative bridge.
  */
 export function DocumentsFilterBar({
-  value,
+  draft,
+  onChange,
   onApply,
   onRefresh,
   loading,
   onCancel,
   readOnly,
   onInsert,
-  queryError,
   suggestions,
-  actionsRef,
+  error,
+  draftError,
+  fixing,
   onFixWithAI,
-  initialDraft,
-  draftStorageKey,
-  onDirtyChange,
 }: DocumentsFilterBarProps) {
   const { t } = useI18n()
-  const [draft, setDraft] = React.useState(initialDraft ?? value)
-  const lastValueRef = React.useRef(value)
-  const [fixing, setFixing] = React.useState(false)
-
-  // Only re-seed from the applied filter when it actually changes. This keeps
-  // a restored draft intact when the collection tab is remounted.
-  React.useEffect(() => {
-    if (value === lastValueRef.current) return
-    lastValueRef.current = value
-    setDraft(value)
-  }, [value])
-
-  React.useEffect(() => {
-    if (draftStorageKey) {
-      try {
-        if (draft.trim() === value.trim()) localStorage.removeItem(draftStorageKey)
-        else localStorage.setItem(draftStorageKey, draft)
-      } catch {
-        /* storage may be unavailable */
-      }
-    }
-    onDirtyChange?.(draft.trim() !== value.trim())
-  }, [draft, value, draftStorageKey, onDirtyChange])
-
-  const draftError = jsonObjectError(draft)
-  const error = draftError ?? queryError
-
-  const apply = React.useCallback(() => {
-    if (draftError) return
-    onApply(draft)
-  }, [draft, draftError, onApply])
-
-  const formatDraft = React.useCallback(() => {
-    if (draftError) return
-    try {
-      setDraft(JSON.stringify(JSON.parse(draft.trim() || "{}"), null, 2))
-    } catch {
-      /* the inline error already explains the problem */
-    }
-  }, [draft, draftError])
-
-  // Clearing should also discard an unapplied draft, not just reset the filter
-  // that is currently applied.
-  const clearDraft = React.useCallback(() => {
-    setDraft("{}")
-    onApply("{}")
-  }, [onApply])
-
-  // The toolbar only keeps Run/Refresh/Insert; format and clear live in the
-  // "..." menu, so expose the draft actions to that menu.
-  React.useEffect(() => {
-    if (!actionsRef) return
-    actionsRef.current = { format: formatDraft, clear: clearDraft }
-    return () => {
-      actionsRef.current = null
-    }
-  }, [actionsRef, clearDraft, formatDraft])
-
-  const fixWithAI = async () => {
-    if (!draftError || fixing) return
-    setFixing(true)
-    try {
-      const fixed = await onFixWithAI(draft, draftError)
-      setDraft(fixed)
-      toast.success(t("mql.fixApplied"))
-    } catch (err) {
-      toast.error(err instanceof Error ? err.message : t("mql.fixFailed"))
-    } finally {
-      setFixing(false)
-    }
-  }
 
   return (
     <>
@@ -145,11 +57,11 @@ export function DocumentsFilterBar({
       <div className="relative min-w-[12rem] flex-1 basis-full sm:basis-auto">
         <MongoFilterEditor
           value={draft}
-          onChange={setDraft}
+          onChange={onChange}
           onKeyDown={(event) => {
             if (event.key !== "Enter" || event.shiftKey) return
             event.preventDefault()
-            apply()
+            onApply()
           }}
           placeholder={t("docs.filterPlaceholder")}
           suggestions={suggestions}
@@ -162,7 +74,7 @@ export function DocumentsFilterBar({
       ) : (
         <Button
           data-testid="documents-run"
-          onClick={apply}
+          onClick={onApply}
           disabled={Boolean(error)}
           title={error ? `${t("docs.invalidJson")}: ${error}` : t("docs.runShortcut")}
         >
@@ -200,7 +112,7 @@ export function DocumentsFilterBar({
               variant="outline"
               size="sm"
               className="h-7 px-2 text-[11px]"
-              onClick={() => void fixWithAI()}
+              onClick={onFixWithAI}
               disabled={fixing}
               title={t("mql.fixAIHint")}
               data-testid="mql-ai-fix"

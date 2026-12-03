@@ -17,10 +17,7 @@ import { ColumnsPicker } from "@/components/documents/columns-picker"
 import { DocumentsPagination } from "@/components/documents/documents-pagination"
 import { CellContextMenu } from "@/components/documents/cell"
 import { DocumentsDialogs, type DeleteConfirm, type EditingState } from "@/components/documents/documents-dialogs"
-import {
-  DocumentsFilterBar,
-  type DocumentsFilterBarActions,
-} from "@/components/documents/documents-filter-bar"
+import { DocumentsToolbar } from "@/components/documents/documents-toolbar"
 import { ColumnColorsDialog } from "@/components/documents/column-colors-dialog"
 import { DocumentsChartPane } from "@/components/documents/documents-chart-pane"
 import { DocumentsResults } from "@/components/documents/documents-results"
@@ -33,6 +30,9 @@ import { useRecentQueries } from "@/hooks/useRecentQueries"
 import { useDocumentsQuery } from "@/hooks/useDocumentsQuery"
 import { useFrozenColumns } from "@/hooks/useFrozenColumns"
 import { useColumnLayout } from "@/hooks/useColumnLayout"
+import { useActiveCell } from "@/hooks/useActiveCell"
+import { useRowRangeSelection } from "@/hooks/useRowRangeSelection"
+import { useDocumentsShortcuts } from "@/hooks/useDocumentsShortcuts"
 import { togglePinnedQuery, usePinnedQueries } from "@/lib/pinnedQueries"
 import {
   columnPrefsKey,
@@ -44,7 +44,7 @@ import { newViewId, readViews, viewsKey, writeViews, type SavedView } from "@/li
 import { toFindJS, toSQL } from "@/lib/queryText"
 import { useI18n } from "@/lib/i18n"
 import { copyToClipboard } from "@/lib/clipboard"
-import { collectColumns, documentId, formatValue, prettyJSON, valueType } from "@/lib/mongo"
+import { collectColumns, documentId, prettyJSON, valueType } from "@/lib/mongo"
 import type { ChartShareState, DocsQueryState } from "@/lib/router"
 import {
   isTemporalColumn,
@@ -145,7 +145,6 @@ export function DocumentsTab({
   const splitRef = React.useRef<HTMLDivElement>(null)
   const chartResizeCleanupRef = React.useRef<(() => void) | null>(null)
   const [builderOpen, setBuilderOpen] = React.useState(false)
-  const filterActionsRef = React.useRef<DocumentsFilterBarActions | null>(null)
   const [cellMenu, setCellMenu] = React.useState<{
     x: number
     y: number
@@ -156,8 +155,6 @@ export function DocumentsTab({
     column: string
     value: unknown
   } | null>(null)
-  const [activeRow, setActiveRow] = React.useState<number | null>(null)
-  const [activeCell, setActiveCell] = React.useState<{ row: number; column: string } | null>(null)
   const [inlineEdit, setInlineEdit] = React.useState<{ row: number; column: string } | null>(null)
   const [inlineBusy, setInlineBusy] = React.useState(false)
   const [allMatching, setAllMatching] = React.useState(false)
@@ -260,7 +257,7 @@ export function DocumentsTab({
     clearFilter,
     clearSort,
     clearProjection,
-    formatQuery,
+    formatSortProjection,
   } = useDocumentsQuery({
     connectionId,
     database,
@@ -334,6 +331,12 @@ export function DocumentsTab({
     reorderColumn,
     startResize,
   } = useColumnLayout({ prefs, setPrefs, allColumns })
+
+  const { activeRow, setActiveRow, activeCell, setActiveCell, focusRow, moveActiveCell } =
+    useActiveCell({ documents, displayColumns })
+
+  const { dragging, dragMovedRef, onRowMouseDown, onRowMouseEnter, onRowMouseUp } =
+    useRowRangeSelection({ documents, selected, setSelected })
 
   // Infer a BSON type per field from the current page so the query builder can
   // offer typed value inputs (ObjectId, date, bool, number).
@@ -747,305 +750,24 @@ export function DocumentsTab({
     })
   }
 
-  // The keyboard cursor is a cell, not just a row: j/k move rows, h/l move
-  // columns, and Enter edits the focused cell. Kept in sync with activeRow for
-  // row highlighting and range selection.
-  const focusRow = React.useCallback(
-    (index: number | null) => {
-      if (index === null || documents.length === 0) {
-        setActiveRow(null)
-        setActiveCell(null)
-        return
-      }
-      const clamped = Math.max(0, Math.min(index, documents.length - 1))
-      setActiveRow(clamped)
-      setActiveCell((prev) => {
-        const column =
-          prev?.column && displayColumns.includes(prev.column)
-            ? prev.column
-            : displayColumns[0]
-        return column ? { row: clamped, column } : null
-      })
-    },
-    [documents.length, displayColumns],
-  )
-
-  const moveActiveCell = React.useCallback(
-    (rowDelta: number, columnDelta: number) => {
-      if (documents.length === 0 || displayColumns.length === 0) return
-      setActiveCell((prev) => {
-        const baseRow = prev?.row ?? activeRow ?? 0
-        const columnIndex = prev ? Math.max(0, displayColumns.indexOf(prev.column)) : 0
-        const row = Math.max(0, Math.min(baseRow + rowDelta, documents.length - 1))
-        const column = Math.max(
-          0,
-          Math.min(columnIndex + columnDelta, displayColumns.length - 1),
-        )
-        return { row, column: displayColumns[column] }
-      })
-    },
-    [activeRow, displayColumns, documents.length],
-  )
-
-  React.useEffect(() => {
-    if (activeCell) setActiveRow(activeCell.row)
-  }, [activeCell])
-
-  // Keep the focused cell visible without moving the whole page.
-  React.useEffect(() => {
-    if (!activeCell) return
-    requestAnimationFrame(() => {
-      document
-        .querySelector<HTMLElement>(
-          `[data-row-index="${activeCell.row}"] [data-column="${CSS.escape(activeCell.column)}"]`,
-        )
-        ?.scrollIntoView({ block: "nearest", inline: "nearest" })
-    })
-  }, [activeCell])
-
-  // Keyboard shortcuts: j/k move the row cursor, Space selects, e edits,
-  // Delete removes the selection and "/" focuses the filter.
-  React.useEffect(() => {
-    const onKeyDown = (event: KeyboardEvent) => {
-      if (event.altKey && event.shiftKey && event.code === "KeyF") {
-        event.preventDefault()
-        formatQuery()
-        return
-      }
-      if (event.altKey && event.shiftKey && event.code === "KeyG") {
-        event.preventDefault()
-        openChart()
-        return
-      }
-      if (event.metaKey || event.ctrlKey || event.altKey) return
-      const target = event.target as HTMLElement
-      if (
-        target.isContentEditable ||
-        target.tagName === "INPUT" ||
-        target.tagName === "TEXTAREA" ||
-        target.tagName === "SELECT" ||
-        document.querySelector(
-          '[role="dialog"][data-state="open"], [role="menu"][data-state="open"], [data-cell-menu]',
-        )
-      ) {
-        return
-      }
-      switch (event.key) {
-        case "/":
-          event.preventDefault()
-          document
-            .querySelector<HTMLTextAreaElement>('[data-testid="mongo-filter-editor"]')
-            ?.focus()
-          break
-        case "j":
-          event.preventDefault()
-          focusRow(activeRow === null ? 0 : activeRow + 1)
-          break
-        case "k":
-          event.preventDefault()
-          focusRow(activeRow === null ? 0 : activeRow - 1)
-          break
-        case "h":
-        case "ArrowLeft":
-          if (!activeCell) return
-          event.preventDefault()
-          moveActiveCell(0, -1)
-          break
-        case "l":
-        case "ArrowRight":
-          if (!activeCell) return
-          event.preventDefault()
-          moveActiveCell(0, 1)
-          break
-        case "ArrowDown":
-          if (!activeCell) return
-          event.preventDefault()
-          moveActiveCell(1, 0)
-          break
-        case "ArrowUp":
-          if (!activeCell) return
-          event.preventDefault()
-          moveActiveCell(-1, 0)
-          break
-        case "Enter": {
-          if (!activeCell) return
-          const doc = documents[activeCell.row]
-          if (!doc) return
-          event.preventDefault()
-          if (readOnly) {
-            setValuePreview({ column: activeCell.column, value: doc[activeCell.column] })
-          } else if (activeCell.column !== "_id" && "_id" in doc) {
-            setInlineEdit({ row: activeCell.row, column: activeCell.column })
-          }
-          break
-        }
-        case "y": {
-          if (!activeCell) return
-          const doc = documents[activeCell.row]
-          if (!doc) return
-          event.preventDefault()
-          copyText(formatValue(doc[activeCell.column]))
-          break
-        }
-        case "f":
-          if (!activeCell) return
-          event.preventDefault()
-          copyText(activeCell.column)
-          break
-        case "i": {
-          if (!activeCell) return
-          const doc = documents[activeCell.row]
-          if (!doc || !("_id" in doc)) return
-          event.preventDefault()
-          copyText(prettyJSON(doc._id))
-          break
-        }
-        case "c": {
-          if (!activeCell) return
-          const doc = documents[activeCell.row]
-          if (!doc) return
-          event.preventDefault()
-          copyText(prettyJSON({ $set: { [activeCell.column]: doc[activeCell.column] } }))
-          break
-        }
-        case "o": {
-          if (!activeCell) return
-          const doc = documents[activeCell.row]
-          if (!doc) return
-          event.preventDefault()
-          setValuePreview({ column: activeCell.column, value: doc[activeCell.column] })
-          break
-        }
-        case " ": {
-          if (activeRow === null) return
-          const doc = documents[activeRow]
-          const id = doc ? documentId(doc) : null
-          if (!id) return
-          event.preventDefault()
-          toggleOne(id, !selected.has(id))
-          break
-        }
-        case "e": {
-          if (activeRow === null || readOnly) return
-          const doc = documents[activeRow]
-          if (!doc) return
-          event.preventDefault()
-          setEditing({ mode: "edit", document: doc })
-          break
-        }
-        case "Delete":
-        case "Backspace":
-          if (selected.size === 0 || readOnly) return
-          event.preventDefault()
-          setConfirm({ type: "bulk" })
-          break
-        case "Escape":
-          setActiveRow(null)
-          setActiveCell(null)
-          break
-        default:
-          break
-      }
-    }
-    window.addEventListener("keydown", onKeyDown)
-    return () => window.removeEventListener("keydown", onKeyDown)
-  }, [
-    activeCell,
+  useDocumentsShortcuts({
     activeRow,
-    copyText,
+    activeCell,
+    setActiveRow,
+    setActiveCell,
     documents,
-    focusRow,
-    formatQuery,
-    openChart,
-    moveActiveCell,
     readOnly,
     selected,
     toggleOne,
-  ])
-
-  // --- drag / box selection ---------------------------------------------------
-  // Dragging across rows selects the range between the anchor row and the row
-  // under the cursor; Shift extends from the anchor and Cmd/Ctrl adds to the
-  // current selection.
-  const [dragging, setDragging] = React.useState(false)
-  const draggingRef = React.useRef(false)
-  const dragAnchorRef = React.useRef<number | null>(null)
-  const dragBaseRef = React.useRef<Set<string>>(new Set())
-  const dragMovedRef = React.useRef(false)
-  const dragHoverRef = React.useRef<number | null>(null)
-
-  const idsInRange = React.useCallback(
-    (a: number, b: number) => {
-      const lo = Math.min(a, b)
-      const hi = Math.max(a, b)
-      const ids: string[] = []
-      for (let i = lo; i <= hi; i++) {
-        const doc = documents[i]
-        const id = doc ? documentId(doc) : null
-        if (id) ids.push(id)
-      }
-      return ids
-    },
-    [documents],
-  )
-
-  React.useEffect(() => {
-    const onUp = () => {
-      if (!draggingRef.current) return
-      draggingRef.current = false
-      setDragging(false)
-    }
-    document.addEventListener("mouseup", onUp)
-    return () => document.removeEventListener("mouseup", onUp)
-  }, [])
-
-  const onRowMouseDown = (index: number, event: React.MouseEvent) => {
-    if (event.button !== 0) return
-    const target = event.target as HTMLElement
-    if (
-      target.closest(
-        'button, a, input, [role="checkbox"], [data-slot="checkbox"], [role="switch"], [data-slot="switch"], [role="menuitem"]',
-      )
-    ) {
-      return
-    }
-    const additive = event.metaKey || event.ctrlKey
-    const range = event.shiftKey
-
-    // A plain drag keeps the browser's native text selection so text can be
-    // selected and copied. Hold Ctrl/Cmd (or Shift) to drag-select rows.
-    if (!additive && !range) {
-      dragAnchorRef.current = index
-      dragBaseRef.current = new Set(selected)
-      dragMovedRef.current = false
-      return
-    }
-
-    event.preventDefault()
-    dragMovedRef.current = false
-    dragHoverRef.current = index
-
-    if (range && dragAnchorRef.current !== null) {
-      setSelected(new Set([...dragBaseRef.current, ...idsInRange(dragAnchorRef.current, index)]))
-    } else {
-      const base = additive ? new Set(selected) : new Set<string>()
-      const id = documents[index] ? documentId(documents[index]) : null
-      if (id) base.add(id)
-      dragBaseRef.current = base
-      dragAnchorRef.current = index
-      setSelected(base)
-    }
-    draggingRef.current = true
-    setDragging(true)
-  }
-
-  const onRowMouseEnter = (index: number) => {
-    if (!draggingRef.current || dragAnchorRef.current === null) return
-    if (dragHoverRef.current === index) return
-    dragHoverRef.current = index
-    dragMovedRef.current = true
-    setSelected(new Set([...dragBaseRef.current, ...idsInRange(dragAnchorRef.current, index)]))
-  }
+    copyText,
+    openChart,
+    focusRow,
+    moveActiveCell,
+    setValuePreview,
+    setInlineEdit,
+    setEditing,
+    setConfirm,
+  })
 
   const handleInsert = async (value: unknown) => {
     const docs = Array.isArray(value) ? value : [value]
@@ -1269,8 +991,7 @@ export function DocumentsTab({
       {/* Toolbar: query controls and secondary tools share one wrapping row so
           the table starts as high as possible. */}
       <div className="shrink-0 border-b px-3 py-2">
-        <div className="flex flex-wrap items-center gap-2">
-          <DocumentsFilterBar
+        <DocumentsToolbar
           value={filter}
           onApply={(next) => {
             setFilter(next)
@@ -1283,7 +1004,6 @@ export function DocumentsTab({
           onInsert={() => setEditing({ mode: "insert" })}
           queryError={queryError}
           suggestions={mqlFields}
-          actionsRef={filterActionsRef}
           initialDraft={initialFilterDraft}
           draftStorageKey={draftStorageKey}
           onDirtyChange={onDirtyChange}
@@ -1299,109 +1019,107 @@ export function DocumentsTab({
             })
             return JSON.stringify(result.filter, null, 2)
           }}
-        />
-
-        {/* Secondary query tools, grouped and scrollable on narrow screens. */}
-        <div className="scrollbar-thin flex min-w-0 max-w-full items-center gap-1.5 overflow-x-auto sm:border-l sm:pl-2">
-          <RecentQueries
-            items={recentFilters}
-            favorites={favoriteFilters}
-            onPick={(query) => {
-              setFilter(query)
-              void load({ skip: 0, filter: query })
-            }}
-            onClear={clearRecent}
-            onToggleFavorite={toggleFavoriteFilter}
-            onRemoveFavorite={removeFavoriteFilter}
-            metaFor={recentFilterMeta}
-          />
-          <QueryLibrary
-            scope={`${connectionId}::${database}::${collection}`}
-            kind="mql"
-            text={filter}
-            onPick={(query) => {
-              setFilter(query)
-              void load({ skip: 0, filter: query })
-            }}
-          />
-          <Button
-            variant={isFilterPinned ? "secondary" : "outline"}
-            size="sm"
-            className="h-9"
-            onClick={() =>
-              togglePinnedQuery({ connectionId, database, collection, filter: pinnedFilter })
-            }
-            title={isFilterPinned ? t("filter.unpin") : t("filter.pin")}
-            aria-label={isFilterPinned ? t("filter.unpin") : t("filter.pin")}
-          >
-            {isFilterPinned ? <PinOff /> : <Pin />}
-            <span className="hidden sm:inline">
-              {isFilterPinned ? t("filter.unpin") : t("filter.pin")}
-            </span>
-          </Button>
-          <ColumnsPicker
-            columns={allColumns}
-            hidden={prefs.hidden}
-            onHiddenChange={(hidden) => setPrefs((prev) => ({ ...prev, hidden }))}
-            pinned={prefs.pinned}
-            onTogglePinned={toggleColumnPinned}
-            onReset={resetColumns}
-          />
-          <ViewsMenu
-            views={views}
-            onSaveCurrent={() => {
-              setViewName("")
-              setViewDialogOpen(true)
-            }}
-            onApply={applyView}
-            onPin={pinView}
-            onDelete={deleteView}
-          />
-          <Button
-            variant="outline"
-            size="sm"
-            className="h-9"
-            onClick={openVisualize}
-            title={visualizeOpen ? t("docs.closeVisualization") : t("chart.open")}
-            aria-label={visualizeOpen ? t("docs.closeVisualization") : t("chart.open")}
-          >
-            <BarChart3 />
-            <span className="hidden lg:inline">
-              {visualizeOpen ? t("docs.closeVisualization") : t("chart.openShort")}
-            </span>
-          </Button>
-          <div className="bg-border mx-1 h-5 w-px shrink-0" />
-          <DocumentsMoreMenu
-            readOnly={readOnly}
-            hasDocuments={documents.length > 0}
-            onImport={() => setTransfer("import")}
-            onExport={() => setTransfer("export")}
-            onExplain={() => {
-              if (!explainRequest) {
-                toast.error(t("docs.invalidJson"))
-                return
+          onFormatApplied={formatSortProjection}
+        >
+          {/* Secondary query tools, grouped and scrollable on narrow screens. */}
+          <div className="scrollbar-thin flex min-w-0 max-w-full items-center gap-1.5 overflow-x-auto sm:border-l sm:pl-2">
+            <RecentQueries
+              items={recentFilters}
+              favorites={favoriteFilters}
+              onPick={(query) => {
+                setFilter(query)
+                void load({ skip: 0, filter: query })
+              }}
+              onClear={clearRecent}
+              onToggleFavorite={toggleFavoriteFilter}
+              onRemoveFavorite={removeFavoriteFilter}
+              metaFor={recentFilterMeta}
+            />
+            <QueryLibrary
+              scope={`${connectionId}::${database}::${collection}`}
+              kind="mql"
+              text={filter}
+              onPick={(query) => {
+                setFilter(query)
+                void load({ skip: 0, filter: query })
+              }}
+            />
+            <Button
+              variant={isFilterPinned ? "secondary" : "outline"}
+              size="sm"
+              className="h-9"
+              onClick={() =>
+                togglePinnedQuery({ connectionId, database, collection, filter: pinnedFilter })
               }
-              setExplainOpen(true)
-            }}
-            onCopyCollection={() => setCopyOpen(true)}
-            onOpenBuilder={() => setBuilderOpen(true)}
-            onFormatFilter={() => filterActionsRef.current?.format()}
-            onClearFilter={() => filterActionsRef.current?.clear()}
-            onChart={openChart}
-            onCopyMongo={() =>
-              copyText(toFindJS(collection, { filter, sort, projection, skip, limit }))
-            }
-            onCopySql={() =>
-              copyText(toSQL(collection, { filter, sort, projection, skip, limit }))
-            }
-            onLiveTail={() => setLiveOpen(true)}
-            onIndexAdvisor={() => setAdvisorOpen(true)}
-            onDataQuality={() => setQualityOpen(true)}
-            onSortProjection={() => setSortProjectionOpen(true)}
-            sortProjectionActive={sortActive || projectionActive}
-          />
-        </div>
-        </div>
+              title={isFilterPinned ? t("filter.unpin") : t("filter.pin")}
+              aria-label={isFilterPinned ? t("filter.unpin") : t("filter.pin")}
+            >
+              {isFilterPinned ? <PinOff /> : <Pin />}
+              <span className="hidden sm:inline">
+                {isFilterPinned ? t("filter.unpin") : t("filter.pin")}
+              </span>
+            </Button>
+            <ColumnsPicker
+              columns={allColumns}
+              hidden={prefs.hidden}
+              onHiddenChange={(hidden) => setPrefs((prev) => ({ ...prev, hidden }))}
+              pinned={prefs.pinned}
+              onTogglePinned={toggleColumnPinned}
+              onReset={resetColumns}
+            />
+            <ViewsMenu
+              views={views}
+              onSaveCurrent={() => {
+                setViewName("")
+                setViewDialogOpen(true)
+              }}
+              onApply={applyView}
+              onPin={pinView}
+              onDelete={deleteView}
+            />
+            <Button
+              variant="outline"
+              size="sm"
+              className="h-9"
+              onClick={openVisualize}
+              title={visualizeOpen ? t("docs.closeVisualization") : t("chart.open")}
+              aria-label={visualizeOpen ? t("docs.closeVisualization") : t("chart.open")}
+            >
+              <BarChart3 />
+              <span className="hidden lg:inline">
+                {visualizeOpen ? t("docs.closeVisualization") : t("chart.openShort")}
+              </span>
+            </Button>
+            <div className="bg-border mx-1 h-5 w-px shrink-0" />
+            <DocumentsMoreMenu
+              readOnly={readOnly}
+              hasDocuments={documents.length > 0}
+              onImport={() => setTransfer("import")}
+              onExport={() => setTransfer("export")}
+              onExplain={() => {
+                if (!explainRequest) {
+                  toast.error(t("docs.invalidJson"))
+                  return
+                }
+                setExplainOpen(true)
+              }}
+              onCopyCollection={() => setCopyOpen(true)}
+              onOpenBuilder={() => setBuilderOpen(true)}
+              onChart={openChart}
+              onCopyMongo={() =>
+                copyText(toFindJS(collection, { filter, sort, projection, skip, limit }))
+              }
+              onCopySql={() =>
+                copyText(toSQL(collection, { filter, sort, projection, skip, limit }))
+              }
+              onLiveTail={() => setLiveOpen(true)}
+              onIndexAdvisor={() => setAdvisorOpen(true)}
+              onDataQuality={() => setQualityOpen(true)}
+              onSortProjection={() => setSortProjectionOpen(true)}
+              sortProjectionActive={sortActive || projectionActive}
+            />
+          </div>
+        </DocumentsToolbar>
 
         {filterActive || sortActive || projectionActive || queryDirty ? (
           <div className="mt-2 flex flex-wrap items-center gap-1.5">
@@ -1529,12 +1247,8 @@ export function DocumentsTab({
         canEditCell={canEditCell}
         onRowMouseDown={onRowMouseDown}
         onRowMouseEnter={onRowMouseEnter}
-        idsInRange={idsInRange}
+        onRowMouseUp={onRowMouseUp}
         dragMovedRef={dragMovedRef}
-        dragAnchorRef={dragAnchorRef}
-        dragHoverRef={dragHoverRef}
-        draggingRef={draggingRef}
-        dragBaseRef={dragBaseRef}
         openUpdateDialog={openUpdateDialog}
       />
 

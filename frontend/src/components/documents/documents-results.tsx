@@ -138,12 +138,8 @@ interface DocumentsResultsProps {
   canEditCell: (row: number, column: string) => boolean
   onRowMouseDown: (index: number, event: React.MouseEvent<HTMLTableRowElement>) => void
   onRowMouseEnter: (index: number) => void
-  idsInRange: (a: number, b: number) => string[]
+  onRowMouseUp: (event: React.MouseEvent<HTMLElement>) => void
   dragMovedRef: React.MutableRefObject<boolean>
-  dragAnchorRef: React.MutableRefObject<number | null>
-  dragHoverRef: React.MutableRefObject<number | null>
-  draggingRef: React.MutableRefObject<boolean>
-  dragBaseRef: React.MutableRefObject<Set<string>>
   openUpdateDialog: () => void
 }
 
@@ -205,12 +201,8 @@ export function DocumentsResults({
   canEditCell,
   onRowMouseDown,
   onRowMouseEnter,
-  idsInRange,
+  onRowMouseUp,
   dragMovedRef,
-  dragAnchorRef,
-  dragHoverRef,
-  draggingRef,
-  dragBaseRef,
   openUpdateDialog,
 }: DocumentsResultsProps) {
   const { t } = useI18n()
@@ -524,19 +516,7 @@ export function DocumentsResults({
               const raw = tr?.getAttribute("data-row-index")
               if (raw !== null && raw !== undefined) onRowMouseEnter(Number(raw))
             }}
-            onMouseUp={(event) => {
-              // Finalize on the row under the pointer: the last mousemove before
-              // mouseup can be coalesced, which would drop the end row.
-              if (!draggingRef.current || dragAnchorRef.current === null) return
-              const tr = (event.target as HTMLElement).closest("tr")
-              const raw = tr?.getAttribute("data-row-index")
-              if (raw === null || raw === undefined) return
-              const idx = Number(raw)
-              dragHoverRef.current = idx
-              setSelected(
-                new Set([...dragBaseRef.current, ...idsInRange(dragAnchorRef.current, idx)]),
-              )
-            }}
+            onMouseUp={onRowMouseUp}
           >
             <DocumentsTableStates
               loading={loading}

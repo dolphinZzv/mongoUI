@@ -11,8 +11,11 @@ import { ChartTooltip, type ChartTooltipState } from "@/components/chart-tooltip
 import { ChartViewsDialog } from "@/components/chart-views-dialog"
 import { Button } from "@/components/ui/button"
 import { ApiError, api, isAbortError } from "@/lib/api"
+import { useElementWidth } from "@/hooks/useElementWidth"
 import { copyToClipboard } from "@/lib/clipboard"
 import { csvField, csvSafe } from "@/lib/csv"
+import { inlineSVG } from "@/lib/chartSvg"
+import { chartConfigStorageKey, loadChartConfig, readSavedChartViews } from "@/lib/chartViewPrefs"
 import { downloadBlob } from "@/lib/download"
 import { useI18n } from "@/lib/i18n"
 import {
@@ -80,72 +83,6 @@ interface ChartViewProps {
   onApplyFilter?: () => void
 }
 
-function useElementWidth<T extends HTMLElement>() {
-  const ref = React.useRef<T>(null)
-  const [width, setWidth] = React.useState(0)
-
-  React.useEffect(() => {
-    const element = ref.current
-    if (!element) return
-    const update = () => setWidth(element.clientWidth)
-    update()
-    if (typeof ResizeObserver === "undefined") return
-    const observer = new ResizeObserver(update)
-    observer.observe(element)
-    return () => observer.disconnect()
-  }, [])
-
-  return { ref, width }
-}
-
-function configStorageKey(storageKey?: string) {
-  return storageKey ? `mongoui-chart:${storageKey}` : ""
-}
-
-function loadConfig(storageKey?: string): ChartConfig | null {
-  const key = configStorageKey(storageKey)
-  if (!key) return null
-  try {
-    const raw = localStorage.getItem(key)
-    if (!raw) return null
-    return normalizeChartConfig(JSON.parse(raw))
-  } catch {
-    return null
-  }
-}
-
-function readSavedViews(key: string): SavedChartView[] {
-  if (!key) return []
-  try {
-    const parsed = JSON.parse(localStorage.getItem(key) ?? "[]") as SavedChartView[]
-    return Array.isArray(parsed) ? parsed.filter((view) => view && typeof view.name === "string") : []
-  } catch {
-    return []
-  }
-}
-
-function inlineSVG(source: SVGSVGElement, width: number, height: number): SVGSVGElement {
-  const clone = source.cloneNode(true) as SVGSVGElement
-  clone.setAttribute("xmlns", "http://www.w3.org/2000/svg")
-  clone.setAttribute("width", String(width))
-  clone.setAttribute("height", String(height))
-  const sourceNodes = [source, ...Array.from(source.querySelectorAll("*"))]
-  const cloneNodes = [clone, ...Array.from(clone.querySelectorAll("*"))]
-  sourceNodes.forEach((node, index) => {
-    const target = cloneNodes[index] as SVGElement | undefined
-    if (!target) return
-    const style = window.getComputedStyle(node)
-    if (style.fill && style.fill !== "none") target.setAttribute("fill", style.fill)
-    if (style.stroke && style.stroke !== "none") target.setAttribute("stroke", style.stroke)
-    if (node instanceof SVGTextElement) {
-      target.setAttribute("font-family", style.fontFamily)
-      target.setAttribute("font-size", style.fontSize)
-    }
-    target.removeAttribute("class")
-  })
-  return clone
-}
-
 export function ChartView({
   documents,
   columns,
@@ -173,7 +110,7 @@ export function ChartView({
   const { ref, width } = useElementWidth<HTMLDivElement>()
   const svgRef = React.useRef<SVGSVGElement>(null)
   const [config, setConfig] = React.useState<ChartConfig>(() => {
-    const restored = initialConfig ? normalizeChartConfig(initialConfig) : loadConfig(storageKey)
+    const restored = initialConfig ? normalizeChartConfig(initialConfig) : loadChartConfig(storageKey)
     return restored ?? suggestChartConfig(documents, columns)
   })
   const lastEmitted = React.useRef(JSON.stringify(config))
@@ -212,7 +149,7 @@ export function ChartView({
   const [legacyDates, setLegacyDates] = React.useState(false)
   const [lastUpdated, setLastUpdated] = React.useState<number | null>(null)
   const viewsKey = storageKey ? `mongoui-chart-views:${storageKey}` : ""
-  const [views, setViews] = React.useState<SavedChartView[]>(() => readSavedViews(viewsKey))
+  const [views, setViews] = React.useState<SavedChartView[]>(() => readSavedChartViews(viewsKey))
   const [teamViews, setTeamViews] = React.useState<SavedChartView[]>([])
   const [teamVersion, setTeamVersion] = React.useState(0)
   const [viewsOpen, setViewsOpen] = React.useState(false)
@@ -310,7 +247,7 @@ export function ChartView({
   React.useEffect(() => {
     if (storageKey && config.x) {
       try {
-        localStorage.setItem(configStorageKey(storageKey), JSON.stringify(config))
+        localStorage.setItem(chartConfigStorageKey(storageKey), JSON.stringify(config))
       } catch {
         /* storage may be unavailable */
       }

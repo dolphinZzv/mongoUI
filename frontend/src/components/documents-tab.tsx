@@ -1322,7 +1322,10 @@ export function DocumentsTab({
           onCopy={copyCellMenu}
           onQuery={applyCellQuery}
           onHide={() => {
-            setColumnHidden(cellMenu.column, true)
+            const hidden = cellMenu.column
+            setColumnHidden(hidden, true)
+            setActiveCell((current) => (current?.column === hidden ? null : current))
+            setInlineEdit((current) => (current?.column === hidden ? null : current))
             setCellMenu(null)
           }}
           onEdit={

@@ -48,7 +48,7 @@ export function DocumentsFilterBar({
   return (
     <>
       <span
-        className="border-primary/30 bg-primary/5 text-primary shrink-0 rounded border px-1.5 py-0.5 font-mono text-[10px] font-semibold tracking-wider"
+        className="border-primary/30 bg-primary/5 text-primary hidden shrink-0 rounded border px-1.5 py-0.5 font-mono text-[10px] font-semibold tracking-wider sm:inline-block"
         title={t("mql.entryHint")}
       >
         MQL

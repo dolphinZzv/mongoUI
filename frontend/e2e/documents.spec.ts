@@ -77,6 +77,57 @@ test("keeps draft filter text local until Run", async ({ page }) => {
     .toEqual(Array.from({ length: 20 }, () => "EMEA"))
 })
 
+test("filters by a cell and hides its column from the context menu", async ({ page }) => {
+  test.setTimeout(120_000)
+  const firstRegion = page.locator('tbody tr[data-row-index="0"] td[data-column="region"]')
+  const value = (await firstRegion.textContent())?.trim()
+  expect(value).toBeTruthy()
+
+  await firstRegion.click({ button: "right" })
+  const response = page.waitForResponse(
+    (res) => res.request().method() === "POST" && res.url().endsWith("/find"),
+  )
+  await page.getByRole("button", { name: "Filter by this value" }).click()
+  const body = (await (await response).json()) as { data: { total?: number } }
+  expect(body.data.total).toBeGreaterThan(0)
+
+  await expect
+    .poll(() =>
+      page
+        .locator('tbody td[data-column="region"]')
+        .evaluateAll((cells) => [...new Set(cells.map((cell) => cell.textContent?.trim()))]),
+    )
+    .toEqual([value])
+
+  await page.locator('tbody tr[data-row-index="0"] td[data-column="region"]').click({ button: "right" })
+  await page.getByRole("button", { name: "Hide column" }).click()
+  await expect(page.locator('th[data-column="region"]')).toHaveCount(0)
+})
+
+test("moves the active cell with j/k and selects with Space", async ({ page }) => {
+  await page.keyboard.press("j")
+  await expect(page.locator('tr[data-active="true"]')).toHaveAttribute("data-row-index", "0")
+  await page.keyboard.press("j")
+  await expect(page.locator('tr[data-active="true"]')).toHaveAttribute("data-row-index", "1")
+
+  await page.keyboard.press(" ")
+  await expect(page.locator('tbody tr[data-state="selected"]')).toHaveCount(1)
+  await expect(page.getByText("1 selected")).toBeVisible()
+})
+
+test("formats and clears the draft from the overflow menu", async ({ page }) => {
+  const editor = page.getByTestId("mongo-filter-editor")
+  await editor.fill('{"region":"NA"}')
+
+  await page.getByRole("button", { name: "More actions" }).click()
+  await page.getByRole("menuitem", { name: "Format" }).click()
+  await expect(editor).toHaveValue('{\n  "region": "NA"\n}')
+
+  await page.getByRole("button", { name: "More actions" }).click()
+  await page.getByRole("menuitem", { name: "Clear filter" }).click()
+  await expect(editor).toHaveValue("{}")
+})
+
 test("paginates with _id cursors and does not recount every page", async ({ page }) => {
   await expect(page.locator("tbody tr[data-row-index]")).toHaveCount(50)
 

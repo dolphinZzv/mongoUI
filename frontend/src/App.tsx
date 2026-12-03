@@ -219,7 +219,7 @@ export default function App() {
     document.addEventListener("mouseup", onUp)
   }
 
-  // Expose the agent tools to WebMCP / window.mongouiAgent when the user opts in.
+  // Expose the agent tools on window.mongouiAgent when the user opts in.
   useAgentTools()
 
   // Cmd/Ctrl+K opens the command palette.

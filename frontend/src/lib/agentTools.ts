@@ -2,13 +2,13 @@ import { api } from "@/lib/api"
 import type { ExplainRequest, FindRequest, MongoDocument } from "@/lib/types"
 
 /**
- * Tools an in-browser agent (WebMCP, a browser extension, the console, ...) can
- * call to explore and manage MongoDB through the running server.
+ * Tools an in-browser agent (a browser extension, a bookmarklet, the console,
+ * ...) can call to explore and manage MongoDB through the running server.
  *
  * Every tool is a thin wrapper around the same REST API the UI uses, so there
  * is no privileged back door: the agent is bound by the server's own read-only
  * flag and validation. All tools are gated behind an explicit opt-in (see
- * `lib/webmcp.ts`) and are off by default.
+ * `lib/browserAgent.ts`) and are off by default.
  */
 
 export interface AgentTool {
@@ -362,7 +362,7 @@ export const agentTools: AgentTool[] = [
   },
 ]
 
-/** Runs a tool by name. Used by the WebMCP bridge and the window fallback. */
+/** Runs a tool by name. Used by the `window.mongouiAgent` bridge. */
 export async function callAgentTool(
   name: string,
   args: Record<string, unknown> = {},

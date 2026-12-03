@@ -1,11 +1,11 @@
 import { useEffect } from "react"
 
-import { installAgentTools, useAgentEnabled } from "@/lib/webmcp"
+import { installAgentTools, useAgentEnabled } from "@/lib/browserAgent"
 
 /**
- * Registers mongoUI's agent tools only while the user has explicitly enabled
- * "allow browser agent" (off by default). Turning the switch off removes
- * `window.mongouiAgent` and unregisters the WebMCP tools immediately.
+ * Exposes mongoUI's agent tools on `window.mongouiAgent` only while the user
+ * has explicitly enabled "allow browser agent" (off by default). Turning the
+ * switch off removes the global immediately.
  */
 export function useAgentTools() {
   const enabled = useAgentEnabled()

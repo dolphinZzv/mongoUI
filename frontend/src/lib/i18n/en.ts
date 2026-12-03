@@ -177,10 +177,7 @@ const en: Record<string, string> = {
   "agent.title": "Browser agent access",
   "agent.allow": "Allow browser agent",
   "agent.hint":
-    "When on, an in-browser agent (WebMCP / extension / console) can read and modify your data through",
-  "agent.webmcp": "WebMCP:",
-  "agent.webmcpYes": "available — tools are registered automatically.",
-  "agent.webmcpNo": "not available in this browser; the window fallback still works.",
+    "When on, browser extensions, bookmarklets and the console can read and modify your data through window.mongouiAgent.",
   "agent.tools": "{{count}} tools",
   "agent.toolsHint": "exposed while enabled:",
   "agent.serverMcp": "Server MCP",

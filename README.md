@@ -83,7 +83,7 @@ MongoUI 是一个用 Go + React 编写的 MongoDB 可视化管理工具。前端
 ### 集成与运维
 
 - **MCP server**：内置 Model Context Protocol（stdio / HTTP），工具分读 / 写两组，可分别开关；HTTP 支持个人访问令牌（PAT）按 scope 限制读写。所有破坏性写工具支持 `propose: true` 先预览影响与样例，管理员在 **设置 → AI 写操作审批** 中批准、执行或回滚；提案持久化，多实例可通过协调库共享，MCP 写操作也进入审计。
-- **浏览器 Agent（WebMCP）**：把连接 / 查询 / 聚合 / 索引等操作暴露给浏览器内 agent，默认关闭、需显式开启。
+- **浏览器 Agent**：通过 `window.mongouiAgent` 把连接 / 查询 / 聚合 / 索引等操作暴露给浏览器扩展、书签脚本或控制台，默认关闭、需显式开启。
 - **写操作审计**：记录通过界面、API 或 MCP 执行的写操作（成功与失败），包含操作者、PAT、IP、连接 / 库 / 集合 / 操作 / 状态；登录、改密、令牌与账号变更也计入。支持 JSONL / CSV 导出、协调库集中存储与可签名 Webhook 转发（SIEM）。AI 提案的批准 / 执行 / 回滚同样经过审计。
 - **多账号与角色**：账号密码和 / 或 TOTP 登录，分 `管理员 / 读写 / 只读` 角色；只读账号的写操作在服务端被拒。管理员还可为每个账号配置**连接级权限**：每个连接可单独设为只读 / 读写（空表示全部继承账号角色），PAT 继承同一限制。
 - **个人访问令牌（PAT）**：为 API 客户端签发带作用域（`read` / `write` / `admin`）的令牌，权限不会超过账号当前角色。
@@ -296,12 +296,11 @@ LIMIT 20
 
 工具分为**读**与**写**两组，可在界面「设置」里分别开关；**开启 MCP 时默认只开读分组**，写分组需显式开启。设置保存在 `<data>/settings.json`，stdio 与 HTTP 共用。旧的 `-mcp-readonly` / `MONGOUI_MCP_READONLY=1` 仍然兼容（等价于关闭写分组）。详见 [docs/mcp.md](docs/mcp.md)。
 
-### 浏览器 Agent（WebMCP）
+### 浏览器 Agent
 
-把一组操作暴露给**浏览器内的 agent**，无需额外部署。该能力**默认关闭**，需在「设置」里手动开启，关闭后立即注销。
+把一组操作暴露给**浏览器内的 agent**（扩展 / 书签脚本 / 控制台），无需额外部署。该能力**默认关闭**，需在「设置」里手动开启，关闭后立即移除。
 
-- **WebMCP**：当浏览器提供实验性的 `navigator.modelContext` 时自动注册工具。
-- **兜底通道**：开启后始终暴露 `window.mongouiAgent`：
+开启后暴露 `window.mongouiAgent`：
 
 ```js
 window.mongouiAgent.tools                       // [{ name, description }]

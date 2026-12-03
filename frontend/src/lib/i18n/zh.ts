@@ -176,10 +176,7 @@ const zh: Record<string, string> = {
   "agent.title": "浏览器 Agent 授权",
   "agent.allow": "允许浏览器 Agent 操作",
   "agent.hint":
-    "开启后，浏览器内的 agent（WebMCP / 扩展 / 控制台）可以通过",
-  "agent.webmcp": "WebMCP：",
-  "agent.webmcpYes": "可用 —— 会自动注册工具。",
-  "agent.webmcpNo": "当前浏览器不支持；window 兜底通道仍可用。",
+    "开启后，浏览器扩展、书签脚本和控制台可以通过 window.mongouiAgent 读写数据。",
   "agent.tools": "{{count}} 个工具",
   "agent.toolsHint": "开启后暴露：",
   "agent.serverMcp": "服务端 MCP",

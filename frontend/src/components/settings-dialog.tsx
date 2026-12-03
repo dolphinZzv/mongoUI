@@ -64,7 +64,7 @@ import {
 } from "@/lib/dateTime"
 import { useTheme, type Theme } from "@/lib/theme"
 import { cn } from "@/lib/utils"
-import { agentToolList, setAgentEnabled, useAgentEnabled, webMcpAvailable } from "@/lib/webmcp"
+import { agentToolList, setAgentEnabled, useAgentEnabled } from "@/lib/browserAgent"
 
 const UsersDialog = React.lazy(() =>
   import("@/components/users-dialog").then((m) => ({ default: m.UsersDialog })),
@@ -128,7 +128,6 @@ export function SettingsDialog({ authEnabled, onFeedback }: SettingsDialogProps)
   const agentTools = React.useMemo(() => agentToolList(), [])
   const timeZones = React.useMemo(() => supportedTimeZones(), [])
   const dateTimeZone = useDateTimeZone()
-  const webmcp = React.useMemo(() => webMcpAvailable(), [])
 
   const isAdmin = !authEnabled || role === "admin"
   const sections = React.useMemo(() => {
@@ -487,7 +486,7 @@ export function SettingsDialog({ authEnabled, onFeedback }: SettingsDialogProps)
                   <div className="divide-y rounded-lg border">
                     <SettingRow
                       title={t("agent.allow")}
-                      description={webmcp ? t("agent.webmcpYes") : t("agent.webmcpNo")}
+                      description={t("agent.hint")}
                       control={
                         <Switch checked={agentEnabled} onCheckedChange={setAgentEnabled} />
                       }

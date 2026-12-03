@@ -1,4 +1,5 @@
 import * as React from "react"
+import { toast } from "sonner"
 
 import { SettingRow } from "@/components/settings/rows"
 import { Switch } from "@/components/ui/switch"
@@ -35,6 +36,10 @@ export function ErrorTrackingRow() {
       const value = await api.updateTelemetrySettings(next)
       setEnabled(value.errorTracking)
       window.setTimeout(() => window.location.reload(), 250)
+    } catch (err) {
+      toast.error(
+        err instanceof Error ? err.message : t("settings.errorTrackingFailed"),
+      )
     } finally {
       setSaving(false)
     }

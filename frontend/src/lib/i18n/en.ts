@@ -290,6 +290,7 @@ const en: Record<string, string> = {
   "aiApprovals.status.rolled_back": "Rolled back",
   "settings.errorTracking": "Error tracking",
   "settings.errorTrackingDesc": "Send frontend and API errors to Catch. Reloads the page when changed.",
+  "settings.errorTrackingFailed": "Could not update error tracking",
   "settings.usersDesc": "Invite users and assign roles.",
   "settings.backupsDesc": "Schedule collection exports and retention.",
   "settings.aiApprovalsDesc": "Review and approve agent-proposed writes.",

@@ -158,6 +158,30 @@ test("keeps string types and previews JSON strings from inline edits", async ({ 
   expect(await dialog.locator("pre code span").count()).toBeGreaterThan(0)
 })
 
+test("keeps a manual disconnect disconnected on a deep-linked collection", async ({ page }) => {
+  test.setTimeout(90_000)
+  await page.getByRole("button", { name: "Actions" }).first().click()
+  await page.getByRole("menuitem", { name: /Disconnect/i }).click()
+
+  try {
+    await expect
+      .poll(
+        async () => {
+          const res = await page.request.get("/api/connections")
+          const body = (await res.json()) as {
+            data: Array<{ id: string; connected: boolean }>
+          }
+          return body.data.find((item) => item.id === state.connectionId)?.connected
+        },
+        { timeout: 10_000 },
+      )
+      .toBe(false)
+  } finally {
+    // Other tests share this connection; restore it even if the assertion fails.
+    await page.request.post(`/api/connections/${state.connectionId}/connect`)
+  }
+})
+
 test("keeps the sidebar resize gutter interactive", async ({ page }) => {
   test.setTimeout(90_000)
   const separator = page.getByRole("separator", {

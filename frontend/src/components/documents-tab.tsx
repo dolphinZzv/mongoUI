@@ -20,6 +20,7 @@ import { DocumentsDialogs, type DeleteConfirm, type EditingState } from "@/compo
 import { DocumentsToolbar } from "@/components/documents/documents-toolbar"
 import { ColumnColorsDialog } from "@/components/documents/column-colors-dialog"
 import { DocumentsChartPane } from "@/components/documents/documents-chart-pane"
+import { LiveTailPanel } from "@/components/live-tail-panel"
 import { DocumentsResults } from "@/components/documents/documents-results"
 import { DocumentsMoreMenu } from "@/components/documents/documents-more-menu"
 import { SortProjectionDialog } from "@/components/documents/sort-projection-dialog"
@@ -141,9 +142,11 @@ export function DocumentsTab({
   const [visualizeConfig, setVisualizeConfig] = React.useState<ChartConfig | undefined>()
   const [selectedColumns, setSelectedColumns] = React.useState<Set<string>>(new Set())
   const [chartPaneWidth, setChartPaneWidth] = React.useState(600)
+  const [livePaneWidth, setLivePaneWidth] = React.useState(460)
   const [colorColumn, setColorColumn] = React.useState<string | null>(null)
   const splitRef = React.useRef<HTMLDivElement>(null)
   const chartResizeCleanupRef = React.useRef<(() => void) | null>(null)
+  const liveResizeCleanupRef = React.useRef<(() => void) | null>(null)
   const [builderOpen, setBuilderOpen] = React.useState(false)
   const [cellMenu, setCellMenu] = React.useState<{
     x: number
@@ -449,6 +452,7 @@ export function DocumentsTab({
     (columnsToPlot: string[]) => {
       setSelectedColumns(new Set(columnsToPlot))
       setVisualizeConfig(buildVisualizeConfig(columnsToPlot))
+      setLiveOpen(false)
       setVisualizeOpen(true)
     },
     [buildVisualizeConfig],
@@ -465,6 +469,7 @@ export function DocumentsTab({
       setSelectedColumns(next)
       if (next.size > 0) {
         setVisualizeConfig(buildVisualizeConfig([...next]))
+        setLiveOpen(false)
         setVisualizeOpen(true)
       }
     },
@@ -481,6 +486,7 @@ export function DocumentsTab({
       setVisualizeOpen(false)
       return
     }
+    setLiveOpen(false)
     if (selectedColumns.size > 0) {
       setVisualizeConfig(buildVisualizeConfig([...selectedColumns]))
     } else if (activeCell?.column) {
@@ -519,7 +525,33 @@ export function DocumentsTab({
     window.addEventListener("pointerup", stop)
   }, [])
 
-  React.useEffect(() => () => chartResizeCleanupRef.current?.(), [])
+  const startLiveResize = React.useCallback((event: React.PointerEvent) => {
+    event.preventDefault()
+    const container = splitRef.current
+    if (!container) return
+    const rect = container.getBoundingClientRect()
+    const move = (next: PointerEvent) => {
+      const width = Math.min(rect.width - 280, Math.max(320, rect.right - next.clientX))
+      setLivePaneWidth(width)
+    }
+    const cleanup = () => {
+      window.removeEventListener("pointermove", move)
+      window.removeEventListener("pointerup", stop)
+      if (liveResizeCleanupRef.current === cleanup) liveResizeCleanupRef.current = null
+    }
+    const stop = () => cleanup()
+    liveResizeCleanupRef.current?.()
+    liveResizeCleanupRef.current = cleanup
+    window.addEventListener("pointermove", move)
+    window.addEventListener("pointerup", stop)
+  }, [])
+
+  React.useEffect(() => {
+    return () => {
+      chartResizeCleanupRef.current?.()
+      liveResizeCleanupRef.current?.()
+    }
+  }, [])
 
   React.useEffect(() => {
     setSelectedColumns((previous) => {
@@ -1112,7 +1144,10 @@ export function DocumentsTab({
               onCopySql={() =>
                 copyText(toSQL(collection, { filter, sort, projection, skip, limit }))
               }
-              onLiveTail={() => setLiveOpen(true)}
+              onLiveTail={() => {
+                setVisualizeOpen(false)
+                setLiveOpen(true)
+              }}
               onIndexAdvisor={() => setAdvisorOpen(true)}
               onDataQuality={() => setQualityOpen(true)}
               onSortProjection={() => setSortProjectionOpen(true)}
@@ -1310,6 +1345,18 @@ export function DocumentsTab({
             }}
           />
         ) : null}
+
+        {liveOpen ? (
+          <LiveTailPanel
+            connectionId={connectionId}
+            database={database}
+            collection={collection}
+            initialFilter={filter}
+            width={livePaneWidth}
+            onResizeStart={startLiveResize}
+            onClose={() => setLiveOpen(false)}
+          />
+        ) : null}
       </div>
 
       {cellMenu && cellDoc ? (
@@ -1406,8 +1453,6 @@ export function DocumentsTab({
         explainRequest={explainRequest}
         copyOpen={copyOpen}
         onCopyOpenChange={setCopyOpen}
-        liveOpen={liveOpen}
-        onLiveOpenChange={setLiveOpen}
         advisorOpen={advisorOpen}
         onAdvisorOpenChange={setAdvisorOpen}
         qualityOpen={qualityOpen}

@@ -4,7 +4,6 @@ import { ConfirmDialog } from "@/components/confirm-dialog"
 import { CellValueDialog } from "@/components/documents/cell-value-dialog"
 import { DataQualityDialog } from "@/components/data-quality-dialog"
 import { IndexAdvisorDialog } from "@/components/index-advisor-dialog"
-import { LiveTailDialog } from "@/components/live-tail-dialog"
 import { ColumnDictionaryDialog } from "@/components/documents/column-dictionary-dialog"
 import { DocumentDialog } from "@/components/document-dialog"
 import { JsonEditor } from "@/components/json-editor"
@@ -105,8 +104,6 @@ interface DocumentsDialogsProps {
   copyOpen: boolean
   onCopyOpenChange: (open: boolean) => void
 
-  liveOpen: boolean
-  onLiveOpenChange: (open: boolean) => void
   advisorOpen: boolean
   onAdvisorOpenChange: (open: boolean) => void
   qualityOpen: boolean
@@ -175,8 +172,6 @@ export function DocumentsDialogs({
   explainRequest,
   copyOpen,
   onCopyOpenChange,
-  liveOpen,
-  onLiveOpenChange,
   advisorOpen,
   onAdvisorOpenChange,
   qualityOpen,
@@ -410,17 +405,6 @@ export function DocumentsDialogs({
           onApplyFilter={onApplyChartFilter}
         />
       </LazyMount>
-      <LazyMount active={liveOpen}>
-        <LiveTailDialog
-          open={liveOpen}
-          onOpenChange={onLiveOpenChange}
-          connectionId={connectionId}
-          database={database}
-          collection={collection}
-          initialFilter={filter}
-        />
-      </LazyMount>
-
       <LazyMount active={advisorOpen}>
         <IndexAdvisorDialog
           open={advisorOpen}

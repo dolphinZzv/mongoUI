@@ -47,14 +47,10 @@ export function DocumentsFilterBar({
 
   return (
     <>
-      <span
-        className="border-primary/30 bg-primary/5 text-primary hidden shrink-0 rounded border px-1.5 py-0.5 font-mono text-[10px] font-semibold tracking-wider sm:inline-block"
+      <div
+        className="relative min-w-[12rem] flex-1 basis-full sm:basis-auto"
         title={t("mql.entryHint")}
       >
-        MQL
-      </span>
-
-      <div className="relative min-w-[12rem] flex-1 basis-full sm:basis-auto">
         <MongoFilterEditor
           value={draft}
           onChange={onChange}
@@ -66,6 +62,12 @@ export function DocumentsFilterBar({
           placeholder={t("docs.filterPlaceholder")}
           suggestions={suggestions}
         />
+        <span
+          aria-hidden="true"
+          className="text-muted-foreground bg-background/80 pointer-events-none absolute right-2 bottom-0.5 hidden rounded px-1 font-mono text-[9px] font-semibold tracking-wider sm:inline-block"
+        >
+          MQL
+        </span>
       </div>
       {loading ? (
         <Button variant="outline" onClick={onCancel} title={t("docs.cancelQuery")}>

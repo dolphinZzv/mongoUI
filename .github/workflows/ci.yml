@@ -288,12 +288,15 @@ jobs:
           binary=$(wc -c < bin/mongoui)
           ui=$(du -sb backend/web/dist | cut -f1)
           echo "binary: $binary bytes; embedded UI: $ui bytes"
-          if [ "$binary" -gt 15000000 ]; then
-            echo "::error::binary grew past 15 MB ($binary bytes) — trim before merging"
+          # The collaboration release (dashboards, lock screen, database users)
+          # added a few KB of reachable code and translations. Keep ~200 KB of
+          # headroom so the guard still catches meaningful regressions.
+          if [ "$binary" -gt 15200000 ]; then
+            echo "::error::binary grew past 15.2 MB ($binary bytes) — trim before merging"
             exit 1
           fi
-          if [ "$ui" -gt 380000 ]; then
-            echo "::error::embedded UI grew past 380 KB ($ui bytes) — keep assets gzipped / trim the bundle"
+          if [ "$ui" -gt 390000 ]; then
+            echo "::error::embedded UI grew past 390 KB ($ui bytes) — keep assets gzipped / trim the bundle"
             exit 1
           fi
 

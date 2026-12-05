@@ -1,6 +1,8 @@
 import * as React from "react"
 import { KeyRound, Loader2, LogIn, ShieldCheck } from "lucide-react"
+import { toast } from "sonner"
 
+import { LockScreen } from "@/components/lock-screen"
 import { Button } from "@/components/ui/button"
 import {
   Card,
@@ -19,14 +21,43 @@ import type { AuthSetup, AuthStatus, AuthRole } from "@/lib/types"
 
 interface AuthContextValue {
   enabled: boolean
+  locked: boolean
   username?: string
   role?: AuthRole
   source?: string
   hasPassword?: boolean
+  hasTOTP?: boolean
   refresh?: () => Promise<void>
+  lock: () => Promise<void>
+  /** Idle timeout in seconds; 0 disables automatic locking. */
+  autoLockSeconds: number
+  setAutoLockSeconds: (seconds: number) => void
 }
 
-const AuthContext = React.createContext<AuthContextValue>({ enabled: false })
+const AUTOLOCK_KEY = "mongoui-auto-lock-seconds"
+const LOCK_SYNC_KEY = "mongoui-lock-sync"
+const DEFAULT_AUTOLOCK_SECONDS = 0
+const MAX_AUTOLOCK_SECONDS = 24 * 60 * 60
+
+function readAutoLockSeconds(): number {
+  try {
+    const raw = localStorage.getItem(AUTOLOCK_KEY)
+    if (raw === null) return DEFAULT_AUTOLOCK_SECONDS
+    const value = Number(raw)
+    if (!Number.isFinite(value) || value <= 0) return DEFAULT_AUTOLOCK_SECONDS
+    return Math.min(MAX_AUTOLOCK_SECONDS, Math.floor(value))
+  } catch {
+    return DEFAULT_AUTOLOCK_SECONDS
+  }
+}
+
+const AuthContext = React.createContext<AuthContextValue>({
+  enabled: false,
+  locked: false,
+  lock: async () => {},
+  autoLockSeconds: DEFAULT_AUTOLOCK_SECONDS,
+  setAutoLockSeconds: () => {},
+})
 
 /** Whether TOTP is enabled (used to show the sign-out control). */
 export function useAuth(): AuthContextValue {
@@ -38,15 +69,21 @@ export function useAuth(): AuthContextValue {
  * enabled it asks for a code and keeps a signed session cookie.
  */
 export function AuthGate({ children }: { children: React.ReactNode }) {
+  const { t } = useI18n()
   const [status, setStatus] = React.useState<AuthStatus | null>(null)
   const [loading, setLoading] = React.useState(true)
+  const [appMounted, setAppMounted] = React.useState(false)
+  const [autoLockSeconds, setAutoLockSecondsState] = React.useState(readAutoLockSeconds)
+  const appRef = React.useRef<HTMLDivElement>(null)
+  const lockRef = React.useRef<HTMLDivElement>(null)
 
   const refresh = React.useCallback(async () => {
     try {
       setStatus(await api.authStatus())
     } catch {
-      // Never lock users out if the status endpoint is unreachable.
-      setStatus({ enabled: false, authenticated: true, needsSetup: false })
+      // Never lock users out on the very first status request, but preserve a
+      // known locked state if the backend is temporarily unreachable.
+      setStatus((prev) => prev ?? { enabled: false, authenticated: true, needsSetup: false })
     } finally {
       setLoading(false)
     }
@@ -61,6 +98,147 @@ export function AuthGate({ children }: { children: React.ReactNode }) {
     window.addEventListener("mongoui-unauthorized", onUnauthorized)
     return () => window.removeEventListener("mongoui-unauthorized", onUnauthorized)
   }, [refresh])
+
+  // Other tabs share the session cookie. Let them refresh their lock state when
+  // one tab locks or unlocks.
+  const broadcastLockChange = React.useCallback(() => {
+    try {
+      localStorage.setItem(LOCK_SYNC_KEY, `${Date.now()}-${Math.random()}`)
+    } catch {
+      /* storage may be unavailable */
+    }
+  }, [])
+
+  React.useEffect(() => {
+    const onStorage = (event: StorageEvent) => {
+      if (event.key === LOCK_SYNC_KEY) void refresh()
+    }
+    window.addEventListener("storage", onStorage)
+    return () => window.removeEventListener("storage", onStorage)
+  }, [refresh])
+
+  React.useEffect(() => {
+    if (status && (!status.enabled || (status.authenticated && !status.locked))) {
+      setAppMounted(true)
+    }
+  }, [status])
+
+  const setAutoLockSeconds = React.useCallback((seconds: number) => {
+    const next = Number.isFinite(seconds)
+      ? Math.min(MAX_AUTOLOCK_SECONDS, Math.max(0, Math.floor(seconds)))
+      : DEFAULT_AUTOLOCK_SECONDS
+    setAutoLockSecondsState(next)
+    try {
+      localStorage.setItem(AUTOLOCK_KEY, String(next))
+    } catch {
+      /* storage may be unavailable */
+    }
+  }, [])
+
+  const lock = React.useCallback(async () => {
+    if (!status?.enabled || !status.authenticated || status.locked) return
+    try {
+      await api.authLock()
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : t("lock.failed"))
+    }
+    // Lock locally even if the request failed: unlock always re-verifies the
+    // password/TOTP server-side, so this cannot become an offline bypass.
+    setStatus((prev) => (prev ? { ...prev, locked: true } : prev))
+    broadcastLockChange()
+  }, [status?.enabled, status?.authenticated, status?.locked, t, broadcastLockChange])
+
+  const locked = Boolean(status?.enabled && status.authenticated && status.locked)
+
+  // Auto-lock after a configurable idle period. Activity resets the timer at
+  // most once per second; a background tab is checked again on focus.
+  React.useEffect(() => {
+    if (!status?.enabled || !status.authenticated || locked || autoLockSeconds <= 0) return
+    const timeout = autoLockSeconds * 1000
+    let timer: number | undefined
+    let lastActivity = Date.now()
+
+    const schedule = () => {
+      if (timer !== undefined) window.clearTimeout(timer)
+      const remaining = Math.max(0, timeout - (Date.now() - lastActivity))
+      timer = window.setTimeout(() => {
+        if (Date.now() - lastActivity >= timeout) void lock()
+        else schedule()
+      }, remaining)
+    }
+    const reset = () => {
+      lastActivity = Date.now()
+      schedule()
+    }
+    const onActivity = () => {
+      if (Date.now() - lastActivity >= 1000) reset()
+    }
+    const onVisible = () => {
+      if (document.visibilityState !== "visible") return
+      if (Date.now() - lastActivity >= timeout) void lock()
+      else schedule()
+    }
+
+    const options: AddEventListenerOptions = { passive: true, capture: true }
+    const events = [
+      "mousemove",
+      "mousedown",
+      "pointerdown",
+      "wheel",
+      "keydown",
+      "touchstart",
+      "scroll",
+    ]
+    for (const event of events) window.addEventListener(event, onActivity, options)
+    document.addEventListener("visibilitychange", onVisible)
+    window.addEventListener("focus", onVisible)
+    schedule()
+
+    return () => {
+      if (timer !== undefined) window.clearTimeout(timer)
+      for (const event of events) window.removeEventListener(event, onActivity, options)
+      document.removeEventListener("visibilitychange", onVisible)
+      window.removeEventListener("focus", onVisible)
+    }
+  }, [status?.enabled, status?.authenticated, locked, autoLockSeconds, lock])
+
+  // Keep the app inert while locked so focus cannot reach hidden controls.
+  React.useEffect(() => {
+    const element = appRef.current
+    if (!element) return
+    if (locked) element.setAttribute("inert", "")
+    else element.removeAttribute("inert")
+  }, [locked])
+
+  // Block keyboard shortcuts from leaking through the overlay. Events inside
+  // the lock screen (the password/code inputs) are allowed.
+  React.useEffect(() => {
+    if (!locked) return
+    const block = (event: KeyboardEvent) => {
+      if (lockRef.current?.contains(event.target as Node)) return
+      event.preventDefault()
+      event.stopImmediatePropagation()
+    }
+    window.addEventListener("keydown", block, true)
+    window.addEventListener("keyup", block, true)
+    return () => {
+      window.removeEventListener("keydown", block, true)
+      window.removeEventListener("keyup", block, true)
+    }
+  }, [locked])
+
+  const unlock = React.useCallback(async () => {
+    await refresh()
+    broadcastLockChange()
+  }, [refresh, broadcastLockChange])
+
+  const signOut = React.useCallback(async () => {
+    try {
+      await api.authLogout()
+    } finally {
+      window.location.reload()
+    }
+  }, [])
 
   if (loading) {
     return (
@@ -83,18 +261,39 @@ export function AuthGate({ children }: { children: React.ReactNode }) {
       />
     )
   }
+
+  if (locked && !appMounted) {
+    return <LockScreen status={status} onUnlocked={unlock} onSignOut={signOut} />
+  }
+
   return (
     <AuthContext.Provider
       value={{
         enabled: status.enabled,
+        locked,
         username: status.username,
         role: status.role,
         source: status.source,
         hasPassword: status.hasPassword,
+        hasTOTP: status.hasTOTP,
         refresh,
+        lock,
+        autoLockSeconds,
+        setAutoLockSeconds,
       }}
     >
-      {children}
+      <div
+        ref={appRef}
+        aria-hidden={locked}
+        className={locked ? "pointer-events-none select-none" : undefined}
+      >
+        {appMounted || !locked ? children : null}
+      </div>
+      {locked ? (
+        <div ref={lockRef} className="contents">
+          <LockScreen status={status} onUnlocked={unlock} onSignOut={signOut} />
+        </div>
+      ) : null}
     </AuthContext.Provider>
   )
 }

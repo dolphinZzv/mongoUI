@@ -8,6 +8,7 @@ import { toast } from "sonner"
 
 import { useAuth } from "@/components/auth-gate"
 import { AliasDialog } from "@/components/alias-dialog"
+import { DatabaseUsersDialog } from "@/components/database-users-dialog"
 import { Logo } from "@/components/logo"
 import { ConnectionTree } from "@/components/sidebar/connection-tree"
 import { SidebarFilter } from "@/components/sidebar/sidebar-filter"
@@ -78,6 +79,7 @@ export function AppSidebar({
   const { t } = useI18n()
   const { enabled, role } = useAuth()
   const canManageConnections = !enabled || role === "admin"
+  const canManageDatabaseUsers = !enabled || role === "admin"
   const [expandedConns, setExpandedConns] = React.useState<Record<string, boolean>>(
     () => readExpanded().conns,
   )
@@ -112,6 +114,13 @@ export function AppSidebar({
   const [dbDialogFor, setDbDialogFor] = React.useState<string | null>(null)
   const [colDialogFor, setColDialogFor] = React.useState<{ connectionId: string; database: string } | null>(null)
   const [confirm, setConfirm] = React.useState<PendingConfirm>(null)
+  const [dbUsersFor, setDbUsersFor] = React.useState<{
+    connectionId: string
+    database?: string
+  } | null>(null)
+  const dbUsersConnection = dbUsersFor
+    ? connections.find((connection) => connection.id === dbUsersFor.connectionId) ?? null
+    : null
 
   const loadDatabases = React.useCallback(async (connectionId: string) => {
     if (inflightDbs.current.has(connectionId)) return
@@ -603,6 +612,10 @@ export function AppSidebar({
             onNewConnection={onNewConnection}
             onEditConnection={onEditConnection}
             canManageConnections={canManageConnections}
+            canManageDatabaseUsers={canManageDatabaseUsers}
+            onManageDatabaseUsers={(connectionId, database) =>
+              setDbUsersFor({ connectionId, database })
+            }
             handleConnect={handleConnect}
             handleDisconnect={handleDisconnect}
             toggleConnection={toggleConnection}
@@ -693,6 +706,16 @@ export function AppSidebar({
           if (!open) setAliasTarget(null)
         }}
       />
+      {dbUsersConnection ? (
+        <DatabaseUsersDialog
+          open
+          connection={dbUsersConnection}
+          initialScope={dbUsersFor?.database}
+          onOpenChange={(open) => {
+            if (!open) setDbUsersFor(null)
+          }}
+        />
+      ) : null}
     </div>
   )
 }

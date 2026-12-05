@@ -145,6 +145,8 @@ func (a *API) Router(webHandler http.Handler) http.Handler {
 
 			r.Get("/chart-views", a.getChartViews)
 			r.Put("/chart-views", a.updateChartViews)
+			r.Get("/dashboards", a.getDashboards)
+			r.Put("/dashboards", a.updateDashboards)
 			r.Get("/queries", a.getSavedQueries)
 			r.Put("/queries", a.updateSavedQueries)
 
@@ -201,6 +203,13 @@ func (a *API) Router(webHandler http.Handler) http.Handler {
 
 					r.Get("/databases", a.listDatabases)
 					r.Post("/databases", a.createDatabase)
+
+					r.Route("/database-users", func(r chi.Router) {
+						r.Get("/", a.listDatabaseUsers)
+						r.Post("/", a.createDatabaseUser)
+						r.Patch("/{user}", a.updateDatabaseUser)
+						r.Delete("/{user}", a.dropDatabaseUser)
+					})
 
 					r.Route("/databases/{db}", func(r chi.Router) {
 						r.Delete("/", a.dropDatabase)

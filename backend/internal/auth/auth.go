@@ -1112,15 +1112,31 @@ func qrDataURL(key *otp.Key) (string, error) {
 
 // --- sessions ---------------------------------------------------------------
 
+// sessionRecord is the state carried by a signed session token. Locked sessions
+// stay authenticated at the status endpoint but are rejected by the data API
+// until they are unlocked with the account's password or TOTP code.
+type sessionRecord struct {
+	userID string
+	locked bool
+	expiry time.Time
+}
+
 func (m *Manager) newSession(userID string) string {
+	return m.newSessionUntil(userID, time.Now().Add(sessionTTL), false)
+}
+
+func (m *Manager) newSessionUntil(userID string, expiry time.Time, locked bool) string {
 	version := uint64(0)
 	m.mu.Lock()
 	if user, ok := m.userByID(userID); ok {
 		version = user.SessionVersion
 	}
 	m.mu.Unlock()
-	payload := strconv.FormatInt(time.Now().Add(sessionTTL).Unix(), 10) + "\n" + userID +
+	payload := strconv.FormatInt(expiry.Unix(), 10) + "\n" + userID +
 		"\n" + strconv.FormatUint(version, 10)
+	if locked {
+		payload += "\n1"
+	}
 	mac := hmac.New(sha256.New, m.sessionKey)
 	mac.Write([]byte(payload))
 	return base64.RawURLEncoding.EncodeToString([]byte(payload)) + "." +
@@ -1131,28 +1147,40 @@ func (m *Manager) newSession(userID string) string {
 // only carry an expiry are attributed to the default admin so existing sessions
 // survive the upgrade.
 func (m *Manager) validSession(token string) (string, bool) {
+	record, ok := m.parseSession(token)
+	if !ok {
+		return "", false
+	}
+	return record.userID, true
+}
+
+func (m *Manager) parseSession(token string) (sessionRecord, bool) {
 	parts := strings.SplitN(token, ".", 2)
 	if len(parts) != 2 {
-		return "", false
+		return sessionRecord{}, false
 	}
 	payload, err := base64.RawURLEncoding.DecodeString(parts[0])
 	if err != nil {
-		return "", false
+		return sessionRecord{}, false
 	}
 	signature, err := base64.RawURLEncoding.DecodeString(parts[1])
 	if err != nil {
-		return "", false
+		return sessionRecord{}, false
 	}
 	mac := hmac.New(sha256.New, m.sessionKey)
 	mac.Write(payload)
 	if !hmac.Equal(signature, mac.Sum(nil)) {
-		return "", false
+		return sessionRecord{}, false
 	}
 	expiryText, rest, _ := strings.Cut(string(payload), "\n")
-	userID, versionText, _ := strings.Cut(rest, "\n")
+	userID, rest, _ := strings.Cut(rest, "\n")
+	versionText, lockedText, _ := strings.Cut(rest, "\n")
 	expiry, err := strconv.ParseInt(expiryText, 10, 64)
 	if err != nil || time.Now().Unix() >= expiry {
-		return "", false
+		return sessionRecord{}, false
+	}
+	if lockedText != "" && lockedText != "1" {
+		return sessionRecord{}, false
 	}
 	if userID == "" {
 		m.mu.Lock()
@@ -1160,30 +1188,42 @@ func (m *Manager) validSession(token string) (string, bool) {
 		m.mu.Unlock()
 	}
 	if userID == "" {
-		return "", false
+		return sessionRecord{}, false
 	}
 	version := uint64(0)
 	if versionText != "" {
 		version, err = strconv.ParseUint(versionText, 10, 64)
 		if err != nil {
-			return "", false
+			return sessionRecord{}, false
 		}
 	}
 	m.mu.Lock()
 	user, found := m.userByID(userID)
 	m.mu.Unlock()
 	if !found || user.SessionVersion != version {
-		return "", false
+		return sessionRecord{}, false
 	}
-	return userID, true
+	return sessionRecord{
+		userID: userID,
+		locked: lockedText == "1",
+		expiry: time.Unix(expiry, 0),
+	}, true
+}
+
+func (m *Manager) sessionInfo(r *http.Request) (sessionRecord, bool) {
+	cookie, err := r.Cookie(cookieName)
+	if err != nil {
+		return sessionRecord{}, false
+	}
+	return m.parseSession(cookie.Value)
 }
 
 func (m *Manager) sessionUserID(r *http.Request) (string, bool) {
-	cookie, err := r.Cookie(cookieName)
-	if err != nil {
+	record, ok := m.sessionInfo(r)
+	if !ok || record.locked {
 		return "", false
 	}
-	return m.validSession(cookie.Value)
+	return record.userID, true
 }
 
 func bearerToken(r *http.Request) string {
@@ -1285,19 +1325,36 @@ func (m *Manager) requestAccess(r *http.Request) (requestAccess, bool) {
 	return requestAccess{}, false
 }
 
-// sessionUser returns the account authenticated by the session cookie only.
-// Personal access tokens cannot be used to mint or revoke other tokens.
-func (m *Manager) sessionUser(r *http.Request) (User, bool) {
+// sessionUserState returns the session account and whether the session is
+// locked. A locked session is still authenticated enough to unlock or log out,
+// but every other authenticated helper treats it as absent.
+func (m *Manager) sessionUserState(r *http.Request) (User, bool, bool) {
 	if !m.Enabled() {
-		return User{}, false
+		return User{}, false, false
 	}
-	id, ok := m.sessionUserID(r)
+	record, ok := m.sessionInfo(r)
 	if !ok {
-		return User{}, false
+		return User{}, false, false
 	}
 	m.mu.Lock()
-	defer m.mu.Unlock()
-	return m.userByID(id)
+	user, found := m.userByID(record.userID)
+	m.mu.Unlock()
+	if !found {
+		return User{}, false, false
+	}
+	return user, record.locked, true
+}
+
+// sessionUser returns the account authenticated by the session cookie only.
+// Personal access tokens cannot be used to mint or revoke other tokens. Locked
+// sessions are rejected, so password/token management cannot bypass the lock
+// screen.
+func (m *Manager) sessionUser(r *http.Request) (User, bool) {
+	user, locked, ok := m.sessionUserState(r)
+	if !ok || locked {
+		return User{}, false
+	}
+	return user, true
 }
 
 // Role returns the caller's role. When auth is disabled every caller is an
@@ -1439,6 +1496,11 @@ func (m *Manager) UpdateUserConnectionRoles(id string, roles map[string]Role) er
 // AuditActor returns the account and PAT (when applicable) behind a request.
 // It is used by the HTTP audit log; it never reveals credentials.
 func (m *Manager) AuditActor(r *http.Request) (username, tokenID string) {
+	// Locked sessions deliberately fail requestAccess, but their lock/unlock
+	// attempts should still be attributed to the account in the audit log.
+	if user, _, ok := m.sessionUserState(r); ok {
+		return user.Username, ""
+	}
 	access, ok := m.requestAccess(r)
 	if !ok {
 		return "", ""
@@ -1556,6 +1618,8 @@ func (m *Manager) Routes() chi.Router {
 	r.Post("/setup/password", m.handleSetupPassword)
 	r.Post("/login", m.handleLogin)
 	r.Post("/logout", m.handleLogout)
+	r.Post("/lock", m.handleLock)
+	r.Post("/unlock", m.handleUnlock)
 	r.Post("/password", m.handleChangePassword)
 	r.Get("/tokens", m.handleListTokens)
 	r.Post("/tokens", m.handleCreateToken)
@@ -1612,6 +1676,7 @@ func (m *Manager) handleStatus(w http.ResponseWriter, r *http.Request) {
 	data := map[string]any{
 		"enabled":         m.Enabled(),
 		"authenticated":   false,
+		"locked":          false,
 		"needsSetup":      !m.Enabled(),
 		"passwordEnabled": passwordEnabled,
 		"totpEnabled":     totpEnabled,
@@ -1624,14 +1689,18 @@ func (m *Manager) handleStatus(w http.ResponseWriter, r *http.Request) {
 		data["oidc"] = map[string]any{"enabled": true, "buttonLabel": label}
 	}
 	if m.Enabled() {
-		if user, ok := m.Current(r); ok {
+		if user, locked, ok := m.sessionUserState(r); ok {
 			data["authenticated"] = true
+			data["locked"] = locked
 			data["username"] = user.Username
 			data["role"] = user.Role
 			data["source"] = userSource(user)
 			data["hasPassword"] = user.PasswordHash != ""
-			if scopes, ok := m.Scopes(r); ok {
-				data["scopes"] = scopes
+			data["hasTOTP"] = user.Secret != ""
+			if !locked {
+				if scopes, ok := m.Scopes(r); ok {
+					data["scopes"] = scopes
+				}
 			}
 		}
 	}
@@ -1747,6 +1816,119 @@ func (m *Manager) handleLogin(w http.ResponseWriter, r *http.Request) {
 	})
 }
 
+// handleLock replaces the browser session with a locked token. The token still
+// identifies the account so /status can show the lock screen, but the data API
+// rejects it until handleUnlock verifies the account's password or TOTP code.
+func (m *Manager) handleLock(w http.ResponseWriter, r *http.Request) {
+	user, locked, found := m.sessionUserState(r)
+	if !found {
+		fail(w, http.StatusUnauthorized, errors.New("a browser session is required"))
+		return
+	}
+	if locked {
+		ok(w, map[string]any{"locked": true})
+		return
+	}
+	record, found := m.sessionInfo(r)
+	if !found {
+		fail(w, http.StatusUnauthorized, errors.New("a browser session is required"))
+		return
+	}
+	setSessionCookie(w, r, m.newSessionUntil(user.ID, record.expiry, true))
+	ok(w, map[string]any{"locked": true})
+}
+
+// handleUnlock verifies the current account's credentials and replaces the
+// locked token with a normal session token. It never changes the session user.
+func (m *Manager) handleUnlock(w http.ResponseWriter, r *http.Request) {
+	user, _, found := m.sessionUserState(r)
+	if !found {
+		fail(w, http.StatusUnauthorized, errors.New("a browser session is required"))
+		return
+	}
+
+	var req struct {
+		Method   string `json:"method"`
+		Password string `json:"password"`
+		Code     string `json:"code"`
+	}
+	if err := json.NewDecoder(io.LimitReader(r.Body, 4096)).Decode(&req); err != nil {
+		fail(w, http.StatusBadRequest, errors.New("invalid request body"))
+		return
+	}
+	method := strings.TrimSpace(req.Method)
+	if method == "" {
+		if strings.TrimSpace(req.Code) != "" {
+			method = "totp"
+		} else {
+			method = "password"
+		}
+	}
+	if method != "password" && method != "totp" {
+		fail(w, http.StatusBadRequest, errors.New("method must be password or totp"))
+		return
+	}
+	if user.Source == "oidc" && user.PasswordHash == "" && user.Secret == "" {
+		fail(w, http.StatusBadRequest, errors.New("this account must sign in again with SSO"))
+		return
+	}
+	if method == "password" && user.PasswordHash == "" {
+		fail(w, http.StatusBadRequest, errors.New("this account has no password; use a verification code or sign in again"))
+		return
+	}
+	if method == "totp" && user.Secret == "" {
+		fail(w, http.StatusBadRequest, errors.New("this account has no TOTP secret; use a password or sign in again"))
+		return
+	}
+
+	now := time.Now()
+	keys := []string{loginKey(r, user.Username)}
+	if userKey := loginUserKey(user.Username); userKey != "" {
+		keys = append(keys, userKey)
+	}
+	var retryAfter time.Duration
+	for _, key := range keys {
+		if retry, ok := m.loginGuard.allow(key, now); !ok && retry > retryAfter {
+			retryAfter = retry
+		}
+	}
+	if retryAfter > 0 {
+		seconds := int(retryAfter.Seconds()) + 1
+		w.Header().Set("Retry-After", strconv.Itoa(seconds))
+		fail(w, http.StatusTooManyRequests, errors.New("too many failed unlock attempts; try again later"))
+		return
+	}
+
+	var err error
+	if method == "totp" {
+		_, err = m.Login(user.Username, req.Code)
+	} else {
+		_, err = m.LoginPassword(user.Username, req.Password)
+	}
+	if err != nil {
+		for _, key := range keys {
+			maxFailures := loginMaxFailures
+			if strings.HasPrefix(key, "user|") {
+				maxFailures = loginMaxUserFailures
+			}
+			m.loginGuard.fail(key, now, maxFailures)
+		}
+		fail(w, http.StatusUnauthorized, err)
+		return
+	}
+	for _, key := range keys {
+		m.loginGuard.succeed(key)
+	}
+
+	record, found := m.sessionInfo(r)
+	if !found {
+		fail(w, http.StatusUnauthorized, errors.New("a browser session is required"))
+		return
+	}
+	setSessionCookie(w, r, m.newSessionUntil(user.ID, record.expiry, false))
+	ok(w, map[string]any{"unlocked": true})
+}
+
 func (m *Manager) handleLogout(w http.ResponseWriter, r *http.Request) {
 	var req struct {
 		All bool `json:"all"`
@@ -1755,7 +1937,7 @@ func (m *Manager) handleLogout(w http.ResponseWriter, r *http.Request) {
 		_ = json.NewDecoder(io.LimitReader(r.Body, 4096)).Decode(&req)
 	}
 	if req.All {
-		if user, ok := m.sessionUser(r); ok {
+		if user, _, ok := m.sessionUserState(r); ok {
 			_ = m.RevokeSessions(user.ID)
 		}
 	}

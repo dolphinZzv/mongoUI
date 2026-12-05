@@ -16,6 +16,7 @@ import { copyToClipboard } from "@/lib/clipboard"
 import { csvField, csvSafe } from "@/lib/csv"
 import { inlineSVG } from "@/lib/chartSvg"
 import { chartConfigStorageKey, loadChartConfig, readSavedChartViews } from "@/lib/chartViewPrefs"
+import { chartViewMatches, quickPinViewId, quickPinViewName } from "@/lib/chartPin"
 import { downloadBlob } from "@/lib/download"
 import { useI18n } from "@/lib/i18n"
 import {
@@ -79,6 +80,11 @@ interface ChartViewProps {
   onDrilldown?: (filter: Record<string, unknown>) => void
   /** External refresh signal, used by the shared dashboard. */
   refreshSignal?: number
+  /**
+   * Dashboard-wide rolling time window in minutes. Null/undefined keeps the
+   * chart's own liveWindowMinutes; 0 means all data.
+   */
+  liveWindowOverride?: number | null
   /** Push the chart's current filter back to the documents tab. */
   onApplyFilter?: () => void
 }
@@ -105,6 +111,7 @@ export function ChartView({
   onDrilldown,
   onApplyFilter,
   refreshSignal = 0,
+  liveWindowOverride,
 }: ChartViewProps) {
   const { t, locale } = useI18n()
   const { ref, width } = useElementWidth<HTMLDivElement>()
@@ -152,10 +159,12 @@ export function ChartView({
   const [views, setViews] = React.useState<SavedChartView[]>(() => readSavedChartViews(viewsKey))
   const [teamViews, setTeamViews] = React.useState<SavedChartView[]>([])
   const [teamVersion, setTeamVersion] = React.useState(0)
+  const [teamViewsReady, setTeamViewsReady] = React.useState(false)
   const [viewsOpen, setViewsOpen] = React.useState(false)
   const [viewName, setViewName] = React.useState("")
   const [shareView, setShareView] = React.useState(false)
   const [pinView, setPinView] = React.useState(false)
+  const [pinning, setPinning] = React.useState(false)
   const columnsKey = columns.join("|")
   const serverMode = Boolean(connectionId && database && collection)
 
@@ -211,17 +220,22 @@ export function ChartView({
   React.useEffect(() => {
     if (!scope) {
       setTeamViews([])
+      setTeamViewsReady(false)
       return
     }
     let cancelled = false
+    setTeamViewsReady(false)
     void api
       .getChartViews(scope)
       .then((result) => {
         if (cancelled) return
         setTeamViews(Array.isArray(result.views) ? result.views : [])
         setTeamVersion(result.version ?? 0)
+        setTeamViewsReady(true)
       })
-      .catch(() => undefined)
+      .catch(() => {
+        if (!cancelled) setTeamViewsReady(true)
+      })
     return () => {
       cancelled = true
     }
@@ -275,9 +289,20 @@ export function ChartView({
   const liveFilter = React.useMemo(
     () =>
       temporalX && config.x
-        ? withLiveWindow(filter, config.x, config.liveWindowMinutes)
+        ? withLiveWindow(
+            filter,
+            config.x,
+            liveWindowOverride ?? config.liveWindowMinutes,
+          )
         : filter ?? {},
-    [filter, config.liveWindowMinutes, config.x, temporalX, refreshToken],
+    [
+      filter,
+      config.liveWindowMinutes,
+      config.x,
+      temporalX,
+      refreshToken,
+      liveWindowOverride,
+    ],
   )
 
   // A lightweight sample of the filtered result keeps the field pickers useful
@@ -652,6 +677,49 @@ export function ChartView({
     setHidden(new Set())
   }
 
+  const persistTeamViews = async (next: SavedChartView[]): Promise<boolean> => {
+    if (!scope) {
+      toast.error(t("chart.pinNoScope"))
+      return false
+    }
+    if (!teamViewsReady) {
+      toast.error(t("chart.viewsLoading"))
+      return false
+    }
+    try {
+      const saved = await api.saveChartViews(scope, next, teamVersion)
+      setTeamViews(saved.views)
+      setTeamVersion(saved.version)
+      return true
+    } catch (err) {
+      if (err instanceof ApiError && err.status === 409) {
+        toast.error(t("chart.viewConflict"))
+        const latest = await api.getChartViews(scope).catch(() => null)
+        if (latest) {
+          setTeamViews(latest.views ?? [])
+          setTeamVersion(latest.version ?? 0)
+        }
+      } else {
+        toast.error(err instanceof Error ? err.message : t("chart.viewSaveFailed"))
+      }
+      return false
+    }
+  }
+
+  const filterTextForView = currentFilter ?? "{}"
+  const pinnedView = React.useMemo(
+    () => teamViews.find((view) => chartViewMatches(view, config, filterTextForView)),
+    [teamViews, config, filterTextForView],
+  )
+  const quickPinName = React.useMemo(
+    () => quickPinViewName(config, collection, t("chart.title")),
+    [config, collection, t],
+  )
+  const quickPinId = React.useMemo(
+    () => quickPinViewId(scope ?? "", config, filterTextForView),
+    [scope, config, filterTextForView],
+  )
+
   const saveView = async () => {
     const name = viewName.trim()
     if (!name) return
@@ -664,25 +732,8 @@ export function ChartView({
       shared: shareView,
     }
     if (shareView && scope) {
-      const next = [...teamViews, view]
-      try {
-        const saved = await api.saveChartViews(scope, next, teamVersion)
-        setTeamViews(saved.views)
-        setTeamVersion(saved.version)
-        toast.success(t("chart.viewSaved"))
-      } catch (err) {
-        if (err instanceof ApiError && err.status === 409) {
-          toast.error(t("chart.viewConflict"))
-          const latest = await api.getChartViews(scope).catch(() => null)
-          if (latest) {
-            setTeamViews(latest.views ?? [])
-            setTeamVersion(latest.version ?? 0)
-          }
-        } else {
-          toast.error(err instanceof Error ? err.message : t("chart.viewSaveFailed"))
-        }
-        return
-      }
+      if (!(await persistTeamViews([...teamViews, view]))) return
+      toast.success(t("chart.viewSaved"))
     } else {
       setViews((prev) => [...prev, view])
       toast.success(t("chart.viewSaved"))
@@ -701,29 +752,86 @@ export function ChartView({
 
   const deleteView = async (view: SavedChartView) => {
     if (view.shared && scope) {
-      try {
-        const saved = await api.saveChartViews(
-          scope,
-          teamViews.filter((item) => item.id !== view.id),
-          teamVersion,
-        )
-        setTeamViews(saved.views)
-        setTeamVersion(saved.version)
-      } catch (err) {
-        if (err instanceof ApiError && err.status === 409) {
-          toast.error(t("chart.viewConflict"))
-          const latest = await api.getChartViews(scope).catch(() => null)
-          if (latest) {
-            setTeamViews(latest.views ?? [])
-            setTeamVersion(latest.version ?? 0)
-          }
-        } else {
-          toast.error(err instanceof Error ? err.message : t("chart.viewSaveFailed"))
-        }
-      }
+      await persistTeamViews(teamViews.filter((item) => item.id !== view.id))
       return
     }
     setViews((prev) => prev.filter((item) => item.id !== view.id))
+  }
+
+  // One-click pin: reuses a deterministic view for the same config/filter, and
+  // unpins every matching view when the chart is already on the dashboard.
+  const togglePin = async () => {
+    if (!scope || pinning) return
+    setPinning(true)
+    try {
+      if (pinnedView) {
+        const next = teamViews.map((view) =>
+          chartViewMatches(view, config, filterTextForView)
+            ? { ...view, pinned: false, shared: true }
+            : view,
+        )
+        if (await persistTeamViews(next)) {
+          toast.success(t("chart.unpinnedFromDashboard"))
+        }
+        return
+      }
+      const existing = teamViews.find((view) => view.id === quickPinId)
+      const view: SavedChartView = {
+        id: quickPinId,
+        name: existing?.name || quickPinName,
+        config,
+        filter: filterTextForView,
+        pinned: true,
+        shared: true,
+      }
+      const next = existing
+        ? teamViews.map((item) => (item.id === quickPinId ? view : item))
+        : [...teamViews, view]
+      if (await persistTeamViews(next)) {
+        toast.success(t("chart.pinnedToDashboard"))
+      }
+    } finally {
+      setPinning(false)
+    }
+  }
+
+  // Pin/unpin an existing saved view from the views list. A local view is
+  // promoted into a shared team view the first time it is pinned.
+  const toggleViewPin = async (view: SavedChartView) => {
+    if (pinning) return
+    setPinning(true)
+    try {
+      if (view.shared && scope) {
+        const target = !view.pinned
+        const next = teamViews.map((item) =>
+          item.id === view.id ? { ...item, pinned: target, shared: true } : item,
+        )
+        if (await persistTeamViews(next)) {
+          toast.success(
+            target
+              ? t("chart.pinnedToDashboard")
+              : t("chart.unpinnedFromDashboard"),
+          )
+        }
+        return
+      }
+      if (!scope) {
+        toast.error(t("chart.pinNoScope"))
+        return
+      }
+      const promoted: SavedChartView = {
+        ...view,
+        id: `shared-${view.id}-${Date.now().toString(36)}`,
+        shared: true,
+        pinned: true,
+      }
+      if (await persistTeamViews([...teamViews, promoted])) {
+        setViews((prev) => prev.filter((item) => item.id !== view.id))
+        toast.success(t("chart.pinnedToDashboard"))
+      }
+    } finally {
+      setPinning(false)
+    }
   }
 
   const toggleSeries = (name: string) => {
@@ -1185,6 +1293,9 @@ export function ChartView({
           error={error}
           errorHint={errorHint}
           viewsEnabled={Boolean(viewsKey)}
+          pinnedToDashboard={Boolean(pinnedView)}
+          pinBusy={pinning}
+          onTogglePin={scope && teamViewsReady ? () => void togglePin() : undefined}
           onRefresh={() => setRefreshToken((value) => value + 1)}
           onRecommend={() => {
             setConfig(suggestChartConfig([...documents, ...probeDocs], fieldNames))
@@ -1528,6 +1639,8 @@ export function ChartView({
           onSave={() => void saveView()}
           onApply={applyView}
           onDelete={(view) => void deleteView(view)}
+          onTogglePin={(view) => void toggleViewPin(view)}
+          pinBusy={pinning || !teamViewsReady}
         />
 
         {tooltip ? <ChartTooltip tooltip={tooltip} chartWidth={chartWidth} /> : null}

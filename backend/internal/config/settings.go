@@ -30,6 +30,10 @@ type Settings struct {
 	// connection::database::collection.
 	SavedQueries        map[string][]SavedQuery `json:"savedQueries,omitempty"`
 	SavedQueriesVersion map[string]int64        `json:"savedQueriesVersion,omitempty"`
+	// Dashboards holds named, team-shared dashboard layouts over the pinned
+	// chart views. DashboardsVersion protects concurrent edits.
+	Dashboards        []DashboardConfig `json:"dashboards,omitempty"`
+	DashboardsVersion int64             `json:"dashboardsVersion,omitempty"`
 	// Alerts and Runbooks power the server-side automation scheduler.
 	Alerts   map[string]AlertRule  `json:"alerts,omitempty"`
 	Runbooks map[string]Runbook    `json:"runbooks,omitempty"`

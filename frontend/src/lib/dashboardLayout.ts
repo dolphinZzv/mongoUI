@@ -1,0 +1,124 @@
+/** Per-browser dashboard card layout: order, column span and hidden cards. */
+export type DashboardChartSpan = 1 | 2 | 3
+
+export interface DashboardLayout {
+  order: string[]
+  spans: Record<string, DashboardChartSpan>
+  hidden: string[]
+}
+
+export const DASHBOARD_LAYOUT_KEY = "mongoui-dashboard-layout:v1"
+
+export function emptyDashboardLayout(): DashboardLayout {
+  return { order: [], spans: {}, hidden: [] }
+}
+
+function isSpan(value: unknown): value is DashboardChartSpan {
+  return value === 1 || value === 2 || value === 3
+}
+
+function defaultStorage(): Storage | null {
+  try {
+    return typeof localStorage === "undefined" ? null : localStorage
+  } catch {
+    return null
+  }
+}
+
+export function dashboardChartKey(connectionId: string, scope: string, viewId: string): string {
+  return `${connectionId}:${scope}:${viewId}`
+}
+
+export function readDashboardLayout(
+  storage: Pick<Storage, "getItem"> | null = defaultStorage(),
+): DashboardLayout {
+  try {
+    const raw = storage?.getItem(DASHBOARD_LAYOUT_KEY)
+    if (!raw) return emptyDashboardLayout()
+    const parsed = JSON.parse(raw) as Partial<DashboardLayout>
+    const order = Array.isArray(parsed.order)
+      ? parsed.order.filter((value): value is string => typeof value === "string")
+      : []
+    const hidden = Array.isArray(parsed.hidden)
+      ? parsed.hidden.filter((value): value is string => typeof value === "string")
+      : []
+    const spans: Record<string, DashboardChartSpan> = {}
+    if (parsed.spans && typeof parsed.spans === "object") {
+      for (const [key, value] of Object.entries(parsed.spans)) {
+        if (isSpan(value)) spans[key] = value
+      }
+    }
+    return {
+      order: [...new Set(order)],
+      spans,
+      hidden: [...new Set(hidden)],
+    }
+  } catch {
+    return emptyDashboardLayout()
+  }
+}
+
+export function writeDashboardLayout(
+  layout: DashboardLayout,
+  storage: Pick<Storage, "setItem"> | null = defaultStorage(),
+): void {
+  try {
+    storage?.setItem(DASHBOARD_LAYOUT_KEY, JSON.stringify(layout))
+  } catch {
+    /* storage may be unavailable or full */
+  }
+}
+
+/** Keep the saved order for known cards, drop stale keys, append new cards. */
+export function normalizeDashboardOrder(keys: string[], layout: DashboardLayout): string[] {
+  const known = new Set(keys)
+  const order = layout.order.filter((key) => known.has(key))
+  for (const key of keys) {
+    if (!order.includes(key)) order.push(key)
+  }
+  return order
+}
+
+export function moveDashboardChart(
+  layout: DashboardLayout,
+  keys: string[],
+  key: string,
+  delta: number,
+): DashboardLayout {
+  const order = normalizeDashboardOrder(keys, layout)
+  const index = order.indexOf(key)
+  const target = index + delta
+  if (index < 0 || target < 0 || target >= order.length) return layout
+  ;[order[index], order[target]] = [order[target], order[index]]
+  return { ...layout, order }
+}
+
+export function dashboardChartSpan(layout: DashboardLayout, key: string): DashboardChartSpan {
+  return layout.spans[key] ?? 1
+}
+
+export function setDashboardChartSpan(
+  layout: DashboardLayout,
+  key: string,
+  span: DashboardChartSpan,
+): DashboardLayout {
+  return { ...layout, spans: { ...layout.spans, [key]: span } }
+}
+
+export function isDashboardChartHidden(layout: DashboardLayout, key: string): boolean {
+  return layout.hidden.includes(key)
+}
+
+export function toggleDashboardChartHidden(
+  layout: DashboardLayout,
+  key: string,
+): DashboardLayout {
+  const hidden = layout.hidden.includes(key)
+    ? layout.hidden.filter((item) => item !== key)
+    : [...layout.hidden, key]
+  return { ...layout, hidden }
+}
+
+export function showAllDashboardCharts(layout: DashboardLayout): DashboardLayout {
+  return { ...layout, hidden: [] }
+}

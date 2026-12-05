@@ -30,6 +30,36 @@ export interface ConnectionInput {
   ssh?: SSHConfig
 }
 
+export interface DatabaseUserRole {
+  role: string
+  db: string
+}
+
+/** A MongoDB user stored in a database's system.users collection. */
+export interface DatabaseUser {
+  /** system.users._id, usually "<db>.<user>". */
+  _id?: string
+  user: string
+  db: string
+  roles: DatabaseUserRole[]
+  mechanisms?: string[]
+  customData?: unknown
+}
+
+export interface DatabaseUserInput {
+  user: string
+  password: string
+  database: string
+  roles: DatabaseUserRole[]
+}
+
+export interface DatabaseUserUpdate {
+  database: string
+  roles?: DatabaseUserRole[]
+  /** Omit or leave empty to keep the current password. */
+  password?: string
+}
+
 export interface DatabaseInfo {
   name: string
   sizeOnDisk: number
@@ -200,6 +230,9 @@ export interface AuthStatus {
   source?: string
   scopes?: AuthScope[]
   hasPassword?: boolean
+  hasTOTP?: boolean
+  /** True when the session exists but the screen is locked. */
+  locked?: boolean
   passwordEnabled?: boolean
   totpEnabled?: boolean
   oidc?: { enabled: boolean; buttonLabel?: string }
@@ -593,4 +626,24 @@ export interface SearchResult {
   timedOut?: boolean
   failed?: number
   durationMs?: number
+}
+
+/** A named, team-shared dashboard layout over pinned chart views. */
+export interface DashboardConfig {
+  id: string
+  name: string
+  order?: string[]
+  spans?: Record<string, number>
+  hidden?: string[]
+  filter?: string
+  /** Rolling time window in minutes; null keeps each chart's own setting. */
+  range?: number | null
+  refresh?: number
+  updatedAt?: string
+  updatedBy?: string
+}
+
+export interface DashboardList {
+  version: number
+  dashboards: DashboardConfig[]
 }

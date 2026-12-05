@@ -548,6 +548,10 @@ export default function App() {
         <React.Suspense fallback={<ContentFallback />}>
           <DashboardView
             connections={connections}
+            onOpenConnection={(connectionId) =>
+              handleSelect({ kind: "connection", connectionId })
+            }
+            onNewConnection={openNewConnection}
             onOpenChart={(next, chart) => {
               navigate(next, "documents", {
                 docs: {

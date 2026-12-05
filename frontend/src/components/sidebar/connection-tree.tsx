@@ -13,6 +13,7 @@ import {
   Tag,
   Trash2,
   Unplug,
+  Users,
 } from "lucide-react"
 
 import { Button } from "@/components/ui/button"
@@ -73,6 +74,8 @@ interface ConnectionTreeProps {
   onNewConnection: () => void
   onEditConnection: (connection: Connection) => void
   canManageConnections: boolean
+  canManageDatabaseUsers: boolean
+  onManageDatabaseUsers: (connectionId: string, database?: string) => void
   handleConnect: (connection: Connection) => Promise<void>
   handleDisconnect: (connection: Connection) => Promise<void>
   toggleConnection: (connection: Connection) => void
@@ -116,6 +119,8 @@ export function ConnectionTree({
   onNewConnection,
   onEditConnection,
   canManageConnections,
+  canManageDatabaseUsers,
+  onManageDatabaseUsers,
   handleConnect,
   handleDisconnect,
   toggleConnection,
@@ -218,7 +223,7 @@ export function ConnectionTree({
                   </button>
                   <span
                     className="size-2 shrink-0 rounded-full"
-                    style={{ backgroundColor: connection.color || "#10b981" }}
+                    style={{ backgroundColor: connection.color || "#5f8f4e" }}
                   />
                   <button
                     type="button"
@@ -261,6 +266,14 @@ export function ConnectionTree({
                       >
                         <Plus /> {t("sidebar.createDatabase")}
                       </DropdownMenuItem>
+                      {canManageDatabaseUsers ? (
+                        <DropdownMenuItem
+                          disabled={!connection.connected}
+                          onSelect={() => onManageDatabaseUsers(connection.id)}
+                        >
+                          <Users /> {t("dbUsers.action")}
+                        </DropdownMenuItem>
+                      ) : null}
                       <DropdownMenuItem onSelect={() => togglePin(connPin(connection.id))}>
                         {pinned.has(connPin(connection.id)) ? <PinOff /> : <Pin />}
                         {pinned.has(connPin(connection.id)) ? t("sidebar.unpin") : t("sidebar.pin")}
@@ -391,6 +404,16 @@ export function ConnectionTree({
                                 >
                                   <Plus /> {t("sidebar.createCollection")}
                                 </DropdownMenuItem>
+                                {canManageDatabaseUsers ? (
+                                  <DropdownMenuItem
+                                    disabled={!connection.connected}
+                                    onSelect={() =>
+                                      onManageDatabaseUsers(connection.id, database.name)
+                                    }
+                                  >
+                                    <Users /> {t("dbUsers.action")}
+                                  </DropdownMenuItem>
+                                ) : null}
                                 <DropdownMenuItem
                                   onSelect={() =>
                                     setAliasTarget({

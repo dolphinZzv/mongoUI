@@ -6,6 +6,8 @@ import {
   Download,
   Loader2,
   Maximize2,
+  Pin,
+  PinOff,
   RefreshCw,
   RotateCcw,
   Share2,
@@ -55,11 +57,16 @@ export interface ChartToolbarProps {
   error: string | null
   errorHint: string | null
   viewsEnabled: boolean
+  /** Current chart is pinned to the team dashboard. */
+  pinnedToDashboard: boolean
+  /** A pin/unpin request is in flight. */
+  pinBusy: boolean
   onRefresh: () => void
   onRecommend: () => void
   onReset: () => void
   onShare?: (config: ChartConfig) => void
   onOpenViews: () => void
+  onTogglePin?: () => void
   onCopyCSV: () => void
   onDownloadCSV: () => void
   onCopyJSON: () => void
@@ -95,11 +102,14 @@ export function ChartToolbar({
   error,
   errorHint,
   viewsEnabled,
+  pinnedToDashboard,
+  pinBusy,
   onRefresh,
   onRecommend,
   onReset,
   onShare,
   onOpenViews,
+  onTogglePin,
   onCopyCSV,
   onDownloadCSV,
   onCopyJSON,
@@ -153,6 +163,30 @@ export function ChartToolbar({
           >
             <Share2 />
             <span className="hidden lg:inline">{t("chart.copyLink")}</span>
+          </Button>
+        ) : null}
+        {onTogglePin ? (
+          <Button
+            variant={pinnedToDashboard ? "secondary" : "outline"}
+            size="sm"
+            onClick={() => onTogglePin()}
+            disabled={pinBusy}
+            title={
+              pinnedToDashboard
+                ? t("chart.unpinFromDashboard")
+                : t("chart.pinToDashboard")
+            }
+          >
+            {pinBusy ? (
+              <Loader2 className="animate-spin" />
+            ) : pinnedToDashboard ? (
+              <PinOff />
+            ) : (
+              <Pin />
+            )}
+            <span className="hidden xl:inline">
+              {pinnedToDashboard ? t("chart.unpinShort") : t("chart.pinShort")}
+            </span>
           </Button>
         ) : null}
         <Button

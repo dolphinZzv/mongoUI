@@ -21,7 +21,7 @@ import { cn } from "@/lib/utils"
 import type { Connection, SSHConfig } from "@/lib/types"
 
 const COLORS = [
-  "#10b981",
+  "#5f8f4e",
   "#3b82f6",
   "#8b5cf6",
   "#f59e0b",

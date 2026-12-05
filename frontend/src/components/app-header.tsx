@@ -1,5 +1,15 @@
-import { Menu, PanelLeft, PanelLeftClose, ScanSearch, Search, SquareTerminal, X } from "lucide-react"
+import {
+  LockKeyhole,
+  Menu,
+  PanelLeft,
+  PanelLeftClose,
+  ScanSearch,
+  Search,
+  SquareTerminal,
+  X,
+} from "lucide-react"
 
+import { useAuth } from "@/components/auth-gate"
 import { ConnectionStatus } from "@/components/connection-status"
 import { HeaderSearch } from "@/components/header-search"
 import { SettingsDialog } from "@/components/settings-dialog"
@@ -53,6 +63,7 @@ export function AppHeader({
   onFeedback,
 }: AppHeaderProps) {
   const { t } = useI18n()
+  const { lock } = useAuth()
 
   return (
     <header className="flex h-11 shrink-0 items-center gap-2 border-b px-3">
@@ -130,6 +141,17 @@ export function AppHeader({
         >
           <SquareTerminal />
         </Button>
+        {authEnabled ? (
+          <Button
+            variant="ghost"
+            size="icon-sm"
+            onClick={() => void lock()}
+            title={t("lock.action")}
+            aria-label={t("lock.action")}
+          >
+            <LockKeyhole />
+          </Button>
+        ) : null}
         <SettingsDialog authEnabled={authEnabled} onFeedback={onFeedback} />
       </div>
     </header>

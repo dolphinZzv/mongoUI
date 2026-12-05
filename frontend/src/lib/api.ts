@@ -33,7 +33,12 @@ import type {
   Connection,
   ConnectionInput,
   CopyResult,
+  DashboardList,
+  DashboardConfig,
   DatabaseList,
+  DatabaseUser,
+  DatabaseUserInput,
+  DatabaseUserUpdate,
   DeleteRequest,
   ExplainRequest,
   ExportDownload,
@@ -226,6 +231,27 @@ export const api = {
   databaseStats: (id: string, db: string) =>
     request<Record<string, unknown>>(`/connections/${id}/databases/${enc(db)}/stats`),
 
+  // database users --------------------------------------------------------------
+  listDatabaseUsers: (id: string, db?: string) => {
+    const query = db ? `?db=${enc(db)}` : ""
+    return request<{ users: DatabaseUser[] }>(`/connections/${id}/database-users${query}`)
+  },
+  createDatabaseUser: (id: string, body: DatabaseUserInput) =>
+    request<{ user: string; database: string }>(`/connections/${id}/database-users`, {
+      method: "POST",
+      body: JSON.stringify(body),
+    }),
+  updateDatabaseUser: (id: string, user: string, body: DatabaseUserUpdate) =>
+    request<{ user: string; database: string }>(
+      `/connections/${id}/database-users/${enc(user)}`,
+      { method: "PATCH", body: JSON.stringify(body) },
+    ),
+  deleteDatabaseUser: (id: string, user: string, db: string) =>
+    request<{ user: string; database: string }>(
+      `/connections/${id}/database-users/${enc(user)}?db=${enc(db)}`,
+      { method: "DELETE" },
+    ),
+
   // collections -----------------------------------------------------------------
   listCollections: (id: string, db: string) =>
     request<CollectionInfo[]>(`/connections/${id}/databases/${enc(db)}/collections`),
@@ -266,6 +292,12 @@ export const api = {
     request<SearchResult>(`/connections/${id}/databases/${enc(db)}/search`, {
       method: "POST",
       body: JSON.stringify(req),
+    }),
+  getDashboards: () => request<DashboardList>("/dashboards", { cache: "no-store" }),
+  saveDashboards: (dashboards: DashboardConfig[], version?: number) =>
+    request<DashboardList>("/dashboards", {
+      method: "PUT",
+      body: JSON.stringify({ dashboards, version }),
     }),
   listAudit: (params?: { connectionId?: string; limit?: number }) => {
     const query = new URLSearchParams()
@@ -420,6 +452,12 @@ export const api = {
     request<{ authenticated: boolean; username?: string; role?: AuthRole }>("/auth/login", {
       method: "POST",
       body: JSON.stringify({ username, password, method: "password" }),
+    }),
+  authLock: () => request<{ locked: boolean }>("/auth/lock", { method: "POST" }),
+  authUnlock: (input: { method: "password" | "totp"; password?: string; code?: string }) =>
+    request<{ unlocked: boolean }>("/auth/unlock", {
+      method: "POST",
+      body: JSON.stringify(input),
     }),
   authChangePassword: (currentPassword: string, newPassword: string) =>
     request<{ updated: boolean }>("/auth/password", {

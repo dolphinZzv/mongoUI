@@ -1,4 +1,4 @@
-import { Plus, Trash2 } from "lucide-react"
+import { Pin, PinOff, Plus, Trash2 } from "lucide-react"
 
 import { Button } from "@/components/ui/button"
 import {
@@ -29,6 +29,9 @@ export interface ChartViewsDialogProps {
   onSave: () => void
   onApply: (view: SavedChartView) => void
   onDelete: (view: SavedChartView) => void
+  /** Pin/unpin a shared view, or promote a local view into a shared one. */
+  onTogglePin: (view: SavedChartView) => void
+  pinBusy?: boolean
 }
 
 export function ChartViewsDialog({
@@ -45,6 +48,8 @@ export function ChartViewsDialog({
   onSave,
   onApply,
   onDelete,
+  onTogglePin,
+  pinBusy = false,
 }: ChartViewsDialogProps) {
   const { t } = useI18n()
   return (
@@ -76,6 +81,30 @@ export function ChartViewsDialog({
                       {view.updatedBy ? ` · ${view.updatedBy}` : ""}
                     </span>
                   </button>
+                  {scope ? (
+                    <Button
+                      variant="ghost"
+                      size="icon-sm"
+                      aria-label={
+                        !view.shared
+                          ? t("chart.pinLocalViewHint")
+                          : view.pinned
+                            ? t("chart.unpinFromDashboard")
+                            : t("chart.pinToDashboard")
+                      }
+                      title={
+                        !view.shared
+                          ? t("chart.pinLocalViewHint")
+                          : view.pinned
+                            ? t("chart.unpinFromDashboard")
+                            : t("chart.pinToDashboard")
+                      }
+                      disabled={pinBusy}
+                      onClick={() => void onTogglePin(view)}
+                    >
+                      {view.pinned ? <PinOff /> : <Pin />}
+                    </Button>
+                  ) : null}
                   <Button
                     variant="ghost"
                     size="icon-sm"

@@ -19,7 +19,7 @@ export function Logo({ className, label = "MongoUI" }: LogoProps) {
       aria-label={label ?? undefined}
       aria-hidden={label ? undefined : true}
       className={cn(
-        "relative inline-flex shrink-0 items-center justify-center overflow-hidden rounded-[28%] bg-teal-600 text-white shadow-sm",
+        "relative inline-flex shrink-0 items-center justify-center overflow-hidden rounded-[28%] bg-primary text-primary-foreground shadow-sm",
         className,
       )}
     >

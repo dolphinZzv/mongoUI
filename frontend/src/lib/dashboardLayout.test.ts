@@ -1,0 +1,87 @@
+import { describe, expect, it } from "vitest"
+
+import {
+  DASHBOARD_LAYOUT_KEY,
+  dashboardChartKey,
+  dashboardChartSpan,
+  emptyDashboardLayout,
+  isDashboardChartHidden,
+  moveDashboardChart,
+  normalizeDashboardOrder,
+  readDashboardLayout,
+  setDashboardChartSpan,
+  showAllDashboardCharts,
+  toggleDashboardChartHidden,
+  writeDashboardLayout,
+  type DashboardLayout,
+} from "@/lib/dashboardLayout"
+
+function memoryStorage(initial: Record<string, string> = {}) {
+  const values = new Map(Object.entries(initial))
+  return {
+    getItem: (key: string) => values.get(key) ?? null,
+    setItem: (key: string, value: string) => void values.set(key, value),
+  }
+}
+
+describe("dashboard layout", () => {
+  it("reads a saved layout and drops invalid values", () => {
+    const storage = memoryStorage({
+      [DASHBOARD_LAYOUT_KEY]: JSON.stringify({
+        order: ["a", "a", "b", 3],
+        spans: { a: 2, b: 9, c: 3 },
+        hidden: ["b", "b", 5],
+      }),
+    })
+    expect(readDashboardLayout(storage)).toEqual({
+      order: ["a", "b"],
+      spans: { a: 2, c: 3 },
+      hidden: ["b"],
+    })
+  })
+
+  it("returns an empty layout for missing or malformed JSON", () => {
+    expect(readDashboardLayout(memoryStorage())).toEqual(emptyDashboardLayout())
+    expect(
+      readDashboardLayout(memoryStorage({ [DASHBOARD_LAYOUT_KEY]: "{not json" })),
+    ).toEqual(emptyDashboardLayout())
+  })
+
+  it("writes and reads through storage", () => {
+    const storage = memoryStorage()
+    const layout: DashboardLayout = { order: ["x"], spans: { x: 3 }, hidden: [] }
+    writeDashboardLayout(layout, storage)
+    expect(readDashboardLayout(storage)).toEqual(layout)
+  })
+
+  it("keeps known order and appends new charts", () => {
+    const layout: DashboardLayout = { order: ["b", "stale", "a"], spans: {}, hidden: [] }
+    expect(normalizeDashboardOrder(["a", "b", "c"], layout)).toEqual(["b", "a", "c"])
+  })
+
+  it("moves a chart without losing the others", () => {
+    const layout: DashboardLayout = { order: ["a", "b", "c"], spans: {}, hidden: [] }
+    expect(moveDashboardChart(layout, ["a", "b", "c"], "c", -1).order).toEqual([
+      "a",
+      "c",
+      "b",
+    ])
+    expect(moveDashboardChart(layout, ["a", "b", "c"], "a", -1)).toEqual(layout)
+    expect(moveDashboardChart(layout, ["a", "b", "c"], "c", 1)).toEqual(layout)
+  })
+
+  it("stores spans and hidden cards", () => {
+    const layout = emptyDashboardLayout()
+    expect(dashboardChartSpan(layout, "a")).toBe(1)
+    const next = setDashboardChartSpan(layout, "a", 3)
+    expect(dashboardChartSpan(next, "a")).toBe(3)
+    expect(isDashboardChartHidden(next, "a")).toBe(false)
+    const hidden = toggleDashboardChartHidden(next, "a")
+    expect(isDashboardChartHidden(hidden, "a")).toBe(true)
+    expect(isDashboardChartHidden(showAllDashboardCharts(hidden), "a")).toBe(false)
+  })
+
+  it("builds stable card keys", () => {
+    expect(dashboardChartKey("c1", "s1", "v1")).toBe("c1:s1:v1")
+  })
+})

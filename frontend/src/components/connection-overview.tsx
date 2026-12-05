@@ -1,5 +1,5 @@
 import * as React from "react"
-import { AlertCircle, BarChart3, Database, HardDrive, Loader2, RefreshCw, Server, ShieldCheck } from "lucide-react"
+import { AlertCircle, BarChart3, Database, HardDrive, Loader2, RefreshCw, Server, ShieldCheck, Users } from "lucide-react"
 
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
@@ -13,6 +13,8 @@ import {
   TableRow,
 } from "@/components/ui/table"
 import { ChartView } from "@/components/chart-view"
+import { DatabaseUsersDialog } from "@/components/database-users-dialog"
+import { useAuth } from "@/components/auth-gate"
 import { databaseLabel, useAliases } from "@/lib/aliases"
 import { api } from "@/lib/api"
 import { useI18n } from "@/lib/i18n"
@@ -44,7 +46,10 @@ function display(value: unknown): string {
 
 export function ConnectionOverview({ connection, onOpenChart }: ConnectionOverviewProps) {
   const { t } = useI18n()
+  const { enabled, role } = useAuth()
   const aliases = useAliases()
+  const canManageDatabaseUsers = !enabled || role === "admin"
+  const [dbUsersOpen, setDbUsersOpen] = React.useState(false)
   const [databases, setDatabases] = React.useState<DatabaseInfo[]>([])
   const [totalSize, setTotalSize] = React.useState(0)
   const [server, setServer] = React.useState<Record<string, unknown> | null>(null)
@@ -98,7 +103,7 @@ export function ConnectionOverview({ connection, onOpenChart }: ConnectionOvervi
         <div className="flex flex-wrap items-center gap-3">
           <span
             className="size-3 rounded-full"
-            style={{ backgroundColor: connection.color || "#10b981" }}
+            style={{ backgroundColor: connection.color || "#5f8f4e" }}
           />
           <h1 className="text-lg font-semibold">{connection.name}</h1>
           <Badge variant={connection.connected ? "default" : "secondary"}>
@@ -109,9 +114,21 @@ export function ConnectionOverview({ connection, onOpenChart }: ConnectionOvervi
               <ShieldCheck /> {t("overview.readOnly")}
             </Badge>
           ) : null}
-          <Button variant="outline" size="sm" className="ml-auto" onClick={() => void load()}>
-            {loading ? <Loader2 className="animate-spin" /> : <RefreshCw />} {t("common.refresh")}
-          </Button>
+          <div className="ml-auto flex items-center gap-2">
+            {canManageDatabaseUsers ? (
+              <Button
+                variant="outline"
+                size="sm"
+                disabled={!connection.connected}
+                onClick={() => setDbUsersOpen(true)}
+              >
+                <Users /> {t("dbUsers.action")}
+              </Button>
+            ) : null}
+            <Button variant="outline" size="sm" onClick={() => void load()}>
+              {loading ? <Loader2 className="animate-spin" /> : <RefreshCw />} {t("common.refresh")}
+            </Button>
+          </div>
         </div>
         <p className="text-muted-foreground mt-2 font-mono text-xs">{maskUri(connection.uri)}</p>
       </div>
@@ -307,6 +324,13 @@ export function ConnectionOverview({ connection, onOpenChart }: ConnectionOvervi
           ) : null}
         </div>
       )}
+      {canManageDatabaseUsers && dbUsersOpen ? (
+        <DatabaseUsersDialog
+          open={dbUsersOpen}
+          onOpenChange={setDbUsersOpen}
+          connection={connection}
+        />
+      ) : null}
     </div>
   )
 }

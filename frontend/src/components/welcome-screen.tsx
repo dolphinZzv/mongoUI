@@ -93,7 +93,7 @@ export function WelcomeScreen({
                 >
                   <span
                     className="size-2 rounded-full"
-                    style={{ backgroundColor: connection.color || "#10b981" }}
+                    style={{ backgroundColor: connection.color || "#5f8f4e" }}
                   />
                   {connection.name}
                 </Button>

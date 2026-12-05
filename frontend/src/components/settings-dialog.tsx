@@ -40,6 +40,7 @@ import { AgentPanel } from "@/components/settings/agent-panel"
 import { AISettingsPanel } from "@/components/settings/ai-settings-panel"
 import { AliasSettingsPanel } from "@/components/settings/alias-settings-panel"
 import { AppearancePanel } from "@/components/settings/appearance-panel"
+import { AutoLockRow } from "@/components/settings/auto-lock-row"
 import { ErrorTrackingRow } from "@/components/settings/error-tracking-row"
 import { AutomationPanel } from "@/components/settings/automation-panel"
 import { Panel } from "@/components/settings/panel"
@@ -95,7 +96,7 @@ interface SettingsDialogProps {
  */
 export function SettingsDialog({ authEnabled, onFeedback }: SettingsDialogProps) {
   const { t } = useI18n()
-  const { role, username, source } = useAuth()
+  const { role, username, source, lock } = useAuth()
   const [open, setOpen] = React.useState(false)
   const [section, setSection] = React.useState<SettingsSectionId>(() =>
     authEnabled && username ? "account" : "appearance",
@@ -236,6 +237,19 @@ export function SettingsDialog({ authEnabled, onFeedback }: SettingsDialogProps)
                   </div>
 
                   <div className="divide-y rounded-lg border">
+                    <AutoLockRow />
+                  </div>
+
+                  <div className="divide-y rounded-lg border">
+                    <ActionRow
+                      icon={<LockKeyhole />}
+                      title={t("lock.action")}
+                      description={t("lock.manualDesc")}
+                      onClick={() => {
+                        setOpen(false)
+                        void lock()
+                      }}
+                    />
                     {source !== "oidc" ? (
                       <ActionRow
                         icon={<LockKeyhole />}

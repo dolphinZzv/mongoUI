@@ -355,7 +355,19 @@ func isWriteMethod(method string) bool {
 	}
 }
 
-func operationFromPath(path string) string {
+func operationFromPath(method, path string) string {
+	// Database user routes end in a username for PATCH/DELETE, which would make
+	// the audit column show the target user instead of the operation.
+	if strings.Contains(path, "/database-users") {
+		switch method {
+		case http.MethodPost:
+			return "createUser"
+		case http.MethodPatch:
+			return "updateUser"
+		case http.MethodDelete:
+			return "dropUser"
+		}
+	}
 	segments := strings.Split(strings.Trim(path, "/"), "/")
 	if len(segments) == 0 {
 		return ""
@@ -391,7 +403,7 @@ func (a *API) auditMiddleware(next http.Handler) http.Handler {
 			Database:     chi.URLParam(r, "db"),
 			Collection:   chi.URLParam(r, "col"),
 			Method:       r.Method,
-			Operation:    operationFromPath(path),
+			Operation:    operationFromPath(r.Method, path),
 			Path:         path,
 			Status:       status,
 		})

@@ -62,12 +62,6 @@ export function DocumentsFilterBar({
           placeholder={t("docs.filterPlaceholder")}
           suggestions={suggestions}
         />
-        <span
-          aria-hidden="true"
-          className="text-muted-foreground bg-background/80 pointer-events-none absolute right-2 bottom-0.5 hidden rounded px-1 font-mono text-[9px] font-semibold tracking-wider sm:inline-block"
-        >
-          MQL
-        </span>
       </div>
       {loading ? (
         <Button variant="outline" onClick={onCancel} title={t("docs.cancelQuery")}>

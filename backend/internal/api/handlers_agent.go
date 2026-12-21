@@ -1,0 +1,279 @@
+package api
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"net/http"
+	"sort"
+	"strings"
+	"time"
+	"unicode/utf8"
+
+	"mongoui/internal/agent"
+	"mongoui/internal/ai"
+	"mongoui/internal/auth"
+	"mongoui/internal/mcp"
+)
+
+const (
+	agentMaxMessage    = 4000
+	agentTurnTimeout   = 110 * time.Second
+	agentCommandWait   = 30 * time.Second
+	agentHistoryWindow = 48
+)
+
+type agentChatInput struct {
+	ConversationID string         `json:"conversationId"`
+	Message        string         `json:"message"`
+	Context        map[string]any `json:"context"`
+}
+
+type agentCommandResultInput struct {
+	ConversationID string `json:"conversationId"`
+	CommandID      string `json:"commandId"`
+	OK             bool   `json:"ok"`
+	Result         any    `json:"result"`
+	Error          string `json:"error"`
+}
+
+func (a *API) agentAccess(r *http.Request) mcp.AgentAccess {
+	access := mcp.AgentAccess{Actor: a.aiActor(r), IP: remoteIP(r)}
+	if a.auth == nil {
+		access.Scopes = []string{"read", "write", "admin"}
+		return access
+	}
+	scopes, ok := a.auth.Scopes(r)
+	if !ok {
+		return access
+	}
+	access.Scopes = append([]string(nil), scopes...)
+	user, found := a.auth.Current(r)
+	if !found || user.Role == auth.RoleAdmin {
+		return access
+	}
+	if len(user.ConnectionRoles) > 0 {
+		connections := make([]string, 0, len(user.ConnectionRoles))
+		writable := make([]string, 0)
+		for id, role := range user.ConnectionRoles {
+			connections = append(connections, id)
+			if role != auth.RoleReadOnly {
+				writable = append(writable, id)
+			}
+		}
+		sort.Strings(connections)
+		sort.Strings(writable)
+		access.Connections = connections
+		access.Writable = writable
+		return access
+	}
+	if len(user.ConnectionIDs) > 0 {
+		access.Connections = append([]string(nil), user.ConnectionIDs...)
+		sort.Strings(access.Connections)
+		if user.Role != auth.RoleReadOnly {
+			access.Writable = append([]string(nil), user.ConnectionIDs...)
+			sort.Strings(access.Writable)
+		} else {
+			access.Writable = []string{}
+		}
+		return access
+	}
+	if user.Role == auth.RoleReadOnly {
+		access.Writable = []string{}
+	}
+	return access
+}
+
+func (a *API) agentTools(r *http.Request) ([]agent.Tool, error) {
+	if a.mcpServer == nil {
+		return nil, errors.New("MCP tool layer is not available")
+	}
+	access := a.agentAccess(r)
+	defs := a.mcpServer.AgentToolDefs(access)
+	tools := make([]agent.Tool, 0, len(defs))
+	for _, def := range defs {
+		name, _ := def["name"].(string)
+		description, _ := def["description"].(string)
+		schema, _ := def["inputSchema"].(map[string]any)
+		toolName := name
+		tools = append(tools, agent.Tool{
+			Name:        toolName,
+			Description: description,
+			Parameters:  schema,
+			Run: func(ctx context.Context, args map[string]any) (string, error) {
+				return a.mcpServer.CallAgentTool(access, toolName, args)
+			},
+		})
+	}
+	return tools, nil
+}
+
+func buildAgentSystemPrompt(context map[string]any) string {
+	var b strings.Builder
+	b.WriteString("You are MongoUI's built-in MongoDB assistant. You operate inside a self-hosted MongoDB admin console.\n")
+	b.WriteString("Rules:\n")
+	b.WriteString("- Inspect the available tools and use them to read the database before answering data questions.\n")
+	b.WriteString("- Prefer mongoui_collection_schema to learn fields and nested subdocument paths.\n")
+	b.WriteString("- Write tools always create approval proposals; never claim a write was applied until an administrator approves and applies it.\n")
+	b.WriteString("- Use the ui_command tool for UI actions the user asked for: context.get, filter.apply, filter.append, query.run, chart.open, view.save, selection.get.\n")
+	b.WriteString("- Never invent document data or field names. Keep answers concise, structured, and include the query you ran when useful.\n")
+	b.WriteString("- If a request is ambiguous, make the smallest safe assumption and explain it.\n")
+	if len(context) > 0 {
+		encoded, err := json.MarshalIndent(context, "", "  ")
+		if err == nil {
+			b.WriteString("\nCurrent page context (JSON):\n")
+			b.Write(encoded)
+			b.WriteString("\n")
+		}
+	}
+	return b.String()
+}
+
+func writeAgentEvent(w http.ResponseWriter, flusher http.Flusher, event agent.Event) {
+	data, err := json.Marshal(event)
+	if err != nil {
+		return
+	}
+	_, _ = fmt.Fprintf(w, "data: %s\n\n", data)
+	if flusher != nil {
+		flusher.Flush()
+	}
+}
+
+func (a *API) agentChat(w http.ResponseWriter, r *http.Request) {
+	var in agentChatInput
+	if err := decodeJSON(r, &in); err != nil {
+		badRequest(w, err)
+		return
+	}
+	in.Message = strings.TrimSpace(in.Message)
+	if in.Message == "" {
+		badRequest(w, errors.New("message is required"))
+		return
+	}
+	if utf8.RuneCountInString(in.Message) > agentMaxMessage {
+		badRequest(w, fmt.Errorf("message must be at most %d characters", agentMaxMessage))
+		return
+	}
+	if in.Context == nil {
+		in.Context = map[string]any{}
+	}
+
+	cfg, err := a.settings.GetAI(a.aiUserKey(r))
+	if err != nil {
+		serverError(w, err)
+		return
+	}
+	if err := validateAIConfig(cfg); err != nil {
+		fail(w, http.StatusServiceUnavailable, err)
+		return
+	}
+	if a.mcpServer == nil {
+		fail(w, http.StatusServiceUnavailable, errors.New("MCP tool layer is not available"))
+		return
+	}
+	owner := a.aiUserKey(r)
+	session, err := a.agentManager.GetOrCreate(strings.TrimSpace(in.ConversationID), owner)
+	if err != nil {
+		fail(w, http.StatusForbidden, err)
+		return
+	}
+	session.RunMu.Lock()
+	defer session.RunMu.Unlock()
+	session.SetContext(in.Context)
+
+	tools, err := a.agentTools(r)
+	if err != nil {
+		fail(w, http.StatusServiceUnavailable, err)
+		return
+	}
+	flusher, _ := w.(http.Flusher)
+	if flusher == nil {
+		fail(w, http.StatusInternalServerError, errors.New("streaming is not supported by this server"))
+		return
+	}
+	w.Header().Set("Content-Type", "text/event-stream; charset=utf-8")
+	w.Header().Set("Cache-Control", "no-cache")
+	w.Header().Set("Connection", "keep-alive")
+	w.Header().Set("X-Accel-Buffering", "no")
+	w.WriteHeader(http.StatusOK)
+	writeAgentEvent(w, flusher, agent.Event{Type: "conversation", ID: session.ID})
+
+	history := session.History()
+	history = append(history, ai.ChatMessage{Role: "user", Content: in.Message})
+	ctx, cancel := context.WithTimeout(r.Context(), agentTurnTimeout)
+	defer cancel()
+
+	clientCommand := func(ctx context.Context, id, command string, args map[string]any) (string, error) {
+		ch := a.agentManager.RegisterCommand(session.ID, id)
+		defer a.agentManager.CancelCommand(session.ID, id)
+		waitCtx, waitCancel := context.WithTimeout(ctx, agentCommandWait)
+		defer waitCancel()
+		select {
+		case <-waitCtx.Done():
+			if errors.Is(waitCtx.Err(), context.DeadlineExceeded) {
+				return "", errors.New("client command timed out")
+			}
+			return "", waitCtx.Err()
+		case result := <-ch:
+			if !result.OK {
+				if strings.TrimSpace(result.Error) != "" {
+					return "", errors.New(result.Error)
+				}
+				return "", errors.New("client command failed")
+			}
+			return result.Result, nil
+		}
+	}
+
+	_, newHistory, runErr := agent.Run(ctx, agent.Options{
+		Config:        cfg,
+		System:        buildAgentSystemPrompt(in.Context),
+		History:       history,
+		Tools:         tools,
+		ClientCommand: clientCommand,
+		Emit: func(event agent.Event) {
+			writeAgentEvent(w, flusher, event)
+		},
+	})
+	session.SetHistory(newHistory)
+	if runErr != nil {
+		writeAgentEvent(w, flusher, agent.Event{Type: "error", Error: runErr.Error()})
+	}
+}
+
+func (a *API) agentCommandResult(w http.ResponseWriter, r *http.Request) {
+	var in agentCommandResultInput
+	if err := decodeJSON(r, &in); err != nil {
+		badRequest(w, err)
+		return
+	}
+	in.ConversationID = strings.TrimSpace(in.ConversationID)
+	in.CommandID = strings.TrimSpace(in.CommandID)
+	if in.ConversationID == "" || in.CommandID == "" {
+		badRequest(w, errors.New("conversationId and commandId are required"))
+		return
+	}
+	if _, ok := a.agentManager.Get(in.ConversationID, a.aiUserKey(r)); !ok {
+		fail(w, http.StatusNotFound, errors.New("conversation not found"))
+		return
+	}
+	result := agent.CommandResult{OK: in.OK, Error: strings.TrimSpace(in.Error)}
+	if in.Result != nil {
+		switch value := in.Result.(type) {
+		case string:
+			result.Result = value
+		default:
+			raw, err := json.Marshal(value)
+			if err == nil {
+				result.Result = string(raw)
+			}
+		}
+	}
+	if !a.agentManager.ResolveCommand(in.ConversationID, in.CommandID, result) {
+		fail(w, http.StatusNotFound, errors.New("command is no longer pending"))
+		return
+	}
+	ok(w, map[string]any{"resolved": true})
+}

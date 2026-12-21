@@ -1,0 +1,276 @@
+// Package agent implements MongoUI's built-in tool-calling agent loop. It is
+// provider-agnostic (through internal/ai) and delegates permissions and write
+// approvals to the shared MCP tool layer.
+package agent
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"strings"
+
+	"mongoui/internal/ai"
+	"mongoui/internal/config"
+)
+
+// Tool is one server-side operation exposed to the model.
+type Tool struct {
+	Name        string
+	Description string
+	Parameters  map[string]any
+	Run         func(ctx context.Context, args map[string]any) (string, error)
+}
+
+// Event is streamed to the browser as an SSE data frame.
+type Event struct {
+	Type     string         `json:"type"`
+	ID       string         `json:"id,omitempty"`
+	Name     string         `json:"name,omitempty"`
+	Command  string         `json:"command,omitempty"`
+	Args     map[string]any `json:"args,omitempty"`
+	Result   string         `json:"result,omitempty"`
+	IsError  bool           `json:"isError,omitempty"`
+	OK       bool           `json:"ok,omitempty"`
+	Error    string         `json:"error,omitempty"`
+	Content  string         `json:"content,omitempty"`
+	Status   string         `json:"status,omitempty"`
+	Proposal any            `json:"proposal,omitempty"`
+}
+
+// ClientCommandFunc forwards a semantic UI action to the browser and waits for
+// its result. The browser only executes registered allowlisted commands.
+type ClientCommandFunc func(ctx context.Context, id, command string, args map[string]any) (string, error)
+
+// ChatFunc performs one model step; injectable for tests.
+type ChatFunc func(ctx context.Context, cfg config.AISettings, system string, history []ai.ChatMessage, tools []ai.ToolDefinition) (ai.ChatResponse, error)
+
+// Options configures one agent turn.
+type Options struct {
+	Config        config.AISettings
+	System        string
+	History       []ai.ChatMessage
+	Tools         []Tool
+	ClientCommand ClientCommandFunc
+	Emit          func(Event)
+	Chat          ChatFunc
+	MaxSteps      int
+}
+
+const (
+	clientCommandToolName = "ui_command"
+	maxToolResultChars    = 24_000
+	defaultMaxSteps       = 8
+)
+
+func emit(opts Options, event Event) {
+	if opts.Emit != nil {
+		opts.Emit(event)
+	}
+}
+
+func truncateText(text string, limit int) string {
+	if len(text) <= limit {
+		return text
+	}
+	return text[:limit] + "\n…(truncated)"
+}
+
+func parseArguments(raw string) (map[string]any, error) {
+	text := strings.TrimSpace(raw)
+	if text == "" {
+		return map[string]any{}, nil
+	}
+	var args map[string]any
+	if err := json.Unmarshal([]byte(text), &args); err != nil {
+		return nil, err
+	}
+	if args == nil {
+		args = map[string]any{}
+	}
+	return args, nil
+}
+
+func argString(args map[string]any, key string) string {
+	value, _ := args[key].(string)
+	return strings.TrimSpace(value)
+}
+
+func argMap(args map[string]any, key string) map[string]any {
+	switch value := args[key].(type) {
+	case map[string]any:
+		return value
+	case string:
+		var parsed map[string]any
+		if json.Unmarshal([]byte(value), &parsed) == nil && parsed != nil {
+			return parsed
+		}
+	}
+	return map[string]any{}
+}
+
+func trimHistory(history []ai.ChatMessage) []ai.ChatMessage {
+	const maxMessages = 48
+	if len(history) <= maxMessages {
+		return history
+	}
+	trimmed := history[len(history)-maxMessages:]
+	for len(trimmed) > 0 && trimmed[0].Role != "user" {
+		trimmed = trimmed[1:]
+	}
+	if len(trimmed) == 0 {
+		return history[len(history)-maxMessages:]
+	}
+	return trimmed
+}
+
+func clientCommandDefinition() ai.ToolDefinition {
+	return ai.ToolDefinition{
+		Name:        clientCommandToolName,
+		Description: "Execute a semantic UI action in the user's browser and wait for its result. Commands: context.get, filter.apply, filter.append, query.run, chart.open, view.save, selection.get.",
+		Parameters: map[string]any{
+			"type": "object",
+			"properties": map[string]any{
+				"command": map[string]any{
+					"type":        "string",
+					"description": "Client command name: context.get, filter.apply, filter.append, query.run, chart.open, view.save, selection.get",
+				},
+				"args": map[string]any{
+					"type":        "object",
+					"description": "Arguments for the client command, e.g. {\"filter\": {...}}",
+				},
+			},
+			"required": []string{"command"},
+		},
+	}
+}
+
+// Run executes one user turn through the model/tool loop and returns the final
+// assistant text plus the updated conversation history.
+func Run(ctx context.Context, opts Options) (string, []ai.ChatMessage, error) {
+	chat := opts.Chat
+	if chat == nil {
+		chat = ai.ChatWithTools
+	}
+	maxSteps := opts.MaxSteps
+	if maxSteps <= 0 {
+		maxSteps = defaultMaxSteps
+	}
+	history := append([]ai.ChatMessage(nil), opts.History...)
+	toolDefs := make([]ai.ToolDefinition, 0, len(opts.Tools)+1)
+	toolByName := make(map[string]Tool, len(opts.Tools))
+	for _, tool := range opts.Tools {
+		toolByName[tool.Name] = tool
+		toolDefs = append(toolDefs, ai.ToolDefinition{
+			Name:        tool.Name,
+			Description: tool.Description,
+			Parameters:  tool.Parameters,
+		})
+	}
+	if opts.ClientCommand != nil {
+		toolDefs = append(toolDefs, clientCommandDefinition())
+	}
+
+	for step := 0; step < maxSteps; step++ {
+		emit(opts, Event{Type: "status", Status: "thinking"})
+		response, err := chat(ctx, opts.Config, opts.System, history, toolDefs)
+		if err != nil {
+			return "", history, err
+		}
+		assistant := ai.ChatMessage{
+			Role:      "assistant",
+			Content:   response.Content,
+			ToolCalls: response.ToolCalls,
+		}
+		history = append(history, assistant)
+		if len(response.ToolCalls) == 0 {
+			emit(opts, Event{Type: "assistant", Content: response.Content})
+			return response.Content, trimHistory(history), nil
+		}
+
+		for _, call := range response.ToolCalls {
+			args, parseErr := parseArguments(call.Arguments)
+			if parseErr != nil {
+				args = map[string]any{}
+			}
+			var resultText string
+			var toolErr error
+
+			if call.Name == clientCommandToolName {
+				command := argString(args, "command")
+				commandArgs := argMap(args, "args")
+				if command == "" {
+					toolErr = errors.New("ui_command requires a command")
+				} else if opts.ClientCommand == nil {
+					toolErr = errors.New("client commands are not available")
+				} else {
+					emit(opts, Event{
+						Type:    "client_command",
+						ID:      call.ID,
+						Command: command,
+						Args:    commandArgs,
+					})
+					resultText, toolErr = opts.ClientCommand(ctx, call.ID, command, commandArgs)
+					if toolErr != nil {
+						emit(opts, Event{
+							Type:  "client_command_result",
+							ID:    call.ID,
+							OK:    false,
+							Error: toolErr.Error(),
+						})
+					} else {
+						emit(opts, Event{
+							Type:   "client_command_result",
+							ID:     call.ID,
+							OK:     true,
+							Result: truncateText(resultText, maxToolResultChars),
+						})
+					}
+				}
+			} else {
+				emit(opts, Event{Type: "tool_call", ID: call.ID, Name: call.Name, Args: args})
+				tool, ok := toolByName[call.Name]
+				if !ok {
+					toolErr = fmt.Errorf("unknown tool %q", call.Name)
+				} else if parseErr != nil {
+					toolErr = fmt.Errorf("invalid tool arguments: %w", parseErr)
+				} else {
+					resultText, toolErr = tool.Run(ctx, args)
+				}
+				if toolErr != nil {
+					emit(opts, Event{Type: "tool_result", ID: call.ID, Name: call.Name, IsError: true, Result: toolErr.Error()})
+				} else {
+					emit(opts, Event{Type: "tool_result", ID: call.ID, Name: call.Name, Result: truncateText(resultText, maxToolResultChars)})
+					if proposal := extractProposal(resultText); proposal != nil {
+						emit(opts, Event{Type: "proposal", ID: call.ID, Proposal: proposal})
+					}
+				}
+			}
+
+			content := resultText
+			if toolErr != nil {
+				raw, _ := json.Marshal(map[string]any{"ok": false, "error": toolErr.Error()})
+				content = string(raw)
+			}
+			history = append(history, ai.ChatMessage{
+				Role:       "tool",
+				ToolCallID: call.ID,
+				Name:       call.Name,
+				Content:    truncateText(content, maxToolResultChars),
+			})
+		}
+	}
+	return "", trimHistory(history), fmt.Errorf("agent exceeded maximum steps (%d)", maxSteps)
+}
+
+func extractProposal(result string) any {
+	var parsed map[string]any
+	if json.Unmarshal([]byte(result), &parsed) != nil {
+		return nil
+	}
+	proposal, ok := parsed["proposal"]
+	if !ok {
+		return nil
+	}
+	return proposal
+}

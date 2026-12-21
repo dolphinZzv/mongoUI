@@ -15,6 +15,7 @@ import (
 	"github.com/go-chi/cors"
 	"go.mongodb.org/mongo-driver/mongo"
 
+	"mongoui/internal/agent"
 	"mongoui/internal/auth"
 	"mongoui/internal/automation"
 	"mongoui/internal/autoupdate"
@@ -38,6 +39,7 @@ type API struct {
 	backups         *backupManager
 	automation      *automation.Manager
 	automationStore *automation.Store
+	agentManager    *agent.Manager
 
 	feedbackMu   sync.Mutex
 	feedbackLast map[string]time.Time
@@ -57,7 +59,7 @@ func New(store *config.Store, mgr *mongoclient.Manager, uiEmbedded bool, version
 	if store != nil {
 		dataDir = store.Dir()
 	}
-	api := &API{store: store, mgr: mgr, uiEmbedded: uiEmbedded, version: version, mcpHandler: mcpHandler, auth: authManager, settings: s, audit: newAuditLog(dataDir), feedbackLast: map[string]time.Time{}}
+	api := &API{store: store, mgr: mgr, uiEmbedded: uiEmbedded, version: version, mcpHandler: mcpHandler, auth: authManager, settings: s, audit: newAuditLog(dataDir), feedbackLast: map[string]time.Time{}, agentManager: agent.NewManager()}
 	api.automationStore = automation.NewStore(s, nil)
 	api.backups = newBackupManager(dataDir, api)
 	return api
@@ -167,6 +169,8 @@ func (a *API) Router(webHandler http.Handler) http.Handler {
 			r.Post("/ai/test", a.testAISettings)
 			r.Post("/ai/filter", a.generateAIFilter)
 			r.Post("/ai/fix-mql", a.fixAIFilter)
+			r.Post("/ai/agent/chat", a.agentChat)
+			r.Post("/ai/agent/command-result", a.agentCommandResult)
 			r.Post("/feedback", a.submitFeedback)
 
 			r.Get("/backups", a.listBackups)

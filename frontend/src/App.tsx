@@ -49,6 +49,9 @@ const SlowQueriesDialog = React.lazy(() =>
 const ScriptPanel = React.lazy(() =>
   import("@/components/script-panel").then((m) => ({ default: m.ScriptPanel })),
 )
+const AgentChatDock = React.lazy(() =>
+  import("@/components/agent-chat-dock").then((m) => ({ default: m.AgentChatDock })),
+)
 
 function useIsDesktop() {
   const [isDesktop, setIsDesktop] = React.useState(
@@ -348,6 +351,42 @@ export default function App() {
   }, [])
 
   const activeTabKey = selection.kind === "collection" ? tabKey(selection) : null
+  const agentRouteContext = React.useMemo(() => {
+    if (selection.kind === "collection") {
+      return {
+        page: "collection",
+        tab: tab ?? "documents",
+        connectionId: selection.connectionId,
+        connectionName: selectedConnection?.name,
+        database: selection.database,
+        collection: selection.collection,
+        readOnly: Boolean(selectedConnection?.readOnly),
+        filter: docs?.filter ?? "{}",
+        sort: docs?.sort,
+        projection: docs?.projection,
+        limit: docs?.limit,
+        skip: docs?.skip,
+      }
+    }
+    if (selection.kind === "connection") {
+      return {
+        page: "connection",
+        connectionId: selection.connectionId,
+        connectionName: selectedConnection?.name,
+      }
+    }
+    if (selection.kind === "dashboard") return { page: "dashboard" }
+    return { page: "welcome" }
+  }, [selection, tab, docs, selectedConnection])
+  const agentContextLabel =
+    selection.kind === "collection"
+      ? `${selection.database}.${selection.collection}`
+      : selection.kind === "connection"
+        ? (selectedConnection?.name ?? selection.connectionId)
+        : selection.kind === "dashboard"
+          ? "Dashboard"
+          : "MongoUI"
+
 
   // Record the active collection (with its tab and documents query) as an open
   // tab, updating it as the router state changes.
@@ -835,6 +874,9 @@ export default function App() {
       </LazyMount>
       <ShortcutsDialog open={shortcutsOpen} onOpenChange={setShortcutsOpen} />
       <FeedbackWidget open={feedbackOpen} onOpenChange={setFeedbackOpen} />
+      <React.Suspense fallback={null}>
+        <AgentChatDock contextLabel={agentContextLabel} routeContext={agentRouteContext} />
+      </React.Suspense>
       <Toaster />
       </TooltipProvider>
     </ThemeProvider>

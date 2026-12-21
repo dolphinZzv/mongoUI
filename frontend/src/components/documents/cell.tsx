@@ -5,10 +5,13 @@ import { Input } from "@/components/ui/input"
 import { Switch } from "@/components/ui/switch"
 import { excludeValue, filterByField, filterByValue } from "@/lib/cellQuery"
 import { findDictionaryEntry } from "@/lib/columnDictionary"
-import { formatDateValue, formatDurationValue } from "@/lib/columnRender"
+import { formatDateValue, formatDurationValue, safeImageSrc, safeLinkHref } from "@/lib/columnRender"
 import { useDateTimeZone } from "@/lib/dateTime"
 import type { ColumnDictionaryEntry, ColumnRender } from "@/lib/columnPrefs"
+import { sanitizeHtml } from "@/lib/htmlSanitize"
 import { inlineDraft, parseInlineDraft } from "@/lib/inlineEdit"
+import { qrCodeData } from "@/lib/qr"
+import { toInsertJS } from "@/lib/queryText"
 import { classForType, formatValue, prettyJSON, valueType } from "@/lib/mongo"
 import { useI18n } from "@/lib/i18n"
 import { cn } from "@/lib/utils"
@@ -20,7 +23,7 @@ export const CELL_PREVIEW_LENGTH = 90
 /** Whether a value is too large to show in a single table cell. */
 export function isPreviewableValue(value: unknown): boolean {
   const text = formatValue(value)
-  return text.length > CELL_PREVIEW_LENGTH || text.includes("\n")
+  return text.length > CELL_PREVIEW_LENGTH || text.includes("\n") || valueType(value) === "object"
 }
 
 /** True when the rendered cell value is clipped by its column. */
@@ -35,7 +38,7 @@ interface CellValueProps {
   onExpand?: () => void
   /** Optional raw-value → display-label mapping for this column. */
   dictionary?: ColumnDictionaryEntry[]
-  /** Optional column renderer (checkbox / switch / dictionary / default). */
+  /** Optional column renderer (checkbox / switch / dictionary / template / default). */
   renderer?: ColumnRender
   /** When provided, boolean checkbox/switch cells become editable. */
   onToggle?: (next: boolean) => void
@@ -58,6 +61,8 @@ export function CellValue({
   const timeZone = useDateTimeZone()
   const type = valueType(value)
   const text = formatValue(value)
+  const display =
+    text.length > CELL_PREVIEW_LENGTH ? `${text.slice(0, CELL_PREVIEW_LENGTH)}…` : text
   const expandable = Boolean(onExpand) && isPreviewableValue(value)
   const handleExpand = onExpand
     ? (event: React.MouseEvent<HTMLSpanElement>) => {
@@ -69,6 +74,18 @@ export function CellValue({
         onExpand()
       }
     : undefined
+  const linkHref = renderer === "link" ? safeLinkHref(value) : null
+  const imageSrc = renderer === "image" ? safeImageSrc(value) : null
+  const [imageFailed, setImageFailed] = React.useState(false)
+  React.useEffect(() => setImageFailed(false), [imageSrc, value])
+  const html = React.useMemo(
+    () => (renderer === "html" && typeof value === "string" ? sanitizeHtml(value) : ""),
+    [renderer, value],
+  )
+  const qr = React.useMemo(
+    () => (renderer === "qrcode" ? qrCodeData(value) : null),
+    [renderer, value],
+  )
   if (renderer === "date") {
     const formatted = formatDateValue(value, locale, timeZone)
     if (formatted) {
@@ -141,6 +158,89 @@ export function CellValue({
       </span>
     )
   }
+  if (renderer === "link" && linkHref) {
+    return (
+      <a
+        data-cell-value
+        href={linkHref}
+        target="_blank"
+        rel="noopener noreferrer nofollow"
+        className="text-primary block max-w-full truncate text-xs underline underline-offset-2 hover:decoration-dotted"
+        style={colorStyle}
+        title={text}
+        onMouseDown={(event) => event.stopPropagation()}
+        onClick={(event) => event.stopPropagation()}
+        onDoubleClick={(event) => event.stopPropagation()}
+      >
+        {display}
+      </a>
+    )
+  }
+  if (renderer === "image" && imageSrc && !imageFailed) {
+    return (
+      <span
+        data-cell-value
+        className="inline-flex max-w-full items-center"
+        style={colorStyle}
+        title={text}
+        onMouseDown={(event) => event.stopPropagation()}
+        onClick={(event) => event.stopPropagation()}
+        onDoubleClick={(event) => event.stopPropagation()}
+      >
+        <img
+          src={imageSrc}
+          alt={text}
+          loading="lazy"
+          className="h-9 max-w-[160px] rounded object-contain"
+          onError={() => setImageFailed(true)}
+        />
+      </span>
+    )
+  }
+  if (renderer === "html" && html) {
+    return (
+      <span
+        data-cell-value
+        className="block max-w-full truncate text-xs [&_a]:text-primary [&_a]:underline [&_img]:inline-block [&_img]:max-h-4 [&_img]:max-w-24 [&_img]:align-middle"
+        style={colorStyle}
+        title={text}
+        onClick={(event) => {
+          if ((event.target as HTMLElement).closest("a")) event.stopPropagation()
+        }}
+        onDoubleClick={(event) => {
+          if ((event.target as HTMLElement).closest("a")) event.stopPropagation()
+        }}
+      >
+        <span dangerouslySetInnerHTML={{ __html: html }} />
+      </span>
+    )
+  }
+  if (renderer === "qrcode" && qr) {
+    const quiet = 4
+    const extent = qr.size + quiet * 2
+    return (
+      <span
+        data-cell-value
+        className="inline-flex max-w-full items-center"
+        style={colorStyle}
+        title={text}
+        onMouseDown={(event) => event.stopPropagation()}
+        onClick={(event) => event.stopPropagation()}
+        onDoubleClick={(event) => event.stopPropagation()}
+      >
+        <svg
+          viewBox={`${-quiet} ${-quiet} ${extent} ${extent}`}
+          className="size-10 shrink-0 rounded bg-white"
+          role="img"
+          aria-label={t("docs.render.qrcode")}
+          shapeRendering="crispEdges"
+        >
+          <rect x={-quiet} y={-quiet} width={extent} height={extent} fill="#fff" />
+          <path d={qr.path} fill="#000" />
+        </svg>
+      </span>
+    )
+  }
   const mapped = findDictionaryEntry(dictionary, value)
   if (mapped) {
     return (
@@ -165,8 +265,6 @@ export function CellValue({
       </span>
     )
   }
-  const display =
-    text.length > CELL_PREVIEW_LENGTH ? `${text.slice(0, CELL_PREVIEW_LENGTH)}…` : text
   return (
     <span
       data-cell-value
@@ -276,6 +374,8 @@ interface CellContextMenuProps {
   column: string
   value: unknown
   document: MongoDocument
+  /** Collection name used by the copy-as-insert snippet. */
+  collection: string
   onCopy: (text: string) => void
   onEdit?: () => void
   /** Hide this column from the table (restore from the columns picker). */
@@ -291,6 +391,7 @@ export function CellContextMenu({
   column,
   value,
   document,
+  collection,
   onCopy,
   onEdit,
   onHide,
@@ -330,6 +431,13 @@ export function CellContextMenu({
             className={item}
           >
             {t("docs.filterByValue")}
+          </button>
+          <button
+            type="button"
+            onClick={() => onQuery(filterByValue(column, value), "add")}
+            className={item}
+          >
+            {t("docs.appendFilter")}
           </button>
           <button
             type="button"
@@ -389,6 +497,13 @@ export function CellContextMenu({
       ) : null}
       <button type="button" onClick={() => onCopy(prettyJSON(document))} className={item}>
         {t("docs.copyDocument")}
+      </button>
+      <button
+        type="button"
+        onClick={() => onCopy(toInsertJS(collection, document))}
+        className={item}
+      >
+        {t("docs.copyAsInsert")}
       </button>
       <div className="bg-border -mx-1 my-1 h-px" />
       <button

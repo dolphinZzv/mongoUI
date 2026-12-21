@@ -138,6 +138,17 @@ export function formatBytes(bytes: number): string {
   return `${(bytes / Math.pow(1024, i)).toFixed(i === 0 ? 0 : 1)} ${units[i]}`
 }
 
+/** Size in bytes of the compact JSON representation of a value. */
+export function jsonSizeBytes(value: unknown): number {
+  try {
+    const text = JSON.stringify(value)
+    if (!text) return 0
+    return new TextEncoder().encode(text).length
+  } catch {
+    return 0
+  }
+}
+
 export function classForType(type: string): string {
   switch (type) {
     case "string":

@@ -64,6 +64,7 @@ interface DocumentsDialogsProps {
 
   valuePreview: { column: string; value: unknown } | null
   onValuePreviewChange: (value: { column: string; value: unknown } | null) => void
+  onValuePreviewQuery?: (condition: Record<string, unknown>, mode: "add" | "only") => void
 
   dictionaryColumn: string | null
   dictionaryEntries: ColumnDictionaryEntry[]
@@ -141,6 +142,7 @@ export function DocumentsDialogs({
   onReload,
   valuePreview,
   onValuePreviewChange,
+  onValuePreviewQuery,
   dictionaryColumn,
   dictionaryEntries,
   onDictionaryOpenChange,
@@ -209,6 +211,14 @@ export function DocumentsDialogs({
         }}
         column={valuePreview?.column ?? ""}
         value={valuePreview?.value}
+        onQuery={
+          onValuePreviewQuery
+            ? (condition, mode) => {
+                onValuePreviewChange(null)
+                onValuePreviewQuery(condition, mode)
+              }
+            : undefined
+        }
       />
 
       <LazyMount active={dictionaryColumn !== null}>

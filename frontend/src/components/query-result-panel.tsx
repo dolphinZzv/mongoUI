@@ -34,6 +34,7 @@ import type {
   ColumnRenderers,
 } from "@/lib/columnPrefs"
 import { useI18n } from "@/lib/i18n"
+import { formatBytes, jsonSizeBytes } from "@/lib/mongo"
 import type { MongoDocument } from "@/lib/types"
 
 export type QueryResultView = "table" | "json" | "chart"
@@ -97,6 +98,7 @@ export function QueryResultPanel({
   )
   const exportDocuments = selected.size > 0 ? selectedDocuments : documents
   const canExport = ran && exportDocuments.length > 0
+  const resultSizeBytes = React.useMemo(() => jsonSizeBytes(documents), [documents])
 
   React.useEffect(() => {
     setSelected(new Set())
@@ -225,6 +227,15 @@ export function QueryResultPanel({
                   : "")
               : notRunText}
           </span>
+          {ran && resultSizeBytes > 0 ? (
+            <span
+              className="text-muted-foreground text-[11px] tabular-nums"
+              title={t("docs.resultSizeHint")}
+              data-testid="query-result-size"
+            >
+              {t("docs.resultSize", { size: formatBytes(resultSizeBytes) })}
+            </span>
+          ) : null}
           {ran ? <QueryDuration ms={durationMs} /> : null}
         </span>
       </div>

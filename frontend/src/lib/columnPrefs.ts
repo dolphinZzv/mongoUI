@@ -9,7 +9,30 @@ export interface ColumnDictionaryEntry {
 
 export type ColumnDictionaries = Record<string, ColumnDictionaryEntry[]>
 
-export type ColumnRender = "default" | "dictionary" | "checkbox" | "switch" | "date" | "duration"
+export type ColumnRender =
+  | "default"
+  | "dictionary"
+  | "checkbox"
+  | "switch"
+  | "date"
+  | "duration"
+  | "link"
+  | "image"
+  | "html"
+  | "qrcode"
+
+export const COLUMN_RENDERERS: ColumnRender[] = [
+  "default",
+  "dictionary",
+  "checkbox",
+  "switch",
+  "date",
+  "duration",
+  "link",
+  "image",
+  "html",
+  "qrcode",
+]
 
 export type ColumnRenderers = Record<string, ColumnRender>
 
@@ -175,14 +198,7 @@ function dictionaryMap(value: unknown): ColumnDictionaries {
 function rendererMap(value: unknown): ColumnRenderers {
   if (typeof value !== "object" || value === null) return {}
   const result: ColumnRenderers = {}
-  const allowed = new Set<ColumnRender>([
-    "default",
-    "dictionary",
-    "checkbox",
-    "switch",
-    "date",
-    "duration",
-  ])
+  const allowed = new Set<ColumnRender>(COLUMN_RENDERERS)
   for (const [column, raw] of Object.entries(value as Record<string, unknown>)) {
     if (typeof raw === "string" && allowed.has(raw as ColumnRender)) {
       result[column] = raw as ColumnRender

@@ -6,6 +6,7 @@ import {
   documentId,
   formatBytes,
   formatValue,
+  jsonSizeBytes,
   isPlainObject,
   prettyJSON,
   valueType,
@@ -48,6 +49,7 @@ describe("mongo helpers", () => {
     expect(formatBytes(0)).toBe("0 B")
     expect(formatBytes(1024)).toBe("1.0 KB")
     expect(formatBytes(1024 * 1024)).toBe("1.0 MB")
+    expect(jsonSizeBytes([{ a: 1 }])).toBe(9)
     expect(classForType("objectId")).toContain("amber")
     expect(classForType("unknown")).toContain("foreground")
   })

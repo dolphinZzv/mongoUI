@@ -159,6 +159,20 @@ export function toFindJS(collection: string, options: QueryTextOptions): string 
   return chain
 }
 
+/** Renders a document as a mongosh `insertOne(...)` statement. */
+export function toInsertJS(collection: string, document: unknown): string {
+  const target = /^[A-Za-z_$][A-Za-z0-9_$]*$/.test(collection)
+    ? `db.${collection}`
+    : `db.getCollection(${JSON.stringify(collection)})`
+  let body = "{}"
+  try {
+    body = JSON.stringify(document, null, 2) ?? "{}"
+  } catch {
+    body = String(document)
+  }
+  return `${target}.insertOne(${body})`
+}
+
 /** Renders an aggregation pipeline as a mongosh `db.<collection>.aggregate(...)`. */
 export function toAggregateJS(
   collection: string,

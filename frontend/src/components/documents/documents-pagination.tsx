@@ -18,12 +18,15 @@ import {
 } from "@/components/ui/select"
 import { QueryDuration } from "@/components/query-duration"
 import { useI18n } from "@/lib/i18n"
+import { formatBytes } from "@/lib/mongo"
 
 interface DocumentsPaginationProps {
   total: number
   skip: number
   limit: number
   durationMs?: number
+  /** Serialized size of the documents on this page. */
+  sizeBytes?: number
   page: number
   pages: number
   loading: boolean
@@ -43,6 +46,7 @@ export function DocumentsPagination({
   skip,
   limit,
   durationMs,
+  sizeBytes,
   page,
   pages,
   loading,
@@ -75,6 +79,15 @@ export function DocumentsPagination({
             })}
       </span>
       <QueryDuration ms={durationMs} />
+      {sizeBytes !== undefined && total > 0 ? (
+        <span
+          className="text-muted-foreground text-xs tabular-nums"
+          title={t("docs.resultSizeHint")}
+          data-testid="documents-result-size"
+        >
+          {t("docs.resultSize", { size: formatBytes(sizeBytes) })}
+        </span>
+      ) : null}
       <div className="flex items-center gap-2">
         <span className="text-muted-foreground text-xs">{t("docs.pageSize")}</span>
         <Select value={String(limit)} onValueChange={(value) => onLimitChange(Number(value))}>

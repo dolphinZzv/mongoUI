@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest"
 
-import { toAggregateJS, toFindJS, toSQL } from "@/lib/queryText"
+import { toAggregateJS, toFindJS, toInsertJS, toSQL } from "@/lib/queryText"
 
 describe("query text exporters", () => {
   it("renders SQL filters, projection, sort and pagination", () => {
@@ -34,5 +34,9 @@ describe("query text exporters", () => {
     expect(toAggregateJS("users", "[]", "analytics")).toBe(
       'db.getSiblingDB("analytics").users.aggregate([])',
     )
+    expect(toInsertJS("users", { _id: 1, name: "a" })).toBe(
+      'db.users.insertOne({\n  "_id": 1,\n  "name": "a"\n})',
+    )
+    expect(toInsertJS("my-coll", { a: 1 })).toContain('db.getCollection("my-coll").insertOne(')
   })
 })

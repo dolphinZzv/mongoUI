@@ -44,6 +44,46 @@ describe("reorderVisibleColumns", () => {
   })
 })
 
+describe("readColumnPrefs renderers", () => {
+  let store: Map<string, string>
+
+  beforeEach(() => {
+    store = new Map()
+    vi.stubGlobal("localStorage", {
+      getItem: (key: string) => store.get(key) ?? null,
+      setItem: (key: string, value: string) => store.set(key, value),
+      removeItem: (key: string) => store.delete(key),
+      clear: () => store.clear(),
+    })
+  })
+
+  afterEach(() => {
+    vi.unstubAllGlobals()
+  })
+
+  it("keeps template renderers and drops unknown ones", () => {
+    store.set(
+      "prefs",
+      JSON.stringify({
+        renderers: {
+          website: "link",
+          avatar: "image",
+          bio: "html",
+          code: "qrcode",
+          bogus: "nope",
+        },
+      }),
+    )
+    const prefs = readColumnPrefs("prefs")
+    expect(prefs.renderers).toEqual({
+      website: "link",
+      avatar: "image",
+      bio: "html",
+      code: "qrcode",
+    })
+  })
+})
+
 describe("readColumnPrefs color rules", () => {
   let store: Map<string, string>
 

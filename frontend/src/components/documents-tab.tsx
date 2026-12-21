@@ -45,7 +45,7 @@ import { newViewId, readViews, viewsKey, writeViews, type SavedView } from "@/li
 import { toFindJS, toSQL } from "@/lib/queryText"
 import { useI18n } from "@/lib/i18n"
 import { copyToClipboard } from "@/lib/clipboard"
-import { collectColumns, documentId, prettyJSON, valueType } from "@/lib/mongo"
+import { collectColumns, documentId, jsonSizeBytes, prettyJSON, valueType } from "@/lib/mongo"
 import type { ChartShareState, DocsQueryState } from "@/lib/router"
 import {
   isTemporalColumn,
@@ -318,6 +318,7 @@ export function DocumentsTab({
     return () => window.removeEventListener("keydown", onKeyDown)
   }, [])
 
+  const resultSizeBytes = React.useMemo(() => jsonSizeBytes(documents), [documents])
   const allColumns = React.useMemo(() => collectColumns(documents), [documents])
   const {
     pinnedSet,
@@ -1293,6 +1294,7 @@ export function DocumentsTab({
         skip={skip}
         limit={limit}
         durationMs={result?.durationMs}
+        sizeBytes={resultSizeBytes}
         page={page}
         pages={pages}
         loading={loading}
@@ -1366,6 +1368,7 @@ export function DocumentsTab({
           column={cellMenu.column}
           value={cellValue}
           document={cellDoc}
+          collection={collection}
           onCopy={copyCellMenu}
           onQuery={applyCellQuery}
           onHide={() => {
@@ -1406,6 +1409,7 @@ export function DocumentsTab({
         onReload={() => void load({ skip: 0 })}
         valuePreview={valuePreview}
         onValuePreviewChange={setValuePreview}
+        onValuePreviewQuery={applyCellQuery}
         dictionaryColumn={dictionaryColumn}
         dictionaryEntries={dictionaryColumn ? prefs.dictionaries[dictionaryColumn] ?? [] : []}
         onDictionaryOpenChange={(open) => !open && setDictionaryColumn(null)}

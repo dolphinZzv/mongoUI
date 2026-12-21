@@ -11,10 +11,14 @@ import {
   Check,
   CheckSquare,
   ChevronDown,
+  Code2,
   Columns3,
   Copy,
+  Image,
   LineChart,
+  Link2,
   Palette,
+  QrCode,
   Pencil,
   Pin,
   PinOff,
@@ -237,6 +241,14 @@ export function DocumentsTable() {
                           <ToggleLeft className="text-primary size-3 shrink-0" />
                         ) : renderMode === "date" ? (
                           <CalendarDays className="text-primary size-3 shrink-0" />
+                        ) : renderMode === "link" ? (
+                          <Link2 className="text-primary size-3 shrink-0" />
+                        ) : renderMode === "image" ? (
+                          <Image className="text-primary size-3 shrink-0" />
+                        ) : renderMode === "html" ? (
+                          <Code2 className="text-primary size-3 shrink-0" />
+                        ) : renderMode === "qrcode" ? (
+                          <QrCode className="text-primary size-3 shrink-0" />
                         ) : null}
                         {hasColorRules ? (
                           <Palette className="text-primary size-3 shrink-0" />
@@ -314,6 +326,31 @@ export function DocumentsTable() {
                               >
                                 <Timer /> {t("docs.render.duration")}
                                 {renderMode === "duration" ? (
+                                  <Check className="ml-auto size-4" />
+                                ) : null}
+                              </DropdownMenuItem>
+                              <DropdownMenuSeparator />
+                              <DropdownMenuItem onSelect={() => setColumnRenderer(column, "link")}>
+                                <Link2 /> {t("docs.render.link")}
+                                {renderMode === "link" ? (
+                                  <Check className="ml-auto size-4" />
+                                ) : null}
+                              </DropdownMenuItem>
+                              <DropdownMenuItem onSelect={() => setColumnRenderer(column, "image")}>
+                                <Image /> {t("docs.render.image")}
+                                {renderMode === "image" ? (
+                                  <Check className="ml-auto size-4" />
+                                ) : null}
+                              </DropdownMenuItem>
+                              <DropdownMenuItem onSelect={() => setColumnRenderer(column, "html")}>
+                                <Code2 /> {t("docs.render.html")}
+                                {renderMode === "html" ? (
+                                  <Check className="ml-auto size-4" />
+                                ) : null}
+                              </DropdownMenuItem>
+                              <DropdownMenuItem onSelect={() => setColumnRenderer(column, "qrcode")}>
+                                <QrCode /> {t("docs.render.qrcode")}
+                                {renderMode === "qrcode" ? (
                                   <Check className="ml-auto size-4" />
                                 ) : null}
                               </DropdownMenuItem>

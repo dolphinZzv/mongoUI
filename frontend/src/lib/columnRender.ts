@@ -102,3 +102,48 @@ export function formatDateValue(
     }
   }
 }
+
+function cellText(value: unknown): string | null {
+  if (typeof value === "string") return value
+  if (typeof value === "number" || typeof value === "boolean" || typeof value === "bigint") {
+    return String(value)
+  }
+  return null
+}
+
+function protocolOf(raw: string): string | null {
+  // Browsers ignore ASCII control characters and whitespace inside schemes,
+  // so strip them before deciding whether a URL is safe.
+  const compact = raw.replace(/[\u0000-\u0020]+/g, "")
+  const match = /^([a-z][a-z0-9+.-]*):/i.exec(compact)
+  return match ? match[1].toLowerCase() : null
+}
+
+/** A safe href for the link renderer, or null when the value is not a URL. */
+export function safeLinkHref(value: unknown): string | null {
+  const raw = cellText(value)
+  if (raw === null) return null
+  const trimmed = raw.trim()
+  if (!trimmed) return null
+  const protocol = protocolOf(trimmed)
+  if (protocol && !["http", "https", "mailto", "tel"].includes(protocol)) return null
+  return trimmed
+}
+
+/** A safe image src for the image renderer, or null when it is not usable. */
+export function safeImageSrc(value: unknown): string | null {
+  const raw = cellText(value)
+  if (raw === null) return null
+  const trimmed = raw.trim()
+  if (!trimmed) return null
+  const protocol = protocolOf(trimmed)
+  if (!protocol) return trimmed
+  if (protocol === "http" || protocol === "https") return trimmed
+  if (protocol === "data") {
+    const compact = trimmed.replace(/[\u0000-\u0020]+/g, "")
+    return /^data:image\/(?:png|jpe?g|gif|webp|bmp);base64,/i.test(compact)
+      ? trimmed
+      : null
+  }
+  return null
+}

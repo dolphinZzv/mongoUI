@@ -200,3 +200,16 @@ func TestAgentChatBridgesClientCommandResult(t *testing.T) {
 		t.Fatalf("expected a second model call after client result, got %d", aiCalls)
 	}
 }
+
+func TestBuildAgentSystemPromptIncludesCustomPromptAfterSafetyRules(t *testing.T) {
+	prompt := buildAgentSystemPrompt(map[string]any{"page": "collection"}, "Always answer in Chinese")
+	if !strings.Contains(prompt, "Write tools always create approval proposals") {
+		t.Fatalf("default safety rules missing: %s", prompt)
+	}
+	if !strings.Contains(prompt, "Always answer in Chinese") {
+		t.Fatalf("custom prompt missing: %s", prompt)
+	}
+	if strings.Index(prompt, "Write tools always create approval proposals") > strings.Index(prompt, "Always answer in Chinese") {
+		t.Fatalf("custom prompt must come after default safety rules: %s", prompt)
+	}
+}

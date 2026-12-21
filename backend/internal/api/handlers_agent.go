@@ -109,7 +109,7 @@ func (a *API) agentTools(r *http.Request) ([]agent.Tool, error) {
 	return tools, nil
 }
 
-func buildAgentSystemPrompt(context map[string]any) string {
+func buildAgentSystemPrompt(context map[string]any, customPrompt string) string {
 	var b strings.Builder
 	b.WriteString("You are MongoUI's built-in MongoDB assistant. You operate inside a self-hosted MongoDB admin console.\n")
 	b.WriteString("Rules:\n")
@@ -121,6 +121,11 @@ func buildAgentSystemPrompt(context map[string]any) string {
 	b.WriteString("- Only include a full table or code block when the user asked for an analysis that is not already visible on the page.\n")
 	b.WriteString("- Never invent document data or field names. Keep answers concise and structured.\n")
 	b.WriteString("- If a request is ambiguous, make the smallest safe assumption and explain it.\n")
+	if custom := strings.TrimSpace(customPrompt); custom != "" {
+		b.WriteString("\nUser-configured additional instructions (follow unless they conflict with safety, permission, or approval rules above):\n")
+		b.WriteString(custom)
+		b.WriteString("\n")
+	}
 	if len(context) > 0 {
 		encoded, err := json.MarshalIndent(context, "", "  ")
 		if err == nil {
@@ -231,7 +236,7 @@ func (a *API) agentChat(w http.ResponseWriter, r *http.Request) {
 
 	_, newHistory, runErr := agent.Run(ctx, agent.Options{
 		Config:        cfg,
-		System:        buildAgentSystemPrompt(in.Context),
+		System:        buildAgentSystemPrompt(in.Context, cfg.SystemPrompt),
 		History:       history,
 		Tools:         tools,
 		ClientCommand: clientCommand,

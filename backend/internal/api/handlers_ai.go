@@ -15,24 +15,26 @@ import (
 )
 
 const (
-	aiMaxDescription = 4000
-	aiMaxFields      = 200
-	aiMaxMQLText     = 32 << 10
-	aiMaxMQLerror    = 4 << 10
-	aiFilterTimeout  = 90 * time.Second
-	aiTestTimeout    = 45 * time.Second
+	aiMaxDescription  = 4000
+	aiMaxFields       = 200
+	aiMaxMQLText      = 32 << 10
+	aiMaxMQLerror     = 4 << 10
+	aiFilterTimeout   = 90 * time.Second
+	aiTestTimeout     = 45 * time.Second
+	aiMaxSystemPrompt = 8000
 )
 
 type aiSettingsView struct {
-	Provider    string `json:"provider"`
-	BaseURL     string `json:"baseURL"`
-	Model       string `json:"model"`
-	APIMode     string `json:"apiMode"`
-	ADKEndpoint string `json:"adkEndpoint"`
-	ADKAppName  string `json:"adkAppName"`
-	ADKUserID   string `json:"adkUserID"`
-	HasAPIKey   bool   `json:"hasAPIKey"`
-	HasADKToken bool   `json:"hasADKToken"`
+	Provider     string `json:"provider"`
+	BaseURL      string `json:"baseURL"`
+	Model        string `json:"model"`
+	APIMode      string `json:"apiMode"`
+	ADKEndpoint  string `json:"adkEndpoint"`
+	ADKAppName   string `json:"adkAppName"`
+	ADKUserID    string `json:"adkUserID"`
+	SystemPrompt string `json:"systemPrompt"`
+	HasAPIKey    bool   `json:"hasAPIKey"`
+	HasADKToken  bool   `json:"hasADKToken"`
 }
 
 type aiSettingsInput struct {
@@ -47,6 +49,7 @@ type aiSettingsInput struct {
 	ADKUserID     string  `json:"adkUserID"`
 	ADKToken      *string `json:"adkToken"`
 	ClearADKToken bool    `json:"clearADKToken"`
+	SystemPrompt  *string `json:"systemPrompt"`
 }
 
 // aiUserKey scopes AI settings to the signed-in account. Auth-disabled
@@ -139,6 +142,9 @@ func mergeAIInput(current config.AISettings, in aiSettingsInput) (config.AISetti
 	current.ADKEndpoint = strings.TrimSpace(in.ADKEndpoint)
 	current.ADKAppName = strings.TrimSpace(in.ADKAppName)
 	current.ADKUserID = strings.TrimSpace(in.ADKUserID)
+	if in.SystemPrompt != nil {
+		current.SystemPrompt = strings.TrimSpace(*in.SystemPrompt)
+	}
 
 	if in.ClearAPIKey {
 		current.APIKey = ""
@@ -353,15 +359,16 @@ func buildAIFixMQLPrompt(in aiFixMQLInput) string {
 
 func aiView(cfg config.AISettings) aiSettingsView {
 	return aiSettingsView{
-		Provider:    cfg.Provider,
-		BaseURL:     cfg.BaseURL,
-		Model:       cfg.Model,
-		APIMode:     cfg.APIMode,
-		ADKEndpoint: cfg.ADKEndpoint,
-		ADKAppName:  cfg.ADKAppName,
-		ADKUserID:   cfg.ADKUserID,
-		HasAPIKey:   cfg.APIKey != "",
-		HasADKToken: cfg.ADKToken != "",
+		Provider:     cfg.Provider,
+		BaseURL:      cfg.BaseURL,
+		Model:        cfg.Model,
+		APIMode:      cfg.APIMode,
+		ADKEndpoint:  cfg.ADKEndpoint,
+		ADKAppName:   cfg.ADKAppName,
+		ADKUserID:    cfg.ADKUserID,
+		SystemPrompt: cfg.SystemPrompt,
+		HasAPIKey:    cfg.APIKey != "",
+		HasADKToken:  cfg.ADKToken != "",
 	}
 }
 
@@ -373,6 +380,10 @@ func normalizeAI(cfg config.AISettings) (config.AISettings, error) {
 	cfg.ADKEndpoint = strings.TrimRight(strings.TrimSpace(cfg.ADKEndpoint), "/")
 	cfg.ADKAppName = strings.TrimSpace(cfg.ADKAppName)
 	cfg.ADKUserID = strings.TrimSpace(cfg.ADKUserID)
+	cfg.SystemPrompt = strings.TrimSpace(cfg.SystemPrompt)
+	if utf8.RuneCountInString(cfg.SystemPrompt) > aiMaxSystemPrompt {
+		return config.AISettings{}, fmt.Errorf("system prompt must be at most %d characters", aiMaxSystemPrompt)
+	}
 
 	switch cfg.Provider {
 	case "openai":

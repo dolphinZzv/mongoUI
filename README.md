@@ -489,6 +489,8 @@ export MONGOUI_COORDINATION_DATABASE="mongoui"
 | Google Gemini | Base URL、模型、API Key |
 | Google ADK | ADK API Server 端点、App 名称、用户 ID、可选 Bearer Token |
 
+内置 AI 助手还支持在「设置 → AI」配置**系统提示词**，追加到默认安全规则之后，用于自定义回答风格、业务约定和团队规范；系统提示词不能绕过只读权限、连接权限或写操作审批。
+
 - API Key / ADK Token 以 AES-256-GCM 加密保存在 `<data>/settings.json`，不会返回给浏览器
 - 生成请求只发送字段名、字段类型和自然语言描述；自动修复额外发送原始 MQL 与解析错误，不发送文档内容或连接凭据
 - Google ADK 由其自身配置模型和 Agent；MongoUI 通过 ADK 的 `/run` API 获取转换结果

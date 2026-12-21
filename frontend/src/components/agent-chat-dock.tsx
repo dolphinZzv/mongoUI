@@ -757,12 +757,14 @@ export function AgentChatDock({ contextLabel, routeContext }: AgentChatDockProps
                 </Button>
                 <Button
                   variant="ghost"
-                  size="icon-sm"
+                  size="sm"
+                  className="h-7 gap-1 px-2 text-xs"
                   onClick={() => setOpen(false)}
                   title={t("agentDock.minimize")}
                   aria-label={t("agentDock.minimize")}
                 >
-                  <Minimize2 />
+                  <Minimize2 className="size-3.5" />
+                  <span className="hidden sm:inline">{t("agentDock.minimize")}</span>
                 </Button>
               </span>
             </div>
@@ -864,14 +866,19 @@ export function AgentChatDock({ contextLabel, routeContext }: AgentChatDockProps
               void send()
             }}
           >
-            <MangoIcon className="ml-1.5 size-4 shrink-0" />
+            {busy ? (
+              <Loader2 className="text-primary ml-1.5 size-4 shrink-0 animate-spin" />
+            ) : (
+              <MangoIcon className="ml-1.5 size-4 shrink-0" />
+            )}
             <input
               value={input}
               onChange={(event) => setInput(event.target.value)}
-              placeholder={t("agentDock.placeholder")}
+              placeholder={busy ? t("agentDock.running") : t("agentDock.placeholder")}
               aria-label={t("agentDock.placeholder")}
               spellCheck={false}
-              className="min-w-0 flex-1 bg-transparent px-1 py-1.5 text-xs outline-none"
+              disabled={busy}
+              className="min-w-0 flex-1 bg-transparent px-1 py-1.5 text-xs outline-none disabled:opacity-70"
             />
             <span className="relative">
               {contextChip}
@@ -887,15 +894,28 @@ export function AgentChatDock({ contextLabel, routeContext }: AgentChatDockProps
             >
               <Maximize2 />
             </Button>
-            <Button
-              type="submit"
-              size="icon-sm"
-              disabled={!input.trim() || busy}
-              title={t("agentDock.send")}
-              aria-label={t("agentDock.send")}
-            >
-              <Send />
-            </Button>
+            {busy ? (
+              <Button
+                type="button"
+                variant="outline"
+                size="icon-sm"
+                onClick={stop}
+                title={t("agentDock.stop")}
+                aria-label={t("agentDock.stop")}
+              >
+                <Square />
+              </Button>
+            ) : (
+              <Button
+                type="submit"
+                size="icon-sm"
+                disabled={!input.trim()}
+                title={t("agentDock.send")}
+                aria-label={t("agentDock.send")}
+              >
+                <Send />
+              </Button>
+            )}
           </form>
         )}
       </div>

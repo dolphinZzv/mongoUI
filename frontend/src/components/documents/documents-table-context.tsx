@@ -2,7 +2,7 @@ import * as React from "react"
 
 import type { FrozenColumns } from "@/hooks/useFrozenColumns"
 import type { ColumnDropPosition, ColumnPrefs, ColumnRender } from "@/lib/columnPrefs"
-import type { MongoDocument } from "@/lib/types"
+import type { FindResult, MongoDocument } from "@/lib/types"
 
 /** State and actions shared by the documents table and its toolbar/menus. */
 export interface DocumentsTableModel {
@@ -36,7 +36,7 @@ export interface DocumentsTableModel {
     filter?: string
     sort?: string
     projection?: string
-  }) => Promise<void>
+  }) => Promise<FindResult | null>
   clearFilter: () => void
 
   setEditing: React.Dispatch<

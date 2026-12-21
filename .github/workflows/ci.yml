@@ -328,7 +328,7 @@ jobs:
         run: pnpm install --frozen-lockfile
 
       - name: Cache Playwright browsers
-        uses: actions/cache@v4
+        uses: actions/cache@v6
         with:
           path: ~/.cache/ms-playwright
           key: playwright-${{ runner.os }}-${{ hashFiles('frontend/pnpm-lock.yaml') }}
@@ -428,18 +428,19 @@ jobs:
           binary=$(wc -c < bin/mongoui)
           ui=$(du -sb backend/web/dist | cut -f1)
           echo "binary: $binary bytes; embedded UI: $ui bytes"
-          # The collaboration release (dashboards, lock screen, database users)
-          # added a few KB of reachable code and translations. Keep ~200 KB of
-          # headroom so the guard still catches meaningful regressions.
-          if [ "$binary" -gt 15200000 ]; then
-            echo "::error::binary grew past 15.2 MB ($binary bytes) — trim before merging"
+          # The built-in agent runtime and embedded UI now bring the stripped
+          # binary to ~15.2 MB. Keep a small buffer while still catching
+          # meaningful regressions.
+          if [ "$binary" -gt 15500000 ]; then
+            echo "::error::binary grew past 15.5 MB ($binary bytes) — trim before merging"
             exit 1
           fi
-          # JSON tree previews, rich renderer dialogs and batch cell actions
-          # added a few KB of reachable UI code. Keep a small buffer above the
-          # current ~389 KB payload so the guard still catches real regressions.
-          if [ "$ui" -gt 400000 ]; then
-            echo "::error::embedded UI grew past 400 KB ($ui bytes) — keep assets gzipped / trim the bundle"
+          # JSON tree previews, rich renderer dialogs, batch cell actions and
+          # the built-in agent dock with Markdown/context selection added a few
+          # KB of reachable UI code. Keep headroom above the current ~399 KB
+          # payload so the guard still catches meaningful regressions.
+          if [ "$ui" -gt 420000 ]; then
+            echo "::error::embedded UI grew past 420 KB ($ui bytes) — keep assets gzipped / trim the bundle"
             exit 1
           fi
 

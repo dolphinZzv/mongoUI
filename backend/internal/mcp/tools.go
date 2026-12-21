@@ -320,6 +320,19 @@ func init() {
 			run: toolCollectionSchema,
 		},
 		{
+			name:        "mongoui_search",
+			description: "Search across all collections in a database for a value (mode=value) or field name (mode=field). Returns per-collection match counts and sample documents.",
+			inputSchema: obj(map[string]any{
+				"connectionId": connProp(), "database": strP("database name"),
+				"term":           strP("search term (at least 2 characters)"),
+				"field":          strP("optional field path to restrict value search"),
+				"mode":           strP(`"value" (default) or "field"`),
+				"limit":          numP("sample documents per collection (default 3, max 20)"),
+				"maxCollections": numP("max collections to scan (default 100, max 500)"),
+			}, "connectionId", "database", "term"),
+			run: toolSearch,
+		},
+		{
 			name:        "mongoui_find",
 			description: "Query documents. filter/sort/projection use MongoDB Extended JSON (e.g. {\"_id\":{\"$oid\":\"...\"}}).",
 			inputSchema: obj(map[string]any{
@@ -481,6 +494,24 @@ func init() {
 			}, "connectionId", "database", "collection", "name"),
 			group: writeGroup,
 			run:   toolDropIndex,
+		},
+		{
+			name:        "mongoui_copy_collection",
+			description: "Copy documents from one collection to another database, collection or connection. Write operations create an approval proposal; optional fieldMap/excludeFields transform documents and copyIndexes recreates indexes.",
+			inputSchema: obj(map[string]any{
+				"connectionId": connProp(), "database": strP("source database name"), "collection": strP("source collection name"),
+				"targetConnectionId": strP("optional target connection id (defaults to source connection)"),
+				"targetDatabase":     strP("target database name"),
+				"targetCollection":   strP("target collection name"),
+				"filter":             objP("optional source filter"),
+				"dropTarget":         boolP("drop the target collection before copying"),
+				"copyIndexes":        boolP("recreate source indexes on the target"),
+				"fieldMap":           objP("optional top-level field renames"),
+				"excludeFields":      map[string]any{"type": "array", "items": map[string]any{"type": "string"}, "description": "optional top-level fields to drop"},
+				"propose":            boolP("preview and queue for admin approval instead of copying immediately"),
+			}, "connectionId", "database", "collection", "targetDatabase", "targetCollection"),
+			group: writeGroup,
+			run:   toolCopyCollection,
 		},
 		{
 			name:        "mongoui_explain",
@@ -848,25 +879,10 @@ func toolCollectionSchema(s *Server, args map[string]any) (string, error) {
 		return "", err
 	}
 
-	type fieldStat struct {
-		count int
-		types map[string]int
-	}
 	stats := map[string]*fieldStat{}
 	for _, doc := range docs {
-		elems, err := doc.Elements()
-		if err != nil {
-			continue
-		}
-		for _, e := range elems {
-			st := stats[e.Key()]
-			if st == nil {
-				st = &fieldStat{types: map[string]int{}}
-				stats[e.Key()] = st
-			}
-			st.count++
-			st.types[e.Value().Type.String()]++
-		}
+		seen := map[string]bool{}
+		collectMCPFieldStats(doc, "", stats, seen, 0)
 	}
 	fields := make([]map[string]any, 0, len(stats))
 	for name, st := range stats {
@@ -880,6 +896,77 @@ func toolCollectionSchema(s *Server, args map[string]any) (string, error) {
 		return fields[i]["name"].(string) < fields[j]["name"].(string)
 	})
 	return jsonText(map[string]any{"sampled": len(docs), "fields": fields})
+}
+
+type fieldStat struct {
+	count int
+	types map[string]int
+}
+
+const (
+	mcpSchemaMaxFields = 500
+	mcpSchemaMaxDepth  = 6
+)
+
+func collectMCPFieldStats(doc bson.Raw, prefix string, stats map[string]*fieldStat, seen map[string]bool, depth int) {
+	if depth > mcpSchemaMaxDepth {
+		return
+	}
+	elems, err := doc.Elements()
+	if err != nil {
+		return
+	}
+	for _, e := range elems {
+		key := e.Key()
+		if key == "" {
+			continue
+		}
+		name := key
+		if prefix != "" {
+			name = prefix + "." + key
+		}
+		st := stats[name]
+		if st == nil {
+			if len(stats) >= mcpSchemaMaxFields {
+				continue
+			}
+			st = &fieldStat{types: map[string]int{}}
+			stats[name] = st
+		}
+		if !seen[name] {
+			seen[name] = true
+			st.count++
+			st.types[e.Value().Type.String()]++
+		}
+		if depth < mcpSchemaMaxDepth {
+			collectMCPNestedStats(e.Value(), name, stats, seen, depth+1)
+		}
+	}
+}
+
+func collectMCPNestedStats(value bson.RawValue, prefix string, stats map[string]*fieldStat, seen map[string]bool, depth int) {
+	if depth > mcpSchemaMaxDepth {
+		return
+	}
+	if nested, ok := value.DocumentOK(); ok {
+		collectMCPFieldStats(nested, prefix, stats, seen, depth)
+		return
+	}
+	arr, ok := value.ArrayOK()
+	if !ok {
+		return
+	}
+	elems, err := arr.Elements()
+	if err != nil {
+		return
+	}
+	for _, elem := range elems {
+		if nested, ok := elem.Value().DocumentOK(); ok {
+			collectMCPFieldStats(nested, prefix, stats, seen, depth)
+		} else if _, ok := elem.Value().ArrayOK(); ok {
+			collectMCPNestedStats(elem.Value(), prefix, stats, seen, depth)
+		}
+	}
 }
 
 func toolCount(s *Server, args map[string]any) (string, error) {
@@ -1629,4 +1716,118 @@ func toolExplain(s *Server, args map[string]any) (string, error) {
 		return "", err
 	}
 	return jsonText(res)
+}
+
+// AgentAccess carries the effective permissions for MongoUI's built-in agent.
+// It mirrors the PAT scope/connection checks used by MCP tools so the agent can
+// never bypass account roles, read-only connections or connection allowlists.
+type AgentAccess struct {
+	Scopes      []string
+	Connections []string
+	Writable    []string
+	Actor       string
+	TokenID     string
+	IP          string
+}
+
+func agentToolHidden(name string) bool {
+	switch name {
+	case "mongoui_apply_proposal", "mongoui_rollback_proposal", "mongoui_list_proposals":
+		return true
+	default:
+		return false
+	}
+}
+
+// AgentToolDefs returns tool definitions available to the built-in agent. It
+// intentionally ignores the global MCP enable switch: the in-app assistant is
+// independent from exposing the external MCP endpoint.
+func (s *Server) AgentToolDefs(access AgentAccess) []map[string]any {
+	defs := make([]map[string]any, 0, len(tools))
+	for _, t := range tools {
+		if agentToolHidden(t.name) {
+			continue
+		}
+		group := t.toolGroup()
+		if group == readGroup && !hasScope(access.Scopes, scopeRead) {
+			continue
+		}
+		if group == writeGroup && !hasScope(access.Scopes, scopeWrite) {
+			continue
+		}
+		defs = append(defs, map[string]any{
+			"name":        t.name,
+			"description": t.description,
+			"inputSchema": t.inputSchema,
+			"group":       string(group),
+			"annotations": map[string]any{"readOnlyHint": group == readGroup},
+		})
+	}
+	return defs
+}
+
+// CallAgentTool executes a tool for the built-in agent with the same permission
+// checks as MCP. Write tools are forced into proposal mode so the agent cannot
+// mutate data without administrator approval.
+func (s *Server) CallAgentTool(access AgentAccess, name string, input map[string]any) (string, error) {
+	if agentToolHidden(name) {
+		return "", fmt.Errorf("tool %q is not available to the built-in agent", name)
+	}
+	args := cloneMap(input)
+	if args == nil {
+		args = map[string]any{}
+	}
+	for _, t := range tools {
+		if t.name != name {
+			continue
+		}
+		group := t.toolGroup()
+		if group == writeGroup && !hasScope(access.Scopes, scopeWrite) {
+			return "", fmt.Errorf("tool %q requires write permission", name)
+		}
+		if group == readGroup && !hasScope(access.Scopes, scopeRead) {
+			return "", fmt.Errorf("tool %q requires read permission", name)
+		}
+		if name == "mongoui_aggregate" && pipelineWrites(args) {
+			if !hasScope(access.Scopes, scopeWrite) {
+				return "", fmt.Errorf("tool %q requires write permission for $out/$merge", name)
+			}
+			args["propose"] = true
+		}
+		if group == writeGroup {
+			args["propose"] = true
+		}
+		audit := auditMeta{Actor: access.Actor, TokenID: access.TokenID, IP: access.IP}
+		args["_actor"] = audit.Actor
+		targetConnection := ""
+		if raw, ok := args["connectionId"]; ok {
+			id, _ := raw.(string)
+			targetConnection = id
+			if id != "" && !connectionAllowed(access.Connections, id) {
+				return "", fmt.Errorf("account is not allowed to access connection %q", id)
+			}
+		}
+		if group == writeGroup && targetConnection != "" && !writableAllowed(access.Writable, targetConnection) {
+			return "", fmt.Errorf("connection %q is read-only for this account", targetConnection)
+		}
+		if raw, ok := args["targetConnectionId"]; ok {
+			if id, _ := raw.(string); id != "" {
+				if !connectionAllowed(access.Connections, id) {
+					return "", fmt.Errorf("account is not allowed to access connection %q", id)
+				}
+				if group == writeGroup && !writableAllowed(access.Writable, id) {
+					return "", fmt.Errorf("connection %q is read-only for this account", id)
+				}
+			}
+		}
+		if name == "mongoui_list_connections" {
+			args["_allowedConnections"] = access.Connections
+		}
+		text, err := t.run(s, args)
+		if group == writeGroup {
+			s.recordAudit(t.name, args, audit, err)
+		}
+		return text, err
+	}
+	return "", fmt.Errorf("unknown tool: %s", name)
 }

@@ -1,0 +1,215 @@
+package api
+
+import (
+	"bufio"
+	"bytes"
+	"encoding/json"
+	"net/http"
+	"net/http/httptest"
+	"path/filepath"
+	"strings"
+	"testing"
+
+	"mongoui/internal/config"
+	"mongoui/internal/mcp"
+	"mongoui/internal/mongoclient"
+)
+
+func TestAgentChatStreamsAssistantReply(t *testing.T) {
+	t.Setenv("MONGOUI_ALLOW_PRIVATE_AI", "1")
+	fakeAI := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/chat/completions" {
+			t.Fatalf("unexpected AI path: %s", r.URL.Path)
+		}
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(`{"choices":[{"message":{"content":"hello from agent"}}]}`))
+	}))
+	defer fakeAI.Close()
+
+	store, err := config.NewStore(filepath.Join(t.TempDir(), "connections.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	settings := config.NewSettings(config.DefaultMCPSettings())
+	if err := settings.SetAI(config.LocalAIUser, config.AISettings{
+		Provider: "openai",
+		BaseURL:  fakeAI.URL,
+		Model:    "test-model",
+		APIKey:   "test-key",
+		APIMode:  "chat",
+	}); err != nil {
+		t.Fatal(err)
+	}
+	mgr := mongoclient.NewManager()
+	defer mgr.CloseAll()
+	server := mcp.New(store, mgr, "test", settings)
+	handler := New(store, mgr, true, "test", nil, nil, settings)
+	handler.SetMCP(server)
+
+	req := httptest.NewRequest(http.MethodPost, "/api/ai/agent/chat",
+		strings.NewReader(`{"message":"say hello","context":{"page":"welcome"}}`))
+	req.Header.Set("Content-Type", "application/json")
+	rec := httptest.NewRecorder()
+	handler.Router(nil).ServeHTTP(rec, req)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("status = %d body=%s", rec.Code, rec.Body.String())
+	}
+	body := rec.Body.String()
+	if !strings.Contains(body, `"type":"conversation"`) {
+		t.Fatalf("missing conversation event: %s", body)
+	}
+	if !strings.Contains(body, `"type":"assistant"`) || !strings.Contains(body, "hello from agent") {
+		t.Fatalf("missing assistant event: %s", body)
+	}
+}
+
+func TestAgentAccessScopesReadOnlyAccount(t *testing.T) {
+	// Auth-disabled installs have full access.
+	store, err := config.NewStore(filepath.Join(t.TempDir(), "connections.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	settings := config.NewSettings(config.DefaultMCPSettings())
+	api := New(store, mongoclient.NewManager(), true, "test", nil, nil, settings)
+	req := httptest.NewRequest(http.MethodGet, "/api/ai", nil)
+	access := api.agentAccess(req)
+	if len(access.Scopes) != 3 {
+		t.Fatalf("scopes = %#v", access.Scopes)
+	}
+}
+
+func TestAgentCommandResultRejectsUnknownConversation(t *testing.T) {
+	store, err := config.NewStore(filepath.Join(t.TempDir(), "connections.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	settings := config.NewSettings(config.DefaultMCPSettings())
+	api := New(store, mongoclient.NewManager(), true, "test", nil, nil, settings)
+	body, _ := json.Marshal(map[string]any{
+		"conversationId": "missing",
+		"commandId":      "cmd",
+		"ok":             true,
+	})
+	req := httptest.NewRequest(http.MethodPost, "/api/ai/agent/command-result", strings.NewReader(string(body)))
+	req.Header.Set("Content-Type", "application/json")
+	rec := httptest.NewRecorder()
+	api.Router(nil).ServeHTTP(rec, req)
+	if rec.Code != http.StatusNotFound {
+		t.Fatalf("status = %d body=%s", rec.Code, rec.Body.String())
+	}
+}
+
+func TestAgentChatBridgesClientCommandResult(t *testing.T) {
+	t.Setenv("MONGOUI_ALLOW_PRIVATE_AI", "1")
+	aiCalls := 0
+	fakeAI := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		aiCalls++
+		w.Header().Set("Content-Type", "application/json")
+		if aiCalls == 1 {
+			_, _ = w.Write([]byte(`{"choices":[{"message":{"content":null,"tool_calls":[{"id":"call_1","type":"function","function":{"name":"ui_command","arguments":"{\"command\":\"context.get\",\"args\":{}}"}}]}}]}`))
+			return
+		}
+		_, _ = w.Write([]byte(`{"choices":[{"message":{"content":"final answer"}}]}`))
+	}))
+	defer fakeAI.Close()
+
+	store, err := config.NewStore(filepath.Join(t.TempDir(), "connections.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	settings := config.NewSettings(config.DefaultMCPSettings())
+	if err := settings.SetAI(config.LocalAIUser, config.AISettings{
+		Provider: "openai",
+		BaseURL:  fakeAI.URL,
+		Model:    "test-model",
+		APIKey:   "test-key",
+		APIMode:  "chat",
+	}); err != nil {
+		t.Fatal(err)
+	}
+	mgr := mongoclient.NewManager()
+	defer mgr.CloseAll()
+	server := mcp.New(store, mgr, "test", settings)
+	api := New(store, mgr, true, "test", nil, nil, settings)
+	api.SetMCP(server)
+	ts := httptest.NewServer(api.Router(nil))
+	defer ts.Close()
+
+	req, err := http.NewRequest(http.MethodPost, ts.URL+"/api/ai/agent/chat",
+		strings.NewReader(`{"message":"use the page","context":{"page":"collection"}}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	req.Header.Set("Content-Type", "application/json")
+	res, err := http.DefaultClient.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer res.Body.Close()
+	if res.StatusCode != http.StatusOK {
+		t.Fatalf("status = %d", res.StatusCode)
+	}
+	scanner := bufio.NewScanner(res.Body)
+	scanner.Buffer(make([]byte, 0, 64*1024), 1024*1024)
+	conversationID := ""
+	gotFinal := false
+	for scanner.Scan() {
+		line := scanner.Text()
+		if !strings.HasPrefix(line, "data:") {
+			continue
+		}
+		var event map[string]any
+		if err := json.Unmarshal([]byte(strings.TrimSpace(strings.TrimPrefix(line, "data:"))), &event); err != nil {
+			t.Fatalf("decode event %q: %v", line, err)
+		}
+		switch event["type"] {
+		case "conversation":
+			conversationID, _ = event["id"].(string)
+		case "client_command":
+			if conversationID == "" {
+				t.Fatal("client command arrived before conversation id")
+			}
+			commandID, _ := event["id"].(string)
+			payload, _ := json.Marshal(map[string]any{
+				"conversationId": conversationID,
+				"commandId":      commandID,
+				"ok":             true,
+				"result":         map[string]any{"page": "collection"},
+			})
+			postRes, err := http.Post(ts.URL+"/api/ai/agent/command-result", "application/json", bytes.NewReader(payload))
+			if err != nil {
+				t.Fatalf("post command result: %v", err)
+			}
+			_ = postRes.Body.Close()
+			if postRes.StatusCode != http.StatusOK {
+				t.Fatalf("command-result status = %d", postRes.StatusCode)
+			}
+		case "assistant":
+			if event["content"] == "final answer" {
+				gotFinal = true
+			}
+		}
+	}
+	if err := scanner.Err(); err != nil {
+		t.Fatal(err)
+	}
+	if !gotFinal {
+		t.Fatalf("did not receive final assistant answer (aiCalls=%d)", aiCalls)
+	}
+	if aiCalls < 2 {
+		t.Fatalf("expected a second model call after client result, got %d", aiCalls)
+	}
+}
+
+func TestBuildAgentSystemPromptIncludesCustomPromptAfterSafetyRules(t *testing.T) {
+	prompt := buildAgentSystemPrompt(map[string]any{"page": "collection"}, "Always answer in Chinese")
+	if !strings.Contains(prompt, "Write tools always create approval proposals") {
+		t.Fatalf("default safety rules missing: %s", prompt)
+	}
+	if !strings.Contains(prompt, "Always answer in Chinese") {
+		t.Fatalf("custom prompt missing: %s", prompt)
+	}
+	if strings.Index(prompt, "Write tools always create approval proposals") > strings.Index(prompt, "Always answer in Chinese") {
+		t.Fatalf("custom prompt must come after default safety rules: %s", prompt)
+	}
+}

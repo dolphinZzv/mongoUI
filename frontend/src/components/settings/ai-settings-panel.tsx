@@ -15,6 +15,7 @@ import {
   SelectValue,
 } from "@/components/ui/select"
 import { Switch } from "@/components/ui/switch"
+import { Textarea } from "@/components/ui/textarea"
 import { api } from "@/lib/api"
 import { useI18n } from "@/lib/i18n"
 import type {
@@ -32,6 +33,7 @@ interface AIFormState {
   adkEndpoint: string
   adkAppName: string
   adkUserID: string
+  systemPrompt: string
 }
 
 const EMPTY_FORM: AIFormState = {
@@ -42,6 +44,7 @@ const EMPTY_FORM: AIFormState = {
   adkEndpoint: "",
   adkAppName: "",
   adkUserID: "",
+  systemPrompt: "",
 }
 
 function formFromSettings(settings: AISettings): AIFormState {
@@ -53,6 +56,7 @@ function formFromSettings(settings: AISettings): AIFormState {
     adkEndpoint: settings.adkEndpoint,
     adkAppName: settings.adkAppName,
     adkUserID: settings.adkUserID,
+    systemPrompt: settings.systemPrompt ?? "",
   }
 }
 
@@ -104,6 +108,7 @@ export function AISettingsPanel() {
     adkUserID: form.adkUserID,
     adkToken: adkToken.trim() || undefined,
     clearADKToken,
+    systemPrompt: form.systemPrompt,
   })
 
   const test = async () => {
@@ -309,6 +314,21 @@ export function AISettingsPanel() {
               </div>
             </>
           )}
+
+          <div className="grid gap-1.5">
+            <Label htmlFor="ai-system-prompt">{t("ai.systemPrompt")}</Label>
+            <Textarea
+              id="ai-system-prompt"
+              value={form.systemPrompt}
+              onChange={(event) =>
+                setForm((prev) => ({ ...prev, systemPrompt: event.target.value }))
+              }
+              placeholder={t("ai.systemPromptPlaceholder")}
+              className="min-h-24 font-mono text-xs"
+              maxLength={8000}
+            />
+            <p className="text-muted-foreground text-xs">{t("ai.systemPromptHint")}</p>
+          </div>
 
           <p className="text-muted-foreground rounded-lg border p-3 text-xs leading-relaxed">
             {t("ai.note")}

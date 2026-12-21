@@ -26,6 +26,7 @@ import { DocumentsMoreMenu } from "@/components/documents/documents-more-menu"
 import { SortProjectionDialog } from "@/components/documents/sort-projection-dialog"
 import { ViewsMenu } from "@/components/documents/views-menu"
 import { api } from "@/lib/api"
+import { registerAgentCommand } from "@/lib/agentCommands"
 import { mergeFilterText } from "@/lib/filterMerge"
 import { useRecentQueries } from "@/hooks/useRecentQueries"
 import { useDocumentsQuery } from "@/hooks/useDocumentsQuery"
@@ -1023,6 +1024,181 @@ export function DocumentsTab({
   const valuePreviewRenderer = valuePreview
     ? columnRenderMode(prefs.renderers, prefs.dictionaries, valuePreview.column)
     : "default"
+
+  // Expose semantic UI actions to the built-in agent (bottom chat dock).
+  React.useEffect(() => {
+    const applyFilter = async (next: string) => {
+      setFilter(next)
+      return await load({ skip: 0, filter: next })
+    }
+    const cleanups = [
+      registerAgentCommand("context.get", () => ({
+        connectionId,
+        database,
+        collection,
+        tab: "documents",
+        filter,
+        sort,
+        projection,
+        limit,
+        skip,
+        readOnly,
+        columns: allColumns,
+        selectedIds: Array.from(selected).map((raw) => {
+          try {
+            return JSON.parse(raw)
+          } catch {
+            return raw
+          }
+        }),
+      })),
+      registerAgentCommand("filter.apply", async (args) => {
+        const raw = args.filter
+        const text = typeof raw === "string" ? raw : JSON.stringify(raw ?? {}, null, 2)
+        const parsed = JSON.parse(text.trim() || "{}")
+        if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
+          throw new Error("filter must be a JSON object")
+        }
+        const next = JSON.stringify(parsed, null, 2)
+        const result = await applyFilter(next)
+        return {
+          applied: true,
+          filter: parsed,
+          count: result?.documents.length ?? 0,
+          total: result?.total,
+          hasMore: result?.hasMore,
+        }
+      }),
+      registerAgentCommand("filter.append", async (args) => {
+        const condition = args.filter ?? args.condition
+        if (!condition || typeof condition !== "object" || Array.isArray(condition)) {
+          throw new Error("condition must be a JSON object")
+        }
+        const next = mergeFilterText(filter, condition as Record<string, unknown>)
+        const result = await applyFilter(next)
+        return {
+          applied: true,
+          filter: JSON.parse(next),
+          count: result?.documents.length ?? 0,
+          total: result?.total,
+          hasMore: result?.hasMore,
+        }
+      }),
+      registerAgentCommand("query.run", async (args) => {
+        const nextFilter =
+          typeof args.filter === "string"
+            ? args.filter
+            : args.filter && typeof args.filter === "object"
+              ? JSON.stringify(args.filter, null, 2)
+              : filter
+        const nextSort =
+          typeof args.sort === "string"
+            ? args.sort
+            : args.sort && typeof args.sort === "object"
+              ? JSON.stringify(args.sort)
+              : sort
+        const nextProjection =
+          typeof args.projection === "string"
+            ? args.projection
+            : args.projection && typeof args.projection === "object"
+              ? JSON.stringify(args.projection)
+              : projection
+        const nextLimit =
+          typeof args.limit === "number" ? Math.max(1, Math.floor(args.limit)) : limit
+        const nextSkip =
+          typeof args.skip === "number" ? Math.max(0, Math.floor(args.skip)) : 0
+        setFilter(nextFilter)
+        setSort(nextSort)
+        setProjection(nextProjection)
+        setLimit(nextLimit)
+        const result = await load({
+          filter: nextFilter,
+          sort: nextSort,
+          projection: nextProjection,
+          limit: nextLimit,
+          skip: nextSkip,
+        })
+        return {
+          ran: true,
+          filter: nextFilter,
+          sort: nextSort,
+          projection: nextProjection,
+          limit: nextLimit,
+          skip: nextSkip,
+          count: result?.documents.length ?? 0,
+          total: result?.total,
+          hasMore: result?.hasMore,
+        }
+      }),
+      registerAgentCommand("chart.open", (args) => {
+        const raw = args.filter
+        const nextFilter =
+          typeof raw === "string"
+            ? raw
+            : raw && typeof raw === "object"
+              ? JSON.stringify(raw, null, 2)
+              : filter
+        setChartFilter(nextFilter)
+        if (args.config && typeof args.config === "object") {
+          setChartConfig(args.config as ChartConfig)
+        }
+        setChartOpen(true)
+        return { opened: true }
+      }),
+      registerAgentCommand("view.save", (args) => {
+        const requested = typeof args.name === "string" ? args.name.trim() : ""
+        const name = requested || `AI view ${new Date().toLocaleString()}`
+        setViews((prev) => [
+          ...prev,
+          {
+            id: newViewId(),
+            name,
+            filter: filter.trim() || "{}",
+            sort,
+            projection,
+            limit,
+          },
+        ])
+        toast.success(t("views.saved", { name }))
+        return { saved: true, name }
+      }),
+      registerAgentCommand("selection.get", () => ({
+        ids: Array.from(selected).map((raw) => {
+          try {
+            return JSON.parse(raw)
+          } catch {
+            return raw
+          }
+        }),
+        count: selected.size,
+      })),
+    ]
+    return () => {
+      for (const cleanup of cleanups) cleanup()
+    }
+  }, [
+    connectionId,
+    database,
+    collection,
+    filter,
+    sort,
+    projection,
+    limit,
+    skip,
+    readOnly,
+    selected,
+    allColumns,
+    load,
+    setFilter,
+    setSort,
+    setProjection,
+    setLimit,
+    setChartFilter,
+    setChartConfig,
+    setChartOpen,
+    setViews,
+    t,
+  ])
 
   return (
     <div ref={rootRef} className="flex h-full min-h-0 flex-col">

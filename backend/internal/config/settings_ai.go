@@ -19,15 +19,16 @@ func aiUserKey(userID string) string {
 // generation. Settings are stored per account; APIKey and ADKToken are
 // encrypted at rest by Settings.
 type AISettings struct {
-	Provider    string `json:"provider"` // openai | gemini | adk
-	BaseURL     string `json:"baseURL"`
-	Model       string `json:"model"`
-	APIMode     string `json:"apiMode"` // chat | responses (OpenAI only)
-	APIKey      string `json:"apiKey"`
-	ADKEndpoint string `json:"adkEndpoint"`
-	ADKAppName  string `json:"adkAppName"`
-	ADKUserID   string `json:"adkUserID"`
-	ADKToken    string `json:"adkToken"`
+	Provider     string `json:"provider"` // openai | gemini | adk
+	BaseURL      string `json:"baseURL"`
+	Model        string `json:"model"`
+	APIMode      string `json:"apiMode"` // chat | responses (OpenAI only)
+	APIKey       string `json:"apiKey"`
+	ADKEndpoint  string `json:"adkEndpoint"`
+	ADKAppName   string `json:"adkAppName"`
+	ADKUserID    string `json:"adkUserID"`
+	ADKToken     string `json:"adkToken"`
+	SystemPrompt string `json:"systemPrompt,omitempty"`
 }
 
 // GetAI returns the account's AI settings with credentials decrypted.

@@ -390,6 +390,7 @@ export interface AISettings {
   adkEndpoint: string
   adkAppName: string
   adkUserID: string
+  systemPrompt: string
   hasAPIKey: boolean
   hasADKToken: boolean
 }
@@ -406,6 +407,7 @@ export interface AISettingsInput {
   adkUserID: string
   adkToken?: string
   clearADKToken?: boolean
+  systemPrompt?: string
 }
 
 export interface AITestResult {

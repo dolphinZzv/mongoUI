@@ -1029,7 +1029,7 @@ export function DocumentsTab({
   React.useEffect(() => {
     const applyFilter = async (next: string) => {
       setFilter(next)
-      await load({ skip: 0, filter: next })
+      return await load({ skip: 0, filter: next })
     }
     const cleanups = [
       registerAgentCommand("context.get", () => ({
@@ -1060,8 +1060,14 @@ export function DocumentsTab({
           throw new Error("filter must be a JSON object")
         }
         const next = JSON.stringify(parsed, null, 2)
-        await applyFilter(next)
-        return { applied: true, filter: parsed }
+        const result = await applyFilter(next)
+        return {
+          applied: true,
+          filter: parsed,
+          count: result?.documents.length ?? 0,
+          total: result?.total,
+          hasMore: result?.hasMore,
+        }
       }),
       registerAgentCommand("filter.append", async (args) => {
         const condition = args.filter ?? args.condition
@@ -1069,8 +1075,14 @@ export function DocumentsTab({
           throw new Error("condition must be a JSON object")
         }
         const next = mergeFilterText(filter, condition as Record<string, unknown>)
-        await applyFilter(next)
-        return { applied: true, filter: JSON.parse(next) }
+        const result = await applyFilter(next)
+        return {
+          applied: true,
+          filter: JSON.parse(next),
+          count: result?.documents.length ?? 0,
+          total: result?.total,
+          hasMore: result?.hasMore,
+        }
       }),
       registerAgentCommand("query.run", async (args) => {
         const nextFilter =
@@ -1099,7 +1111,7 @@ export function DocumentsTab({
         setSort(nextSort)
         setProjection(nextProjection)
         setLimit(nextLimit)
-        await load({
+        const result = await load({
           filter: nextFilter,
           sort: nextSort,
           projection: nextProjection,
@@ -1113,6 +1125,9 @@ export function DocumentsTab({
           projection: nextProjection,
           limit: nextLimit,
           skip: nextSkip,
+          count: result?.documents.length ?? 0,
+          total: result?.total,
+          hasMore: result?.hasMore,
         }
       }),
       registerAgentCommand("chart.open", (args) => {

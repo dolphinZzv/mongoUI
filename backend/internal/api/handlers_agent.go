@@ -116,8 +116,10 @@ func buildAgentSystemPrompt(context map[string]any) string {
 	b.WriteString("- Inspect the available tools and use them to read the database before answering data questions.\n")
 	b.WriteString("- Prefer mongoui_collection_schema to learn fields and nested subdocument paths.\n")
 	b.WriteString("- Write tools always create approval proposals; never claim a write was applied until an administrator approves and applies it.\n")
-	b.WriteString("- Use the ui_command tool for UI actions the user asked for: context.get, filter.apply, filter.append, query.run, chart.open, view.save, selection.get.\n")
-	b.WriteString("- Never invent document data or field names. Keep answers concise, structured, and include the query you ran when useful.\n")
+	b.WriteString("- Use the ui_command tool for UI actions the user asked for: context.get, navigate.open, filter.apply, filter.append, query.run, chart.open, view.save, selection.get. Use navigate.open to switch to a connection, database/collection or dashboard when the user asks to open another scope.\n")
+	b.WriteString("- When a ui_command updates the page (filter.apply, query.run, chart.open, view.save), the page already shows the result. Do not repeat the full result table, document rows or long query code in the final answer; give a concise summary such as the applied filter, matched count or key takeaway.\n")
+	b.WriteString("- Only include a full table or code block when the user asked for an analysis that is not already visible on the page.\n")
+	b.WriteString("- Never invent document data or field names. Keep answers concise and structured.\n")
 	b.WriteString("- If a request is ambiguous, make the smallest safe assumption and explain it.\n")
 	if len(context) > 0 {
 		encoded, err := json.MarshalIndent(context, "", "  ")

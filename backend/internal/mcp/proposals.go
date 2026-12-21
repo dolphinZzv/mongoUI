@@ -709,6 +709,12 @@ func (s *Server) RollbackProposal(id string) error {
 
 func (s *Server) executeProposal(p Proposal) (string, error) {
 	switch p.Operation {
+	case "copy_collection":
+		result, err := performCopy(s, p.ConnectionID, p.Database, p.Collection, p.Args)
+		if err != nil {
+			return "", err
+		}
+		return jsonStd(result)
 	case "update", "delete", "drop_collection":
 		coll, err := targetFrom(s, p.ConnectionID, p.Args)
 		if err != nil {
@@ -1143,6 +1149,60 @@ func (s *Server) createProposal(tool string, args map[string]any) (string, error
 				"pipeline":   args["pipeline"],
 			}
 			summary = fmt.Sprintf("Run terminal aggregation on %s.%s", database, collection)
+
+		case "copy_collection":
+			targetConnection := argStrDefault(args, "targetConnectionId", connectionID)
+			if targetConnection == "" {
+				targetConnection = connectionID
+			}
+			if _, err := s.writeConnection(targetConnection); err != nil {
+				return "", err
+			}
+			targetDatabase := strings.TrimSpace(argStrDefault(args, "targetDatabase", ""))
+			targetCollection := strings.TrimSpace(argStrDefault(args, "targetCollection", ""))
+			if targetDatabase == "" || targetCollection == "" {
+				return "", fmt.Errorf("targetDatabase and targetCollection are required")
+			}
+			if targetConnection == connectionID && targetDatabase == database && targetCollection == collection {
+				return "", fmt.Errorf("source and target are the same collection")
+			}
+			filter := bson.D{}
+			if raw, ok := argObject(args, "filter"); ok {
+				if filter, err = toBSON(raw); err != nil {
+					return "", err
+				}
+			}
+			count, err = coll.CountDocuments(ctx, filter)
+			if err != nil {
+				return "", err
+			}
+			matches = count
+			cursor, err := coll.Find(ctx, filter, options.Find().SetSort(bson.D{{Key: "_id", Value: 1}}).SetLimit(proposalPreviewMax))
+			if err != nil {
+				return "", err
+			}
+			if err := cursor.All(ctx, &sample); err != nil {
+				_ = cursor.Close(ctx)
+				return "", err
+			}
+			_ = cursor.Close(ctx)
+			rollbackable = false
+			preview = map[string]any{
+				"operation":        "copy_collection",
+				"count":            count,
+				"sourceConnection": connectionID,
+				"sourceDatabase":   database,
+				"sourceCollection": collection,
+				"targetConnection": targetConnection,
+				"targetDatabase":   targetDatabase,
+				"targetCollection": targetCollection,
+				"filter":           args["filter"],
+				"dropTarget":       argBool(args, "dropTarget", false),
+				"copyIndexes":      argBool(args, "copyIndexes", false),
+				"sample":           sample,
+				"rollbackable":     false,
+			}
+			summary = fmt.Sprintf("Copy %d document(s) from %s.%s to %s.%s", count, database, collection, targetDatabase, targetCollection)
 		}
 	}
 	rawPreview, err := toJSON(preview)
@@ -1202,6 +1262,8 @@ func proposalOperation(tool string) string {
 		return "drop_index"
 	case "mongoui_aggregate":
 		return "aggregate"
+	case "mongoui_copy_collection":
+		return "copy_collection"
 	default:
 		return ""
 	}

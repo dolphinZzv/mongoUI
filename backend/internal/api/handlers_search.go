@@ -44,7 +44,12 @@ type searchCollectionResult struct {
 func searchMatchExpr(mode, pattern string) bson.M {
 	input := any("$$kv.k")
 	if mode != "field" {
-		input = bson.M{"$toString": "$$kv.v"}
+		input = bson.M{"$convert": bson.M{
+			"input":   "$$kv.v",
+			"to":      "string",
+			"onError": "",
+			"onNull":  "",
+		}}
 	}
 	return bson.M{
 		"$expr": bson.M{

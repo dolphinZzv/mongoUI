@@ -25,4 +25,13 @@ describe("agent client commands", () => {
   it("rejects unknown commands", async () => {
     await expect(executeAgentCommand("unknown.command")).rejects.toThrow("not available")
   })
+
+  it("lets a page-level handler override and restore the global fallback", async () => {
+    const removeGlobal = registerAgentCommand("context.get", () => ({ page: "global" }))
+    const removePage = registerAgentCommand("context.get", () => ({ page: "collection" }))
+    await expect(executeAgentCommand("context.get")).resolves.toEqual({ page: "collection" })
+    removePage()
+    await expect(executeAgentCommand("context.get")).resolves.toEqual({ page: "global" })
+    removeGlobal()
+  })
 })

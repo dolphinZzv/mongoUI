@@ -1,7 +1,6 @@
 import * as React from "react"
 import {
   AlertCircle,
-  Bot,
   CheckCircle2,
   ChevronDown,
   ChevronRight,
@@ -15,6 +14,7 @@ import {
 } from "lucide-react"
 import { toast } from "sonner"
 
+import { MangoIcon } from "@/components/mango-icon"
 import { Button } from "@/components/ui/button"
 import {
   postAgentCommandResult,
@@ -24,6 +24,7 @@ import {
 import { executeAgentCommand } from "@/lib/agentCommands"
 import { api, isAbortError } from "@/lib/api"
 import { useI18n } from "@/lib/i18n"
+import { renderMarkdown } from "@/lib/markdown"
 import type { AIProposal } from "@/lib/types"
 import { cn } from "@/lib/utils"
 
@@ -245,6 +246,14 @@ export function AgentChatDock({ contextLabel, routeContext }: AgentChatDockProps
   const [busy, setBusy] = React.useState(false)
   const [aiConfigured, setAiConfigured] = React.useState<boolean | null>(null)
   const [busyProposal, setBusyProposal] = React.useState<string | null>(null)
+  const [contextOpen, setContextOpen] = React.useState(false)
+  const [contextLoading, setContextLoading] = React.useState(false)
+  const [connections, setConnections] = React.useState<{ id: string; name: string }[]>([])
+  const [databases, setDatabases] = React.useState<string[]>([])
+  const [collections, setCollections] = React.useState<string[]>([])
+  const [scopeConnection, setScopeConnection] = React.useState("")
+  const [scopeDatabase, setScopeDatabase] = React.useState("")
+  const [scopeCollection, setScopeCollection] = React.useState("")
   const abortRef = React.useRef<AbortController | null>(null)
   const listRef = React.useRef<HTMLDivElement>(null)
 
@@ -548,14 +557,168 @@ export function AgentChatDock({ contextLabel, routeContext }: AgentChatDockProps
     }
   }
 
+  const loadDatabases = React.useCallback(async (connectionId: string) => {
+    setDatabases([])
+    setCollections([])
+    setScopeDatabase("")
+    setScopeCollection("")
+    if (!connectionId) return
+    setContextLoading(true)
+    try {
+      const result = await api.listDatabases(connectionId)
+      setDatabases(result.databases.map((db) => db.name))
+    } catch {
+      setDatabases([])
+    } finally {
+      setContextLoading(false)
+    }
+  }, [])
+
+  const loadCollections = React.useCallback(async (connectionId: string, database: string) => {
+    setCollections([])
+    setScopeCollection("")
+    if (!connectionId || !database) return
+    setContextLoading(true)
+    try {
+      const result = await api.listCollections(connectionId, database)
+      setCollections(result.map((collection) => collection.name))
+    } catch {
+      setCollections([])
+    } finally {
+      setContextLoading(false)
+    }
+  }, [])
+
+  const toggleContextPicker = async () => {
+    const next = !contextOpen
+    setContextOpen(next)
+    if (!next) return
+    const currentConnection =
+      typeof routeContext.connectionId === "string" ? routeContext.connectionId : ""
+    const currentDatabase = typeof routeContext.database === "string" ? routeContext.database : ""
+    const currentCollection =
+      typeof routeContext.collection === "string" ? routeContext.collection : ""
+    setScopeConnection(currentConnection)
+    setScopeDatabase(currentDatabase)
+    setScopeCollection(currentCollection)
+    setContextLoading(true)
+    try {
+      const list = await api.listConnections()
+      setConnections(list.map((item) => ({ id: item.id, name: item.name })))
+    } catch {
+      setConnections([])
+    } finally {
+      setContextLoading(false)
+    }
+    if (currentConnection) {
+      await loadDatabases(currentConnection)
+      if (currentDatabase) {
+        await loadCollections(currentConnection, currentDatabase)
+        setScopeDatabase(currentDatabase)
+        setScopeCollection(currentCollection)
+      }
+    }
+  }
+
+  const openSelectedContext = async () => {
+    if (!scopeConnection) return
+    try {
+      await executeAgentCommand("navigate.open", {
+        connectionId: scopeConnection,
+        ...(scopeDatabase ? { database: scopeDatabase } : {}),
+        ...(scopeCollection ? { collection: scopeCollection } : {}),
+      })
+      setContextOpen(false)
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : t("agentDock.error"))
+    }
+  }
+
   const contextChip = (
-    <span
-      className="bg-muted text-muted-foreground max-w-[240px] truncate rounded-full px-2 py-0.5 font-mono text-[10px]"
-      title={contextLabel}
+    <button
+      type="button"
+      onClick={() => void toggleContextPicker()}
+      className="bg-muted text-muted-foreground hover:text-foreground flex max-w-[240px] items-center gap-1 truncate rounded-full px-2 py-0.5 font-mono text-[10px]"
+      title={t("agentDock.selectContext")}
     >
-      {contextLabel}
-    </span>
+      <span className="truncate">{contextLabel}</span>
+      <ChevronDown className="size-2.5 shrink-0" />
+    </button>
   )
+
+  const contextPicker = contextOpen ? (
+    <div className="bg-popover text-popover-foreground absolute bottom-full left-0 z-50 mb-1 w-72 space-y-2 rounded-md border p-3 shadow-lg">
+      <div className="text-xs font-medium">{t("agentDock.selectContext")}</div>
+      <label className="block space-y-1 text-[11px]">
+        <span className="text-muted-foreground">{t("agentDock.connection")}</span>
+        <select
+          value={scopeConnection}
+          onChange={(event) => {
+            const id = event.target.value
+            setScopeConnection(id)
+            void loadDatabases(id)
+          }}
+          className="border-input bg-background w-full rounded border px-2 py-1 text-xs"
+        >
+          <option value="">—</option>
+          {connections.map((connection) => (
+            <option key={connection.id} value={connection.id}>
+              {connection.name}
+            </option>
+          ))}
+        </select>
+      </label>
+      <label className="block space-y-1 text-[11px]">
+        <span className="text-muted-foreground">{t("agentDock.database")}</span>
+        <select
+          value={scopeDatabase}
+          disabled={!scopeConnection || contextLoading}
+          onChange={(event) => {
+            const database = event.target.value
+            setScopeDatabase(database)
+            void loadCollections(scopeConnection, database)
+          }}
+          className="border-input bg-background w-full rounded border px-2 py-1 text-xs"
+        >
+          <option value="">—</option>
+          {databases.map((database) => (
+            <option key={database} value={database}>
+              {database}
+            </option>
+          ))}
+        </select>
+      </label>
+      <label className="block space-y-1 text-[11px]">
+        <span className="text-muted-foreground">{t("agentDock.collection")}</span>
+        <select
+          value={scopeCollection}
+          disabled={!scopeDatabase || contextLoading}
+          onChange={(event) => setScopeCollection(event.target.value)}
+          className="border-input bg-background w-full rounded border px-2 py-1 text-xs"
+        >
+          <option value="">—</option>
+          {collections.map((collection) => (
+            <option key={collection} value={collection}>
+              {collection}
+            </option>
+          ))}
+        </select>
+      </label>
+      <div className="flex justify-end gap-1.5">
+        <Button variant="ghost" size="sm" className="h-7 px-2 text-xs" onClick={() => setContextOpen(false)}>
+          {t("common.cancel")}
+        </Button>
+        <Button
+          size="sm"
+          className="h-7 px-2 text-xs"
+          disabled={!scopeConnection || contextLoading}
+          onClick={() => void openSelectedContext()}
+        >
+          {t("agentDock.open")}
+        </Button>
+      </div>
+    </div>
+  ) : null
 
   const onComposerKeyDown = (event: React.KeyboardEvent<HTMLTextAreaElement>) => {
     if (event.key === "Enter" && !event.shiftKey) {
@@ -576,9 +739,12 @@ export function AgentChatDock({ contextLabel, routeContext }: AgentChatDockProps
         {open ? (
           <>
             <div className="flex shrink-0 items-center gap-2 border-b px-3 py-2">
-              <Bot className="text-primary size-4 shrink-0" />
+              <MangoIcon className="size-4 shrink-0" />
               <span className="text-sm font-medium">{t("agentDock.title")}</span>
-              {contextChip}
+              <span className="relative">
+                {contextChip}
+                {contextPicker}
+              </span>
               <span className="ml-auto flex items-center gap-1">
                 <Button
                   variant="ghost"
@@ -638,7 +804,14 @@ export function AgentChatDock({ contextLabel, routeContext }: AgentChatDockProps
                       </div>
                     ) : null}
                     {message.content ? (
-                      <div className="break-words whitespace-pre-wrap">{message.content}</div>
+                      message.role === "assistant" ? (
+                        <div
+                          className="break-words [&_a]:text-primary [&_a]:underline [&_blockquote]:border-l-2 [&_blockquote]:pl-2 [&_blockquote]:text-muted-foreground [&_code]:bg-background/70 [&_code]:rounded [&_code]:px-1 [&_code]:py-0.5 [&_code]:font-mono [&_code]:text-[11px] [&_h1]:mb-1 [&_h1]:text-sm [&_h1]:font-semibold [&_h2]:mb-1 [&_h2]:text-xs [&_h2]:font-semibold [&_h3]:mb-1 [&_h3]:text-xs [&_h3]:font-semibold [&_hr]:my-2 [&_li]:my-0.5 [&_ol]:my-1 [&_ol]:list-decimal [&_ol]:pl-4 [&_p]:my-1 [&_pre]:my-1.5 [&_pre]:max-h-48 [&_pre]:overflow-auto [&_pre]:rounded [&_pre]:bg-background/70 [&_pre]:p-2 [&_pre]:font-mono [&_pre]:text-[10px] [&_pre_code]:bg-transparent [&_pre_code]:p-0 [&_table]:my-1.5 [&_table]:w-full [&_table]:border-collapse [&_table]:text-[11px] [&_td]:border [&_td]:px-1.5 [&_td]:py-0.5 [&_th]:border [&_th]:px-1.5 [&_th]:py-0.5 [&_th]:text-left [&_ul]:my-1 [&_ul]:list-disc [&_ul]:pl-4"
+                          dangerouslySetInnerHTML={{ __html: renderMarkdown(message.content) }}
+                        />
+                      ) : (
+                        <div className="break-words whitespace-pre-wrap">{message.content}</div>
+                      )
                     ) : null}
                     {message.role === "assistant" && !message.content && !message.error && busy ? (
                       <span className="text-muted-foreground flex items-center gap-1.5">
@@ -691,7 +864,7 @@ export function AgentChatDock({ contextLabel, routeContext }: AgentChatDockProps
               void send()
             }}
           >
-            <Bot className="text-primary ml-1.5 size-4 shrink-0" />
+            <MangoIcon className="ml-1.5 size-4 shrink-0" />
             <input
               value={input}
               onChange={(event) => setInput(event.target.value)}
@@ -700,7 +873,10 @@ export function AgentChatDock({ contextLabel, routeContext }: AgentChatDockProps
               spellCheck={false}
               className="min-w-0 flex-1 bg-transparent px-1 py-1.5 text-xs outline-none"
             />
-            {contextChip}
+            <span className="relative">
+              {contextChip}
+              {contextPicker}
+            </span>
             <Button
               type="button"
               variant="ghost"

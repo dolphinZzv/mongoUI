@@ -10,10 +10,11 @@ export type AgentCommandHandler = (
   args: Record<string, unknown>,
 ) => unknown | Promise<unknown>
 
-const handlers = new Map<string, AgentCommandHandler>()
+const handlers = new Map<string, AgentCommandHandler[]>()
 
 export const AGENT_CLIENT_COMMANDS = [
   "context.get",
+  "navigate.open",
   "filter.apply",
   "filter.append",
   "query.run",
@@ -26,21 +27,28 @@ export function registerAgentCommand(
   name: string,
   handler: AgentCommandHandler,
 ): () => void {
-  handlers.set(name, handler)
+  const stack = handlers.get(name) ?? []
+  stack.push(handler)
+  handlers.set(name, stack)
   return () => {
-    if (handlers.get(name) === handler) handlers.delete(name)
+    const current = handlers.get(name)
+    if (!current) return
+    const index = current.lastIndexOf(handler)
+    if (index >= 0) current.splice(index, 1)
+    if (current.length === 0) handlers.delete(name)
   }
 }
 
 export function hasAgentCommand(name: string): boolean {
-  return handlers.has(name)
+  return (handlers.get(name)?.length ?? 0) > 0
 }
 
 export async function executeAgentCommand(
   name: string,
   args: Record<string, unknown> = {},
 ): Promise<unknown> {
-  const handler = handlers.get(name)
+  const stack = handlers.get(name)
+  const handler = stack?.[stack.length - 1]
   if (!handler) {
     throw new Error(`Command is not available on the current page: ${name}`)
   }

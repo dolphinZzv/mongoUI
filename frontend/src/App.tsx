@@ -16,6 +16,7 @@ import { Toaster } from "@/components/ui/sonner"
 import { TooltipProvider } from "@/components/ui/tooltip"
 import { useAgentTools } from "@/hooks/useAgentTools"
 import { api } from "@/lib/api"
+import { registerAgentCommand } from "@/lib/agentCommands"
 import { useI18n } from "@/lib/i18n"
 import { DOCS_QUERY_DEFAULTS, useRouter, type DocsQueryState } from "@/lib/router"
 import { normalizeChartConfig } from "@/lib/chart"
@@ -386,6 +387,64 @@ export default function App() {
         : selection.kind === "dashboard"
           ? "Dashboard"
           : "MongoUI"
+
+  React.useEffect(() => {
+    const cleanups = [
+      registerAgentCommand("context.get", () => ({
+        ...agentRouteContext,
+        connectionName: selectedConnection?.name,
+        readOnly: Boolean(selectedConnection?.readOnly),
+      })),
+      registerAgentCommand("navigate.open", async (args) => {
+        const connectionId =
+          typeof args.connectionId === "string" ? args.connectionId.trim() : ""
+        const database = typeof args.database === "string" ? args.database.trim() : ""
+        const collection = typeof args.collection === "string" ? args.collection.trim() : ""
+        const tab = typeof args.tab === "string" && args.tab ? args.tab : undefined
+        if (connectionId && database && collection) {
+          const rawFilter = args.filter
+          const filter =
+            rawFilter === undefined
+              ? undefined
+              : typeof rawFilter === "string"
+                ? rawFilter
+                : JSON.stringify(rawFilter, null, 2)
+          navigate(
+            { kind: "collection", connectionId, database, collection },
+            tab,
+            filter !== undefined
+              ? { docs: { ...DOCS_QUERY_DEFAULTS, filter } }
+              : undefined,
+          )
+          setSidebarOpen(false)
+          return {
+            opened: true,
+            selection: { kind: "collection", connectionId, database, collection },
+            tab: tab ?? "documents",
+          }
+        }
+        if (connectionId) {
+          navigate({ kind: "connection", connectionId })
+          setSidebarOpen(false)
+          return { opened: true, selection: { kind: "connection", connectionId } }
+        }
+        if (args.page === "dashboard") {
+          navigate({ kind: "dashboard" })
+          return { opened: true, selection: { kind: "dashboard" } }
+        }
+        if (args.page === "welcome") {
+          navigate({ kind: "welcome" })
+          return { opened: true, selection: { kind: "welcome" } }
+        }
+        throw new Error(
+          "navigate.open requires connectionId (and database + collection to open a collection)",
+        )
+      }),
+    ]
+    return () => {
+      for (const cleanup of cleanups) cleanup()
+    }
+  }, [agentRouteContext, selectedConnection, navigate])
 
 
   // Record the active collection (with its tab and documents query) as an open

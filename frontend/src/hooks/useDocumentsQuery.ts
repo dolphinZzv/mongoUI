@@ -64,7 +64,7 @@ export interface DocumentsQuery {
     includeTotal?: boolean
     after?: unknown
     before?: unknown
-  }) => Promise<void>
+  }) => Promise<FindResult | null>
   cancelLoad: () => void
   clearFilter: () => void
   clearSort: () => void
@@ -142,7 +142,7 @@ export function useDocumentsQuery({
         projectionObj = projectionText.trim() ? JSON.parse(projectionText) : undefined
       } catch (err) {
         toast.error(err instanceof Error ? err.message : t("docs.invalidJson"))
-        return
+        return null
       }
 
       setLoading(true)
@@ -171,23 +171,26 @@ export function useDocumentsQuery({
           },
           controller.signal,
         )
-        if (seq !== requestSeqRef.current) return
+        if (seq !== requestSeqRef.current) return null
         let total = res.total
         if (typeof total === "number") {
           totalRef.current = { key: queryKey, total }
         } else if (totalRef.current?.key === queryKey) {
           total = totalRef.current.total
         }
-        setResult(total === undefined ? res : { ...res, total })
+        const nextResult = total === undefined ? res : { ...res, total }
+        setResult(nextResult)
         setAppliedQuery(queryKey)
         setSkip(res.skip)
         onLoaded?.()
         if (nextSkip === 0 && filterText.trim() && filterText.trim() !== "{}") {
           pushRecent(filterText.trim())
         }
+        return nextResult
       } catch (err) {
-        if (isAbortError(err) || seq !== requestSeqRef.current) return
+        if (isAbortError(err) || seq !== requestSeqRef.current) return null
         setError(err instanceof Error ? err.message : t("docs.queryFailed"))
+        return null
       } finally {
         if (seq === requestSeqRef.current) setLoading(false)
       }

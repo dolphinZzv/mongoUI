@@ -13,7 +13,7 @@ ARG APP_VERSION=dev
 RUN VITE_APP_VERSION="${APP_VERSION#v}" pnpm run build
 
 # --- Backend build ----------------------------------------------------------
-FROM golang:1.27-alpine AS backend
+FROM golang:1.27.5-alpine AS backend
 WORKDIR /src/backend
 COPY backend/go.mod backend/go.sum ./
 RUN go mod download

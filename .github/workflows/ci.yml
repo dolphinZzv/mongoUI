@@ -295,8 +295,11 @@ jobs:
             echo "::error::binary grew past 15.2 MB ($binary bytes) — trim before merging"
             exit 1
           fi
-          if [ "$ui" -gt 390000 ]; then
-            echo "::error::embedded UI grew past 390 KB ($ui bytes) — keep assets gzipped / trim the bundle"
+          # JSON tree previews, rich renderer dialogs and batch cell actions
+          # added a few KB of reachable UI code. Keep a small buffer above the
+          # current ~389 KB payload so the guard still catches real regressions.
+          if [ "$ui" -gt 400000 ]; then
+            echo "::error::embedded UI grew past 400 KB ($ui bytes) — keep assets gzipped / trim the bundle"
             exit 1
           fi
 

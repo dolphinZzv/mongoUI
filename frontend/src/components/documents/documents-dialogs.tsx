@@ -21,7 +21,7 @@ import { Input } from "@/components/ui/input"
 import { useI18n } from "@/lib/i18n"
 import { prettyJSON } from "@/lib/mongo"
 import type { ChartConfig } from "@/lib/chart"
-import type { ColumnDictionaryEntry } from "@/lib/columnPrefs"
+import type { ColumnDictionaryEntry, ColumnRender } from "@/lib/columnPrefs"
 import type { ExplainRequest, MongoDocument } from "@/lib/types"
 
 const ChartDialog = React.lazy(() =>
@@ -63,6 +63,7 @@ interface DocumentsDialogsProps {
   onReload: () => void
 
   valuePreview: { column: string; value: unknown } | null
+  valuePreviewRenderer?: ColumnRender
   onValuePreviewChange: (value: { column: string; value: unknown } | null) => void
   onValuePreviewQuery?: (condition: Record<string, unknown>, mode: "add" | "only") => void
 
@@ -141,6 +142,7 @@ export function DocumentsDialogs({
   projection,
   onReload,
   valuePreview,
+  valuePreviewRenderer,
   onValuePreviewChange,
   onValuePreviewQuery,
   dictionaryColumn,
@@ -211,6 +213,7 @@ export function DocumentsDialogs({
         }}
         column={valuePreview?.column ?? ""}
         value={valuePreview?.value}
+        renderer={valuePreviewRenderer}
         onQuery={
           onValuePreviewQuery
             ? (condition, mode) => {

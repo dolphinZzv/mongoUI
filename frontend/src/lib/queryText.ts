@@ -159,18 +159,32 @@ export function toFindJS(collection: string, options: QueryTextOptions): string 
   return chain
 }
 
-/** Renders a document as a mongosh `insertOne(...)` statement. */
-export function toInsertJS(collection: string, document: unknown): string {
-  const target = /^[A-Za-z_$][A-Za-z0-9_$]*$/.test(collection)
+function collectionTarget(collection: string): string {
+  return /^[A-Za-z_$][A-Za-z0-9_$]*$/.test(collection)
     ? `db.${collection}`
     : `db.getCollection(${JSON.stringify(collection)})`
+}
+
+/** Renders a document as a mongosh `insertOne(...)` statement. */
+export function toInsertJS(collection: string, document: unknown): string {
   let body = "{}"
   try {
     body = JSON.stringify(document, null, 2) ?? "{}"
   } catch {
     body = String(document)
   }
-  return `${target}.insertOne(${body})`
+  return `${collectionTarget(collection)}.insertOne(${body})`
+}
+
+/** Renders several documents as a mongosh `insertMany([...])` statement. */
+export function toInsertManyJS(collection: string, documents: unknown[]): string {
+  let body = "[]"
+  try {
+    body = JSON.stringify(documents, null, 2) ?? "[]"
+  } catch {
+    body = String(documents)
+  }
+  return `${collectionTarget(collection)}.insertMany(${body})`
 }
 
 /** Renders an aggregation pipeline as a mongosh `db.<collection>.aggregate(...)`. */

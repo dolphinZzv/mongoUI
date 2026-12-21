@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest"
 
-import { qrCodeData } from "@/lib/qr"
+import { qrCodeData, qrSvgMarkup } from "@/lib/qr"
 
 describe("qrCodeData", () => {
   it("builds a module path for short and unicode values", () => {
@@ -9,6 +9,7 @@ describe("qrCodeData", () => {
     expect(short?.size).toBeGreaterThanOrEqual(21)
     expect(short?.path).toMatch(/^M\d+ \d+h1v1h-1z/)
     expect(qrCodeData("你好，MongoUI")).not.toBeNull()
+    expect(qrSvgMarkup("hello")).toContain("<svg")
   })
 
   it("returns null for empty or unsupported values", () => {

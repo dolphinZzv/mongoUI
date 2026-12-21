@@ -390,6 +390,11 @@ export function ResultTable({
         }}
         column={valuePreview?.column ?? ""}
         value={valuePreview?.value}
+        renderer={
+          valuePreview
+            ? columnRenderMode(renderers, dictionaries, valuePreview.column)
+            : "default"
+        }
       />
     </>
   )

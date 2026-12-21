@@ -11,7 +11,7 @@ import type { ColumnDictionaryEntry, ColumnRender } from "@/lib/columnPrefs"
 import { sanitizeHtml } from "@/lib/htmlSanitize"
 import { inlineDraft, parseInlineDraft } from "@/lib/inlineEdit"
 import { qrCodeData } from "@/lib/qr"
-import { toInsertJS } from "@/lib/queryText"
+import { toInsertJS, toInsertManyJS } from "@/lib/queryText"
 import { classForType, formatValue, prettyJSON, valueType } from "@/lib/mongo"
 import { useI18n } from "@/lib/i18n"
 import { cn } from "@/lib/utils"
@@ -169,7 +169,13 @@ export function CellValue({
         style={colorStyle}
         title={text}
         onMouseDown={(event) => event.stopPropagation()}
-        onClick={(event) => event.stopPropagation()}
+        onClick={(event) => {
+          event.stopPropagation()
+          if (onExpand) {
+            event.preventDefault()
+            onExpand()
+          }
+        }}
         onDoubleClick={(event) => event.stopPropagation()}
       >
         {display}
@@ -184,7 +190,10 @@ export function CellValue({
         style={colorStyle}
         title={text}
         onMouseDown={(event) => event.stopPropagation()}
-        onClick={(event) => event.stopPropagation()}
+        onClick={(event) => {
+          event.stopPropagation()
+          onExpand?.()
+        }}
         onDoubleClick={(event) => event.stopPropagation()}
       >
         <img
@@ -205,7 +214,14 @@ export function CellValue({
         style={colorStyle}
         title={text}
         onClick={(event) => {
-          if ((event.target as HTMLElement).closest("a")) event.stopPropagation()
+          if ((event.target as HTMLElement).closest("a")) {
+            event.stopPropagation()
+            return
+          }
+          if (onExpand) {
+            event.stopPropagation()
+            onExpand()
+          }
         }}
         onDoubleClick={(event) => {
           if ((event.target as HTMLElement).closest("a")) event.stopPropagation()
@@ -225,7 +241,10 @@ export function CellValue({
         style={colorStyle}
         title={text}
         onMouseDown={(event) => event.stopPropagation()}
-        onClick={(event) => event.stopPropagation()}
+        onClick={(event) => {
+          event.stopPropagation()
+          onExpand?.()
+        }}
         onDoubleClick={(event) => event.stopPropagation()}
       >
         <svg
@@ -376,6 +395,8 @@ interface CellContextMenuProps {
   document: MongoDocument
   /** Collection name used by the copy-as-insert snippet. */
   collection: string
+  /** Selected documents when the right-clicked row belongs to a multi-selection. */
+  selectedDocuments?: MongoDocument[]
   onCopy: (text: string) => void
   onEdit?: () => void
   /** Hide this column from the table (restore from the columns picker). */
@@ -392,6 +413,7 @@ export function CellContextMenu({
   value,
   document,
   collection,
+  selectedDocuments,
   onCopy,
   onEdit,
   onHide,
@@ -415,14 +437,51 @@ export function CellContextMenu({
 
   const item =
     "hover:bg-accent/50 flex w-full items-center rounded px-2 py-1.5 text-left text-sm"
+  const batchDocuments =
+    selectedDocuments &&
+    selectedDocuments.length > 1 &&
+    selectedDocuments.includes(document)
+      ? selectedDocuments
+      : []
 
   return (
     <div
       ref={menuRef}
       data-cell-menu
       style={{ top: position.top, left: position.left }}
-      className="bg-popover text-popover-foreground fixed z-50 min-w-44 rounded-md border p-1 shadow-md"
+      className="bg-popover text-popover-foreground fixed z-50 min-w-56 max-w-80 rounded-md border p-1 shadow-md"
     >
+      {batchDocuments.length > 1 ? (
+        <>
+          <div className="text-muted-foreground px-2 py-1 text-[11px] font-medium">
+            {t("docs.batchActions", { count: batchDocuments.length })}
+          </div>
+          <button
+            type="button"
+            onClick={() => onCopy(toInsertManyJS(collection, batchDocuments))}
+            className={item}
+          >
+            {t("docs.copySelectedInsertMany")}
+          </button>
+          <button
+            type="button"
+            onClick={() =>
+              onCopy(prettyJSON(batchDocuments.filter((doc) => "_id" in doc).map((doc) => doc._id)))
+            }
+            className={item}
+          >
+            {t("docs.copySelectedIds")}
+          </button>
+          <button
+            type="button"
+            onClick={() => onCopy(prettyJSON(batchDocuments.map((doc) => doc[column])))}
+            className={item}
+          >
+            {t("docs.copySelectedColumn")}
+          </button>
+          <div className="bg-border -mx-1 my-1 h-px" />
+        </>
+      ) : null}
       {onQuery ? (
         <>
           <button
@@ -431,13 +490,6 @@ export function CellContextMenu({
             className={item}
           >
             {t("docs.filterByValue")}
-          </button>
-          <button
-            type="button"
-            onClick={() => onQuery(filterByValue(column, value), "add")}
-            className={item}
-          >
-            {t("docs.appendFilter")}
           </button>
           <button
             type="button"

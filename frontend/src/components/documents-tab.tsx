@@ -37,6 +37,7 @@ import { useDocumentsShortcuts } from "@/hooks/useDocumentsShortcuts"
 import { togglePinnedQuery, usePinnedQueries } from "@/lib/pinnedQueries"
 import {
   columnPrefsKey,
+  columnRenderMode,
   readColumnPrefs,
   writeColumnPrefs,
   type ColumnPrefs,
@@ -1016,8 +1017,18 @@ export function DocumentsTab({
     setUpdateOpen(true)
   }
 
+  const selectedDocuments = React.useMemo(() => {
+    if (selected.size === 0) return []
+    return documents.filter((doc) => {
+      const id = documentId(doc)
+      return id !== null && selected.has(id)
+    })
+  }, [documents, selected])
   const cellDoc = cellMenu ? documents[cellMenu.row] : undefined
   const cellValue = cellDoc && cellMenu ? cellDoc[cellMenu.column] : undefined
+  const valuePreviewRenderer = valuePreview
+    ? columnRenderMode(prefs.renderers, prefs.dictionaries, valuePreview.column)
+    : "default"
 
   return (
     <div ref={rootRef} className="flex h-full min-h-0 flex-col">
@@ -1369,6 +1380,7 @@ export function DocumentsTab({
           value={cellValue}
           document={cellDoc}
           collection={collection}
+          selectedDocuments={selectedDocuments}
           onCopy={copyCellMenu}
           onQuery={applyCellQuery}
           onHide={() => {
@@ -1408,6 +1420,7 @@ export function DocumentsTab({
         projection={projection}
         onReload={() => void load({ skip: 0 })}
         valuePreview={valuePreview}
+        valuePreviewRenderer={valuePreviewRenderer}
         onValuePreviewChange={setValuePreview}
         onValuePreviewQuery={applyCellQuery}
         dictionaryColumn={dictionaryColumn}

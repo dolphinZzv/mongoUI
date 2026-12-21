@@ -57,3 +57,17 @@ export function qrCodeData(value: unknown, errorCorrection: "L" | "M" | "Q" | "H
   cache.set(key, result)
   return result
 }
+
+/** Standalone SVG markup for downloading the QR code for a value. */
+export function qrSvgMarkup(value: unknown): string | null {
+  const qr = qrCodeData(value)
+  if (!qr) return null
+  const quiet = 4
+  const extent = qr.size + quiet * 2
+  return (
+    `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${-quiet} ${-quiet} ${extent} ${extent}" ` +
+    `width="${extent * 4}" height="${extent * 4}" shape-rendering="crispEdges">` +
+    `<rect x="${-quiet}" y="${-quiet}" width="${extent}" height="${extent}" fill="#fff"/>` +
+    `<path d="${qr.path}" fill="#000"/></svg>`
+  )
+}

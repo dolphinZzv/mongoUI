@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest"
 
-import { toAggregateJS, toFindJS, toInsertJS, toSQL } from "@/lib/queryText"
+import { toAggregateJS, toFindJS, toInsertJS, toInsertManyJS, toSQL } from "@/lib/queryText"
 
 describe("query text exporters", () => {
   it("renders SQL filters, projection, sort and pagination", () => {
@@ -38,5 +38,11 @@ describe("query text exporters", () => {
       'db.users.insertOne({\n  "_id": 1,\n  "name": "a"\n})',
     )
     expect(toInsertJS("my-coll", { a: 1 })).toContain('db.getCollection("my-coll").insertOne(')
+    expect(toInsertManyJS("users", [{ _id: 1 }, { _id: 2 }])).toContain(
+      "db.users.insertMany(",
+    )
+    expect(toInsertManyJS("my-coll", [{ a: 1 }])).toContain(
+      'db.getCollection("my-coll").insertMany(',
+    )
   })
 })

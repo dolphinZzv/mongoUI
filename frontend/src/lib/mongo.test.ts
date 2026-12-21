@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest"
 import {
   classForType,
   collectColumns,
+  collectFieldTypes,
   documentId,
   formatBytes,
   formatValue,
@@ -43,6 +44,21 @@ describe("mongo helpers", () => {
     expect(documentId({ _id: 1 })).toBe("1")
     expect(documentId({ name: "x" })).toBeNull()
     expect(prettyJSON({ a: 1 })).toBe('{\n  "a": 1\n}')
+    expect(
+      collectFieldTypes([
+        {
+          profile: { city: "Shanghai", address: { zip: "200000" } },
+          items: [{ name: "a" }, { name: "b" }],
+        },
+      ]),
+    ).toEqual({
+      profile: "object",
+      "profile.city": "string",
+      "profile.address": "object",
+      "profile.address.zip": "string",
+      items: "array",
+      "items.name": "string",
+    })
   })
 
   it("formats bytes and type classes", () => {

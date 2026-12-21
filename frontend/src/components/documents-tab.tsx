@@ -46,7 +46,13 @@ import { newViewId, readViews, viewsKey, writeViews, type SavedView } from "@/li
 import { toFindJS, toSQL } from "@/lib/queryText"
 import { useI18n } from "@/lib/i18n"
 import { copyToClipboard } from "@/lib/clipboard"
-import { collectColumns, documentId, jsonSizeBytes, prettyJSON, valueType } from "@/lib/mongo"
+import {
+  collectColumns,
+  collectFieldTypes,
+  documentId,
+  jsonSizeBytes,
+  prettyJSON,
+} from "@/lib/mongo"
 import type { ChartShareState, DocsQueryState } from "@/lib/router"
 import {
   isTemporalColumn,
@@ -343,21 +349,9 @@ export function DocumentsTab({
   const { dragging, dragMovedRef, onRowMouseDown, onRowMouseEnter, onRowMouseUp } =
     useRowRangeSelection({ documents, selected, setSelected })
 
-  // Infer a BSON type per field from the current page so the query builder can
-  // offer typed value inputs (ObjectId, date, bool, number).
-  const fieldTypes = React.useMemo(() => {
-    const types: Record<string, string> = {}
-    for (const column of allColumns) {
-      for (const doc of documents) {
-        const value = doc[column]
-        if (value !== null && value !== undefined) {
-          types[column] = valueType(value)
-          break
-        }
-      }
-    }
-    return types
-  }, [allColumns, documents])
+  // Infer BSON types for top-level and nested fields from the current page so
+  // the query builder and MQL completion can offer typed subdocument paths.
+  const fieldTypes = React.useMemo(() => collectFieldTypes(documents), [documents])
 
   // MQL completion should cover the whole collection, not only the current
   // page. Schema sampling is best-effort: a failure leaves page fields usable.
@@ -386,8 +380,8 @@ export function DocumentsTab({
   }, [connectionId, database, collection])
 
   const mqlFields = React.useMemo(
-    () => Array.from(new Set([...allColumns, ...schemaMQLFields])),
-    [allColumns, schemaMQLFields],
+    () => Array.from(new Set([...allColumns, ...Object.keys(fieldTypes), ...schemaMQLFields])),
+    [allColumns, fieldTypes, schemaMQLFields],
   )
   const mqlFieldTypes = React.useMemo(
     () => ({ ...schemaMQLTypes, ...fieldTypes }),

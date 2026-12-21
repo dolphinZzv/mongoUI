@@ -323,7 +323,108 @@ type fieldStat struct {
 	Types map[string]int `json:"types"`
 }
 
-// collectionSchema samples documents and summarises top-level field types.
+const (
+	schemaMaxFields = 500
+	schemaMaxDepth  = 6
+)
+
+// collectFieldStats walks sampled documents recursively and records dotted
+// paths for nested subdocuments (including documents inside arrays). Each path
+// is counted at most once per sampled document so coverage stays meaningful.
+func collectFieldStats(docs []bson.Raw) map[string]*fieldStat {
+	stats := map[string]*fieldStat{}
+	for _, doc := range docs {
+		seen := map[string]bool{}
+		collectDocumentFieldStats(doc, "", stats, seen, 0)
+	}
+	return stats
+}
+
+func collectDocumentFieldStats(
+	doc bson.Raw,
+	prefix string,
+	stats map[string]*fieldStat,
+	seen map[string]bool,
+	depth int,
+) {
+	if depth > schemaMaxDepth {
+		return
+	}
+	elems, err := doc.Elements()
+	if err != nil {
+		return
+	}
+	for _, e := range elems {
+		key := e.Key()
+		if key == "" {
+			continue
+		}
+		name := key
+		if prefix != "" {
+			name = prefix + "." + key
+		}
+		recordFieldStat(name, e.Value().Type.String(), stats, seen)
+		if depth < schemaMaxDepth {
+			collectNestedFieldStats(e.Value(), name, stats, seen, depth+1)
+		}
+	}
+}
+
+func collectNestedFieldStats(
+	value bson.RawValue,
+	prefix string,
+	stats map[string]*fieldStat,
+	seen map[string]bool,
+	depth int,
+) {
+	if depth > schemaMaxDepth {
+		return
+	}
+	if nested, ok := value.DocumentOK(); ok {
+		collectDocumentFieldStats(nested, prefix, stats, seen, depth)
+		return
+	}
+	arr, ok := value.ArrayOK()
+	if !ok {
+		return
+	}
+	elems, err := arr.Elements()
+	if err != nil {
+		return
+	}
+	for _, elem := range elems {
+		if nested, ok := elem.Value().DocumentOK(); ok {
+			collectDocumentFieldStats(nested, prefix, stats, seen, depth)
+		} else if _, ok := elem.Value().ArrayOK(); ok {
+			collectNestedFieldStats(elem.Value(), prefix, stats, seen, depth)
+		}
+	}
+}
+
+func recordFieldStat(
+	name string,
+	typ string,
+	stats map[string]*fieldStat,
+	seen map[string]bool,
+) {
+	st, ok := stats[name]
+	if !ok {
+		if len(stats) >= schemaMaxFields {
+			return
+		}
+		st = &fieldStat{Name: name, Types: map[string]int{}}
+		stats[name] = st
+	}
+	if seen[name] {
+		return
+	}
+	seen[name] = true
+	st.Count++
+	st.Types[typ]++
+}
+
+// collectionSchema samples documents and summarises top-level and nested field
+// types using dotted paths for subdocuments.
 func (a *API) collectionSchema(w http.ResponseWriter, r *http.Request) {
 	coll, err := a.dbCollection(r)
 	if err != nil {
@@ -346,23 +447,7 @@ func (a *API) collectionSchema(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	stats := map[string]*fieldStat{}
-	for _, doc := range docs {
-		elems, err := doc.Elements()
-		if err != nil {
-			continue
-		}
-		for _, e := range elems {
-			key := e.Key()
-			st, ok := stats[key]
-			if !ok {
-				st = &fieldStat{Name: key, Types: map[string]int{}}
-				stats[key] = st
-			}
-			st.Count++
-			st.Types[e.Value().Type.String()]++
-		}
-	}
+	stats := collectFieldStats(docs)
 
 	fields := make([]*fieldStat, 0, len(stats))
 	for _, st := range stats {

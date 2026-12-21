@@ -74,9 +74,15 @@ export function SchemaTab({ connectionId, database, collection }: SchemaTabProps
             ) : null}
             {schema?.fields.map((field) => {
               const coverage = sampled > 0 ? Math.round((field.count / sampled) * 100) : 0
+              const depth = field.name.split(".").length - 1
               return (
                 <TableRow key={field.name}>
-                  <TableCell className="font-mono text-xs font-medium">{field.name}</TableCell>
+                  <TableCell
+                    className="font-mono text-xs font-medium"
+                    style={depth > 0 ? { paddingLeft: `${12 + depth * 14}px` } : undefined}
+                  >
+                    {field.name}
+                  </TableCell>
                   <TableCell>
                     <div className="flex items-center gap-2">
                       <div className="bg-muted h-1.5 w-24 overflow-hidden rounded-full">

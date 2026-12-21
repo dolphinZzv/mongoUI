@@ -131,6 +131,41 @@ export function collectColumns(documents: MongoDocument[]): string[] {
   return columns
 }
 
+/**
+ * Collect dotted field paths and their first non-null BSON type from a page of
+ * documents, including nested subdocuments and documents inside arrays.
+ */
+export function collectFieldTypes(
+  documents: MongoDocument[],
+  maxDepth = 4,
+  maxFields = 500,
+): Record<string, string> {
+  const types: Record<string, string> = {}
+  const record = (path: string, value: unknown) => {
+    if (path in types || value === null || value === undefined) return
+    if (Object.keys(types).length >= maxFields) return
+    types[path] = valueType(value)
+  }
+  const walkDoc = (doc: Record<string, unknown>, prefix: string, depth: number) => {
+    for (const [key, value] of Object.entries(doc)) {
+      const path = prefix ? `${prefix}.${key}` : key
+      record(path, value)
+      if (depth >= maxDepth || Object.keys(types).length >= maxFields) continue
+      if (valueType(value) === "object") {
+        walkDoc(value as Record<string, unknown>, path, depth + 1)
+      } else if (Array.isArray(value)) {
+        for (const item of value) {
+          if (valueType(item) === "object") {
+            walkDoc(item as Record<string, unknown>, path, depth + 1)
+          }
+        }
+      }
+    }
+  }
+  for (const doc of documents) walkDoc(doc, "", 0)
+  return types
+}
+
 export function formatBytes(bytes: number): string {
   if (!Number.isFinite(bytes) || bytes <= 0) return "0 B"
   const units = ["B", "KB", "MB", "GB", "TB"]

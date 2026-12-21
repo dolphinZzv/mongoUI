@@ -6,7 +6,7 @@ DATA    ?= data
 MONGO   ?= mongodb://127.0.0.1:27017
 VERSION ?= $(shell git describe --tags --always --dirty 2>/dev/null || echo dev)
 
-.PHONY: help install build frontend backend gen run dev dev-backend dev-frontend test fmt vet tidy clean docker-mongo sync-version
+.PHONY: help install build frontend backend gen run dev dev-backend dev-frontend test test-unit test-e2e check-fast check fmt fmt-check vet tidy clean docker-mongo seed install-hooks sync-version
 
 help: ## Show available targets
 	@grep -E '^[a-zA-Z_-]+:.*?## .*$$' $(MAKEFILE_LIST) | \
@@ -49,8 +49,24 @@ dev-frontend: ## Run the Vite dev server
 test: ## Run Go tests
 	cd backend && go test ./...
 
+test-unit: ## Run fast unit tests without MongoDB
+	cd backend && MONGOUI_TEST_MONGO_URI= go test ./...
+	cd frontend && pnpm run typecheck && pnpm run test
+
+test-e2e: ## Run Playwright E2E tests (requires MongoDB)
+	cd frontend && pnpm run test:e2e
+
+check-fast: ## Run gofmt check, Go vet/unit tests, and frontend typecheck/unit tests
+	./scripts/check-fast.sh
+
+check: check-fast ## Run fast checks plus the production front-end build
+	cd frontend && pnpm run build
+
 fmt: ## Format Go sources
 	cd backend && gofmt -w .
+
+fmt-check: ## Check Go formatting without modifying files
+	@test -z "$$(gofmt -l backend)" || (echo "gofmt required; run make fmt" >&2; exit 1)
 
 vet: ## Run go vet
 	cd backend && go vet ./...
@@ -64,3 +80,11 @@ clean: ## Remove build artifacts
 
 docker-mongo: ## Start a disposable MongoDB for local development
 	docker run --rm -d --name mongoui-mongo -p 27017:27017 mongo:8
+
+seed: ## Seed demo collections into a local MongoDB (MONGO=...)
+	cd backend && go run ./cmd/seed -uri "$(MONGO)"
+
+install-hooks: ## Install the repository pre-commit hook
+	mkdir -p .git/hooks
+	cp .githooks/pre-commit .git/hooks/pre-commit
+	chmod +x .git/hooks/pre-commit

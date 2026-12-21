@@ -135,10 +135,11 @@ make dev-frontend
 
 打开 <http://localhost:5173>。
 
-### 本地 MongoDB
+### 本地 MongoDB 与演示数据
 
 ```bash
 make docker-mongo   # docker run -p 27017:27017 mongo:8
+make seed           # 写入 mongoui_demo 演示集合（users / orders / events）
 ```
 
 ## 安装
@@ -585,16 +586,19 @@ mongoUI
 ## 开发与发布
 
 ```bash
-make help        # 查看所有命令
-make install     # 安装前端依赖（pnpm）
-make build       # 构建单文件二进制
-make test        # 运行后端单元测试
-make vet         # go vet
-make fmt         # gofmt
-make clean       # 清理构建产物
+make help          # 查看所有命令
+make install       # 安装前端依赖（pnpm）
+make build         # 构建单文件二进制
+make check-fast    # gofmt + go vet/单测 + 前端 typecheck/单测（日常提交前）
+make check         # check-fast + 前端生产构建
+make test-unit     # 跳过 MongoDB 集成测试的快速单测
+make test-e2e      # Playwright E2E（需要本地 MongoDB）
+make seed          # 写入演示数据到本地 MongoDB
+make install-hooks # 安装 pre-commit 钩子
+make clean         # 清理构建产物
 ```
 
-**CI**（`.github/workflows/ci.yml`）在 push / PR 时：校验 `go mod tidy`、`go vet`、`go test -race`（上传覆盖率）、前端 `tsc --noEmit` + `vite build`，并构建单文件二进制做冒烟检查（`/api/health` 返回 `uiEmbedded:true`、首页可访问）。
+**CI**（`.github/workflows/ci.yml`）按改动路径拆分快速/慢速任务：后端 unit/vet、带 MongoDB 的集成测试与覆盖率、前端 typecheck/单测/构建，以及嵌入式二进制与 Docker 冒烟检查。PR 默认跳过 E2E 和 Docker，添加 `run-e2e` / `run-docker` / `full-ci` 标签即可触发；PR 也会上传 `mongoui-pr-<sha>` 快照二进制产物。`main`、tag、nightly 定时任务和手动触发会跑完整检查。依赖漏洞扫描独立在 **Security** workflow 中按周运行。
 
 **Release**（`.github/workflows/release.yml` + `.goreleaser.yaml`）在推送 `v*` tag 时触发 GoReleaser：先构建并嵌入前端，再交叉编译 linux / macOS / Windows（amd64、arm64），生成归档、`checksums.txt` 与 changelog，发布到 GitHub Releases；同时构建并推送 Docker 镜像到 GHCR。
 

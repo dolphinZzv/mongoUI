@@ -5,6 +5,9 @@ on:
     branches: ["main", "master"]
     tags: ["v*"]
   pull_request:
+  schedule:
+    # Nightly full suite (including E2E and Docker smoke tests).
+    - cron: "41 3 * * *"
   workflow_dispatch:
 
 permissions:
@@ -15,27 +18,113 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  backend:
-    name: Backend (vet + test)
+  changes:
+    name: Detect changed areas
     runs-on: ubuntu-24.04
-    services:
-      mongo:
-        # MongoDB 8.0 crashes on the kernel currently used by GitHub runners
-        # (SERVER-121912). The integration tests only need the generic driver
-        # API, so use 7.x until an 8.x image includes the tcmalloc fix.
-        image: mongo:7
-        ports:
-          - 27017:27017
-        # Wait until mongod accepts connections before running the job; the
-        # integration tests otherwise fail with "connection refused" on a slow
-        # runner.
-        options: >-
-          --health-cmd "mongosh --quiet --eval 'db.runCommand({ ping: 1 }).ok'"
-          --health-interval 2s
-          --health-timeout 5s
-          --health-retries 30
+    outputs:
+      backend: ${{ steps.filter.outputs.backend }}
+      frontend: ${{ steps.filter.outputs.frontend }}
+      e2e: ${{ steps.filter.outputs.e2e }}
+      binary: ${{ steps.filter.outputs.binary }}
+      docker: ${{ steps.filter.outputs.docker }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      - id: filter
+        shell: bash
+        run: |
+          set -euo pipefail
+          backend=false
+          frontend=false
+          e2e=false
+          binary=false
+          docker=false
+
+          if [[ "${GITHUB_EVENT_NAME}" == "workflow_dispatch" || "${GITHUB_EVENT_NAME}" == "schedule" || "${GITHUB_REF_TYPE}" == "tag" ]]; then
+            backend=true
+            frontend=true
+            e2e=true
+            binary=true
+            docker=true
+          else
+            if [[ "${GITHUB_EVENT_NAME}" == "pull_request" ]]; then
+              base="${{ github.event.pull_request.base.sha }}"
+              head="HEAD"
+            else
+              base="${{ github.event.before }}"
+              head="${{ github.sha }}"
+              if [[ -z "$base" || "$base" =~ ^0+$ ]]; then
+                base="HEAD~1"
+              fi
+            fi
+            files="$(git diff --name-only "$base" "$head" 2>/dev/null || true)"
+            if [[ -z "$files" ]]; then
+              # No diff (e.g. force push / shallow edge case): be conservative.
+              backend=true
+              frontend=true
+              e2e=true
+              binary=true
+              docker=true
+            else
+              while IFS= read -r file; do
+                [[ -z "$file" ]] && continue
+                case "$file" in
+                  backend/*|go.work|go.work.sum)
+                    backend=true
+                    e2e=true
+                    binary=true
+                    docker=true
+                    ;;
+                  frontend/*)
+                    frontend=true
+                    e2e=true
+                    binary=true
+                    docker=true
+                    ;;
+                  Dockerfile|docker-compose.yml)
+                    backend=true
+                    e2e=true
+                    binary=true
+                    docker=true
+                    ;;
+                  scripts/*|Makefile|.goreleaser.yaml|mise.toml)
+                    backend=true
+                    frontend=true
+                    e2e=true
+                    binary=true
+                    docker=true
+                    ;;
+                  .github/*)
+                    backend=true
+                    frontend=true
+                    e2e=true
+                    binary=true
+                    docker=true
+                    ;;
+                  *)
+                    # Docs / templates / unrelated files do not trigger heavy jobs.
+                    ;;
+                esac
+              done <<< "$files"
+            fi
+          fi
+
+          echo "backend=$backend" >> "$GITHUB_OUTPUT"
+          echo "frontend=$frontend" >> "$GITHUB_OUTPUT"
+          echo "e2e=$e2e" >> "$GITHUB_OUTPUT"
+          echo "binary=$binary" >> "$GITHUB_OUTPUT"
+          echo "docker=$docker" >> "$GITHUB_OUTPUT"
+
+  backend-fast:
+    name: Backend fast (tidy + vet + unit)
+    needs: changes
+    if: needs.changes.outputs.backend == 'true'
+    runs-on: ubuntu-24.04
     env:
-      MONGOUI_TEST_MONGO_URI: mongodb://127.0.0.1:27017
+      # Keep integration tests skipped for the fast feedback job.
+      MONGOUI_TEST_MONGO_URI: ""
     defaults:
       run:
         working-directory: backend
@@ -58,10 +147,45 @@ jobs:
       - name: Vet
         run: go vet ./...
 
-      - name: govulncheck
-        run: |
-          go install golang.org/x/vuln/cmd/govulncheck@latest
-          "$(go env GOPATH)/bin/govulncheck" ./...
+      - name: Unit tests
+        run: go test ./...
+
+  backend:
+    name: Backend (integration + coverage)
+    needs: changes
+    if: needs.changes.outputs.backend == 'true'
+    runs-on: ubuntu-24.04
+    services:
+      mongo:
+        # MongoDB 8.0 crashes on the kernel currently used by GitHub runners
+        # (SERVER-121912). The integration tests only need the generic driver
+        # API, so use 7.x until an 8.x image includes the tcmalloc fix.
+        image: mongo:7
+        ports:
+          - 27017:27017
+        # Wait until mongod accepts connections before starting the job; the
+        # integration tests otherwise fail with "connection refused" on a slow
+        # runner.
+        options: >-
+          --health-cmd "mongosh --quiet --eval 'db.runCommand({ ping: 1 }).ok'"
+          --health-interval 2s
+          --health-timeout 5s
+          --health-retries 30
+    env:
+      MONGOUI_TEST_MONGO_URI: mongodb://127.0.0.1:27017
+    defaults:
+      run:
+        working-directory: backend
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-go@v7
+        with:
+          go-version: "1.27.5"
+          cache-dependency-path: backend/go.sum
+
+      - name: Download modules
+        run: go mod download
 
       - name: Wait for MongoDB
         run: |
@@ -93,7 +217,9 @@ jobs:
           if-no-files-found: ignore
 
   frontend:
-    name: Frontend (typecheck + build)
+    name: Frontend (typecheck + test + build)
+    needs: changes
+    if: needs.changes.outputs.frontend == 'true'
     runs-on: ubuntu-24.04
     defaults:
       run:
@@ -152,6 +278,13 @@ jobs:
 
   e2e:
     name: E2E (Playwright + Mongo)
+    needs: changes
+    if: |
+      needs.changes.outputs.e2e == 'true' && (
+        github.event_name != 'pull_request' ||
+        contains(github.event.pull_request.labels.*.name, 'run-e2e') ||
+        contains(github.event.pull_request.labels.*.name, 'full-ci')
+      )
     runs-on: ubuntu-24.04
     timeout-minutes: 25
     services:
@@ -216,8 +349,14 @@ jobs:
 
   embedded-binary:
     name: Build self-contained binary
+    needs: [changes, backend-fast, backend, frontend]
+    if: |
+      always() &&
+      needs.changes.outputs.binary == 'true' &&
+      (needs.backend-fast.result == 'success' || needs.backend-fast.result == 'skipped') &&
+      (needs.backend.result == 'success' || needs.backend.result == 'skipped') &&
+      (needs.frontend.result == 'success' || needs.frontend.result == 'skipped')
     runs-on: ubuntu-24.04
-    needs: [backend, frontend]
     steps:
       - uses: actions/checkout@v7
 
@@ -244,6 +383,7 @@ jobs:
           sh -n scripts/install.sh
           sh -n scripts/build.sh
           sh -n scripts/dev.sh
+          bash -n scripts/check-fast.sh
 
       - name: Show version
         run: ./bin/mongoui -version
@@ -310,8 +450,23 @@ jobs:
           path: bin/mongoui
           if-no-files-found: error
 
+      - name: Upload PR snapshot
+        if: github.event_name == 'pull_request'
+        uses: actions/upload-artifact@v7
+        with:
+          name: mongoui-pr-${{ github.sha }}
+          path: bin/mongoui
+          if-no-files-found: error
+
   docker:
     name: Docker image (build + smoke)
+    needs: changes
+    if: |
+      needs.changes.outputs.docker == 'true' && (
+        github.event_name != 'pull_request' ||
+        contains(github.event.pull_request.labels.*.name, 'run-docker') ||
+        contains(github.event.pull_request.labels.*.name, 'full-ci')
+      )
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v7

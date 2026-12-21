@@ -1,0 +1,48 @@
+name: Security
+
+on:
+  schedule:
+    # Weekly vulnerability scan; keeps PR feedback fast without skipping checks.
+    - cron: "17 3 * * 1"
+  workflow_dispatch:
+  push:
+    branches: ["main", "master"]
+    paths:
+      - backend/go.mod
+      - backend/go.sum
+      - .github/workflows/security.yml
+
+permissions:
+  contents: read
+
+jobs:
+  govulncheck:
+    name: Go vulnerability scan
+    runs-on: ubuntu-24.04
+    defaults:
+      run:
+        working-directory: backend
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-go@v7
+        with:
+          go-version: "1.27.5"
+          cache-dependency-path: backend/go.sum
+
+      - name: Cache govulncheck tool
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/go/bin/govulncheck
+            ~/go/pkg/mod
+          key: govulncheck-${{ runner.os }}-${{ hashFiles('backend/go.sum') }}
+
+      - name: Install govulncheck
+        run: |
+          if [ ! -x "$(go env GOPATH)/bin/govulncheck" ]; then
+            go install golang.org/x/vuln/cmd/govulncheck@latest
+          fi
+
+      - name: Scan
+        run: '"$(go env GOPATH)/bin/govulncheck" ./...'

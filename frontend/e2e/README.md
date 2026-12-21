@@ -19,7 +19,10 @@ cd frontend
 pnpm test:e2e
 ```
 
-The same suite runs in CI with a MongoDB service container. Locally the Mongo
-instance may contain many unrelated databases; the test navigates directly to
-the seeded collection, but a very busy shared server can still make the
-collection view slow.
+The same suite runs in CI with a MongoDB service container. On pull requests
+E2E is opt-in: add the `run-e2e` (or `full-ci`) label to run it. It also runs on
+pushes to `main`, release tags, nightly schedule and manual workflow dispatch.
+
+Locally the Mongo instance may contain many unrelated databases; the test
+navigates directly to the seeded collection, but a very busy shared server can
+still make the collection view slow.

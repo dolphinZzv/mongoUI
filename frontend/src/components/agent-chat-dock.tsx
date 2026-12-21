@@ -728,7 +728,12 @@ export function AgentChatDock({ contextLabel, routeContext }: AgentChatDockProps
   }
 
   return (
-    <div className="pointer-events-none fixed inset-x-0 bottom-3 z-40 flex justify-center px-3">
+    <div
+      className={cn(
+        "pointer-events-none fixed inset-x-0 z-40 flex justify-center px-3",
+        routeContext.page === "collection" ? "bottom-16" : "bottom-3",
+      )}
+    >
       <div
         data-agent-dock
         className={cn(

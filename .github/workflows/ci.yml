@@ -428,11 +428,11 @@ jobs:
           binary=$(wc -c < bin/mongoui)
           ui=$(du -sb backend/web/dist | cut -f1)
           echo "binary: $binary bytes; embedded UI: $ui bytes"
-          # The collaboration release (dashboards, lock screen, database users)
-          # added a few KB of reachable code and translations. Keep ~200 KB of
-          # headroom so the guard still catches meaningful regressions.
-          if [ "$binary" -gt 15200000 ]; then
-            echo "::error::binary grew past 15.2 MB ($binary bytes) — trim before merging"
+          # The built-in agent runtime and embedded UI now bring the stripped
+          # binary to ~15.2 MB. Keep a small buffer while still catching
+          # meaningful regressions.
+          if [ "$binary" -gt 15500000 ]; then
+            echo "::error::binary grew past 15.5 MB ($binary bytes) — trim before merging"
             exit 1
           fi
           # JSON tree previews, rich renderer dialogs, batch cell actions and

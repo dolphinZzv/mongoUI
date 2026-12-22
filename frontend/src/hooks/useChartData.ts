@@ -1,6 +1,7 @@
 import * as React from "react"
 
 import { api, isAbortError } from "@/lib/api"
+import { fetchChartProbe } from "@/lib/chartProbeCache"
 import {
   buildChartPipeline,
   isDateOperatorUnsupported,
@@ -43,6 +44,7 @@ export function useChartData({
   const [rawDocs, setRawDocs] = React.useState<MongoDocument[] | null>(null)
   const [rawTotal, setRawTotal] = React.useState<number | null>(null)
   const [probeDocs, setProbeDocs] = React.useState<MongoDocument[]>([])
+  const [probeReady, setProbeReady] = React.useState(false)
   const [loading, setLoading] = React.useState(false)
   const [error, setError] = React.useState<string | null>(null)
   // Set when the server rejects $dateTrunc (< MongoDB 5.0); the pipeline is
@@ -96,21 +98,24 @@ export function useChartData({
   // A lightweight sample of the filtered result keeps the field pickers useful
   // even when the current page does not contain a field.
   React.useEffect(() => {
-    if (!serverMode) return
-    const controller = new AbortController()
-    void api
-      .find(
-        connectionId!,
-        database!,
-        collection!,
-        { filter: filter ?? {}, limit: 50 },
-        controller.signal,
-      )
-      .then((res) => {
-        if (!controller.signal.aborted) setProbeDocs(res.documents)
+    if (!serverMode) {
+      setProbeDocs([])
+      setProbeReady(true)
+      return
+    }
+    let cancelled = false
+    setProbeReady(false)
+    void fetchChartProbe(connectionId!, database!, collection!, filter)
+      .then((documents) => {
+        if (!cancelled) setProbeDocs(documents)
       })
       .catch(() => undefined)
-    return () => controller.abort()
+      .finally(() => {
+        if (!cancelled) setProbeReady(true)
+      })
+    return () => {
+      cancelled = true
+    }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [serverMode, connectionId, database, collection, JSON.stringify(filter)])
 
@@ -133,7 +138,7 @@ export function useChartData({
   })
 
   React.useEffect(() => {
-    if (!serverMode || !config.x || !filterValid) return
+    if (!serverMode || !config.x || !filterValid || !probeReady) return
     const controller = new AbortController()
     setLoading(true)
     setError(null)
@@ -184,7 +189,7 @@ export function useChartData({
     })()
     return () => controller.abort()
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [fetchKey, serverMode])
+  }, [fetchKey, serverMode, probeReady])
 
   React.useEffect(() => {
     if (!serverMode || config.refreshInterval <= 0) return

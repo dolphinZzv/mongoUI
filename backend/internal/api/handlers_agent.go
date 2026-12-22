@@ -21,15 +21,21 @@ import (
 )
 
 const (
-	agentMaxMessage    = 4000
-	agentTurnTimeout   = 110 * time.Second
-	agentCommandWait   = 30 * time.Second
-	agentHistoryWindow = 48
+	agentMaxMessage     = 4000
+	agentTurnTimeout    = 110 * time.Second
+	agentCommandWait    = 30 * time.Second
+	agentHandoffTimeout = 45 * time.Second
+	agentHistoryWindow  = 48
 )
 
 type agentChatInput struct {
 	ConversationID string         `json:"conversationId"`
 	Message        string         `json:"message"`
+	Context        map[string]any `json:"context"`
+}
+
+type agentHandoffInput struct {
+	ConversationID string         `json:"conversationId"`
 	Context        map[string]any `json:"context"`
 }
 
@@ -224,10 +230,29 @@ func (a *API) agentChat(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(http.StatusOK)
 	writeAgentEvent(w, flusher, agent.Event{Type: "conversation", ID: session.ID})
 
-	history := session.History()
-	history = append(history, ai.ChatMessage{Role: "user", Content: in.Message})
 	ctx, cancel := context.WithTimeout(r.Context(), agentTurnTimeout)
 	defer cancel()
+	history := session.History()
+	autoHandoff, handoffMessages, handoffChars := cfg.HandoffConfig()
+	if autoHandoff && agent.ShouldHandoff(history, handoffMessages, handoffChars) {
+		writeAgentEvent(w, flusher, agent.Event{Type: "status", Status: "handoff"})
+		summaryCtx, summaryCancel := context.WithTimeout(ctx, agentHandoffTimeout)
+		summary, fallback := agent.SummarizeHandoff(summaryCtx, cfg, history, in.Context, cfg.SystemPrompt, nil)
+		summaryCancel()
+		compacted := agent.HandoffMessages(summary)
+		session.SetHistory(compacted)
+		if cfg.ChatHistoryMode == "server" {
+			a.agentManager.UpdateHistory(session.ID, owner, compacted)
+		}
+		writeAgentEvent(w, flusher, agent.Event{
+			Type:     "handoff",
+			Reason:   "auto",
+			Content:  summary,
+			Fallback: fallback,
+		})
+		history = compacted
+	}
+	history = append(history, ai.ChatMessage{Role: "user", Content: in.Message})
 
 	clientCommand := func(ctx context.Context, id, command string, args map[string]any) (string, error) {
 		if command == "js.eval" && !cfg.AllowAgentJS {
@@ -277,6 +302,68 @@ func (a *API) agentChat(w http.ResponseWriter, r *http.Request) {
 	if runErr != nil {
 		writeAgentEvent(w, flusher, agent.Event{Type: "error", Error: runErr.Error()})
 	}
+}
+
+func (a *API) agentHandoff(w http.ResponseWriter, r *http.Request) {
+	var in agentHandoffInput
+	if err := decodeJSON(r, &in); err != nil {
+		badRequest(w, err)
+		return
+	}
+	in.ConversationID = strings.TrimSpace(in.ConversationID)
+	if in.ConversationID == "" {
+		badRequest(w, errors.New("conversationId is required"))
+		return
+	}
+	owner := a.aiUserKey(r)
+	cfg, err := a.settings.GetAI(owner)
+	if err != nil {
+		serverError(w, err)
+		return
+	}
+	if err := validateAIConfig(cfg); err != nil {
+		fail(w, http.StatusServiceUnavailable, err)
+		return
+	}
+	session, found := a.agentManager.Get(in.ConversationID, owner)
+	if !found {
+		// A server-saved conversation may not be loaded into memory yet (for
+		// example after a restart). Load it through GetOrCreate if it exists.
+		if _, saved := a.agentManager.GetConversation(in.ConversationID, owner); !saved {
+			fail(w, http.StatusNotFound, errors.New("conversation not found"))
+			return
+		}
+		session, err = a.agentManager.GetOrCreate(in.ConversationID, owner)
+		if err != nil {
+			fail(w, http.StatusForbidden, err)
+			return
+		}
+	}
+	session.RunMu.Lock()
+	defer session.RunMu.Unlock()
+	if in.Context != nil {
+		session.SetContext(in.Context)
+	}
+	history := session.History()
+	if len(history) == 0 {
+		badRequest(w, errors.New("conversation has no history to hand off"))
+		return
+	}
+	ctx, cancel := context.WithTimeout(r.Context(), agentHandoffTimeout)
+	defer cancel()
+	summary, fallback := agent.SummarizeHandoff(ctx, cfg, history, session.Context(), cfg.SystemPrompt, nil)
+	compacted := agent.HandoffMessages(summary)
+	session.SetHistory(compacted)
+	if cfg.ChatHistoryMode == "server" {
+		a.agentManager.UpdateHistory(session.ID, owner, compacted)
+	}
+	ok(w, map[string]any{
+		"summary":        summary,
+		"fallback":       fallback,
+		"compacted":      true,
+		"messagesBefore": len(history),
+		"messagesAfter":  len(compacted),
+	})
 }
 
 func (a *API) agentCommandResult(w http.ResponseWriter, r *http.Request) {

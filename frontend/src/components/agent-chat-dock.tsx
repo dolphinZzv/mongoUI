@@ -1,6 +1,7 @@
 import * as React from "react"
 import {
   AlertCircle,
+  ArrowRightLeft,
   CheckCircle2,
   ChevronDown,
   ChevronRight,
@@ -21,6 +22,7 @@ import { toast } from "sonner"
 import { MangoIcon } from "@/components/mango-icon"
 import { Button } from "@/components/ui/button"
 import {
+  handoffAgentChat,
   postAgentCommandResult,
   streamAgentChat,
   type AgentStreamEvent,
@@ -42,7 +44,7 @@ type StepStatus = "running" | "ok" | "error"
 
 interface AgentStep {
   id: string
-  kind: "tool" | "client" | "proposal"
+  kind: "tool" | "client" | "proposal" | "handoff"
   name?: string
   command?: string
   args?: unknown
@@ -50,6 +52,9 @@ interface AgentStep {
   error?: string
   status: StepStatus
   proposal?: AIProposal
+  summary?: string
+  reason?: string
+  fallback?: boolean
 }
 
 interface ChatMessage {
@@ -143,8 +148,43 @@ function AgentStepView({
   busyProposal: string | null
 }) {
   const { t } = useI18n()
-  const [open, setOpen] = React.useState(step.kind === "proposal" || step.status === "error")
+  const [open, setOpen] = React.useState(
+    step.kind === "proposal" || step.kind === "handoff" || step.status === "error",
+  )
   const proposal = step.proposal
+  if (step.kind === "handoff") {
+    return (
+      <div className="rounded-md border border-emerald-500/30 bg-emerald-500/5 text-xs">
+        <button
+          type="button"
+          onClick={() => setOpen((value) => !value)}
+          className="flex w-full items-center gap-2 px-2 py-1.5 text-left"
+        >
+          {open ? (
+            <ChevronDown className="size-3.5 shrink-0" />
+          ) : (
+            <ChevronRight className="size-3.5 shrink-0" />
+          )}
+          <ArrowRightLeft className="size-3.5 shrink-0 text-emerald-600 dark:text-emerald-400" />
+          <span className="min-w-0 flex-1 truncate font-medium">
+            {step.reason === "auto" ? t("agentDock.handoffAuto") : t("agentDock.handoffManual")}
+          </span>
+          <StepIcon status={step.status} />
+        </button>
+        {open ? (
+          <div className="space-y-1 border-t px-2 py-2">
+            {step.fallback ? (
+              <p className="text-amber-600 dark:text-amber-400">{t("agentDock.handoffFallback")}</p>
+            ) : null}
+            <div
+              className="scrollbar-thin max-h-64 overflow-auto break-words [&_code]:bg-background/70 [&_code]:rounded [&_code]:px-1 [&_code]:py-0.5 [&_code]:font-mono [&_code]:text-[10px] [&_h1]:mb-1 [&_h1]:text-xs [&_h1]:font-semibold [&_h2]:mb-1 [&_h2]:text-xs [&_h2]:font-semibold [&_h3]:mb-1 [&_h3]:text-[11px] [&_h3]:font-semibold [&_li]:my-0.5 [&_ol]:my-1 [&_ol]:list-decimal [&_ol]:pl-4 [&_p]:my-1 [&_pre]:my-1 [&_pre]:max-h-32 [&_pre]:overflow-auto [&_pre]:rounded [&_pre]:bg-background/70 [&_pre]:p-1.5 [&_pre]:font-mono [&_pre]:text-[10px] [&_pre_code]:bg-transparent [&_pre_code]:p-0 [&_ul]:my-1 [&_ul]:list-disc [&_ul]:pl-4"
+              dangerouslySetInnerHTML={{ __html: renderMarkdown(step.summary ?? "") }}
+            />
+          </div>
+        ) : null}
+      </div>
+    )
+  }
   const label =
     step.kind === "client"
       ? `${t("agentDock.clientCommand")}: ${step.command ?? ""}`
@@ -269,6 +309,7 @@ export function AgentChatDock({ contextLabel, routeContext }: AgentChatDockProps
   conversationIdRef.current = conversationId
   const [input, setInput] = React.useState("")
   const [busy, setBusy] = React.useState(false)
+  const [statusText, setStatusText] = React.useState("")
   const [aiConfigured, setAiConfigured] = React.useState<boolean | null>(null)
   const [allowAgentJS, setAllowAgentJS] = React.useState(false)
   const [allowAgentScript, setAllowAgentScript] = React.useState(false)
@@ -697,6 +738,26 @@ export function AgentChatDock({ contextLabel, routeContext }: AgentChatDockProps
             ],
           }))
           break
+        case "status":
+          if (event.status === "handoff") setStatusText(t("agentDock.handoffRunning"))
+          else if (event.status === "thinking") setStatusText("")
+          break
+        case "handoff":
+          updateAssistant(assistantId, (message) => ({
+            ...message,
+            steps: [
+              ...(message.steps ?? []),
+              {
+                id: event.id ?? uid("handoff"),
+                kind: "handoff",
+                status: "ok",
+                summary: event.content ?? "",
+                reason: event.reason ?? "auto",
+                fallback: Boolean(event.fallback),
+              },
+            ],
+          }))
+          break
         case "assistant":
           updateAssistant(assistantId, (message) => ({
             ...message,
@@ -717,9 +778,56 @@ export function AgentChatDock({ contextLabel, routeContext }: AgentChatDockProps
     [executeClientCommand, t, updateAssistant, updateStep],
   )
 
+  const triggerHandoff = async () => {
+    if (busy) return
+    const id = conversationIdRef.current
+    if (!id) {
+      toast.error(t("agentDock.handoffEmpty"))
+      return
+    }
+    setBusy(true)
+    setStatusText(t("agentDock.handoffRunning"))
+    try {
+      const result = await handoffAgentChat({
+        conversationId: id,
+        context: { ...routeContextRef.current },
+      })
+      setMessages((prev) => [
+        ...prev,
+        {
+          id: uid("handoff"),
+          role: "assistant",
+          content: "",
+          steps: [
+            {
+              id: uid("handoff-step"),
+              kind: "handoff",
+              status: "ok",
+              summary: result.summary,
+              reason: "manual",
+              fallback: result.fallback,
+            },
+          ],
+        },
+      ])
+      if (result.fallback) toast.warning(t("agentDock.handoffFallback"))
+      else toast.success(t("agentDock.handoffDone"))
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : t("agentDock.error"))
+    } finally {
+      setBusy(false)
+      setStatusText("")
+    }
+  }
+
   const send = async () => {
     const text = input.trim()
     if (!text || busy) return
+    if (text === "/handoff" || text === "/compact" || text === "/交接") {
+      setInput("")
+      await triggerHandoff()
+      return
+    }
     setInput("")
     setOpen(true)
     const userMessage: ChatMessage = { id: uid("user"), role: "user", content: text }
@@ -732,6 +840,7 @@ export function AgentChatDock({ contextLabel, routeContext }: AgentChatDockProps
     }
     setMessages((prev) => [...prev, userMessage, assistantMessage])
     setBusy(true)
+    setStatusText("")
     const controller = new AbortController()
     abortRef.current = controller
     let context = routeContext
@@ -765,6 +874,7 @@ export function AgentChatDock({ contextLabel, routeContext }: AgentChatDockProps
       }
     } finally {
       setBusy(false)
+      setStatusText("")
       abortRef.current = null
     }
   }
@@ -772,6 +882,7 @@ export function AgentChatDock({ contextLabel, routeContext }: AgentChatDockProps
   const stop = () => {
     abortRef.current?.abort()
     setBusy(false)
+    setStatusText("")
   }
 
   const newChat = () => {
@@ -781,6 +892,7 @@ export function AgentChatDock({ contextLabel, routeContext }: AgentChatDockProps
     conversationIdRef.current = null
     setConversationId(null)
     setInput("")
+    setStatusText("")
     setHistoryOpen(false)
   }
 
@@ -1035,6 +1147,16 @@ export function AgentChatDock({ contextLabel, routeContext }: AgentChatDockProps
                 {contextPicker}
               </span>
               <span className="ml-auto flex items-center gap-1">
+                <Button
+                  variant="ghost"
+                  size="icon-sm"
+                  onClick={() => void triggerHandoff()}
+                  disabled={busy || !conversationId}
+                  title={t("agentDock.handoff")}
+                  aria-label={t("agentDock.handoff")}
+                >
+                  <ArrowRightLeft />
+                </Button>
                 {historyMode === "server" ? (
                   <span className="relative">
                     <Button
@@ -1163,7 +1285,7 @@ export function AgentChatDock({ contextLabel, routeContext }: AgentChatDockProps
                     ) : null}
                     {message.role === "assistant" && !message.content && !message.error && busy ? (
                       <span className="text-muted-foreground flex items-center gap-1.5">
-                        <Loader2 className="size-3.5 animate-spin" /> {t("agentDock.thinking")}
+                        <Loader2 className="size-3.5 animate-spin" /> {statusText || t("agentDock.thinking")}
                       </span>
                     ) : null}
                     {message.error ? (
@@ -1230,7 +1352,7 @@ export function AgentChatDock({ contextLabel, routeContext }: AgentChatDockProps
             <input
               value={input}
               onChange={(event) => setInput(event.target.value)}
-              placeholder={busy ? t("agentDock.running") : t("agentDock.placeholder")}
+              placeholder={busy ? statusText || t("agentDock.running") : t("agentDock.placeholder")}
               aria-label={t("agentDock.placeholder")}
               spellCheck={false}
               disabled={busy}

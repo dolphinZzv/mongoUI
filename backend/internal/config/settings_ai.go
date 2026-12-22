@@ -6,6 +6,17 @@ import "strings"
 // single-install deployment still has one BYOK profile.
 const LocalAIUser = "local"
 
+// Defaults and bounds for automatic conversation handoff. These are defaults
+// only; each account can override them in Settings → AI.
+const (
+	DefaultHandoffMessageThreshold = 32
+	DefaultHandoffCharThreshold    = 80_000
+	MinHandoffMessageThreshold     = 4
+	MaxHandoffMessageThreshold     = 500
+	MinHandoffCharThreshold        = 4_000
+	MaxHandoffCharThreshold        = 2_000_000
+)
+
 // aiUserKey normalizes an account ID for the per-user AI settings map. An empty
 // ID means auth is disabled and maps to the shared local profile.
 func aiUserKey(userID string) string {
@@ -19,19 +30,37 @@ func aiUserKey(userID string) string {
 // generation. Settings are stored per account; APIKey and ADKToken are
 // encrypted at rest by Settings.
 type AISettings struct {
-	Provider         string `json:"provider"` // openai | gemini | adk
-	BaseURL          string `json:"baseURL"`
-	Model            string `json:"model"`
-	APIMode          string `json:"apiMode"` // chat | responses (OpenAI only)
-	APIKey           string `json:"apiKey"`
-	ADKEndpoint      string `json:"adkEndpoint"`
-	ADKAppName       string `json:"adkAppName"`
-	ADKUserID        string `json:"adkUserID"`
-	ADKToken         string `json:"adkToken"`
-	SystemPrompt     string `json:"systemPrompt,omitempty"`
-	ChatHistoryMode  string `json:"chatHistoryMode,omitempty"`
-	AllowAgentJS     bool   `json:"allowAgentJS,omitempty"`
-	AllowAgentScript bool   `json:"allowAgentScript,omitempty"`
+	Provider                string `json:"provider"` // openai | gemini | adk
+	BaseURL                 string `json:"baseURL"`
+	Model                   string `json:"model"`
+	APIMode                 string `json:"apiMode"` // chat | responses (OpenAI only)
+	APIKey                  string `json:"apiKey"`
+	ADKEndpoint             string `json:"adkEndpoint"`
+	ADKAppName              string `json:"adkAppName"`
+	ADKUserID               string `json:"adkUserID"`
+	ADKToken                string `json:"adkToken"`
+	SystemPrompt            string `json:"systemPrompt,omitempty"`
+	ChatHistoryMode         string `json:"chatHistoryMode,omitempty"`
+	AllowAgentJS            bool   `json:"allowAgentJS,omitempty"`
+	AllowAgentScript        bool   `json:"allowAgentScript,omitempty"`
+	HandoffMode             string `json:"handoffMode,omitempty"` // auto | manual
+	HandoffMessageThreshold int    `json:"handoffMessageThreshold,omitempty"`
+	HandoffCharThreshold    int    `json:"handoffCharThreshold,omitempty"`
+}
+
+// HandoffConfig returns effective handoff settings, applying defaults for
+// installations whose saved settings predate these fields.
+func (a AISettings) HandoffConfig() (auto bool, messageLimit, charLimit int) {
+	auto = strings.ToLower(strings.TrimSpace(a.HandoffMode)) != "manual"
+	messageLimit = a.HandoffMessageThreshold
+	if messageLimit <= 0 {
+		messageLimit = DefaultHandoffMessageThreshold
+	}
+	charLimit = a.HandoffCharThreshold
+	if charLimit <= 0 {
+		charLimit = DefaultHandoffCharThreshold
+	}
+	return auto, messageLimit, charLimit
 }
 
 // GetAI returns the account's AI settings with credentials decrypted.

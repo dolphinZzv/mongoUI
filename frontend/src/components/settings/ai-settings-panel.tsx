@@ -47,6 +47,9 @@ interface AIFormState {
   chatHistoryMode: "local" | "server"
   allowAgentJS: boolean
   allowAgentScript: boolean
+  handoffMode: "auto" | "manual"
+  handoffMessageThreshold: number
+  handoffCharThreshold: number
 }
 
 const EMPTY_FORM: AIFormState = {
@@ -61,6 +64,9 @@ const EMPTY_FORM: AIFormState = {
   chatHistoryMode: "local",
   allowAgentJS: false,
   allowAgentScript: false,
+  handoffMode: "auto",
+  handoffMessageThreshold: 32,
+  handoffCharThreshold: 80000,
 }
 
 function formFromSettings(settings: AISettings): AIFormState {
@@ -76,6 +82,9 @@ function formFromSettings(settings: AISettings): AIFormState {
     chatHistoryMode: settings.chatHistoryMode === "server" ? "server" : "local",
     allowAgentJS: Boolean(settings.allowAgentJS),
     allowAgentScript: Boolean(settings.allowAgentScript),
+    handoffMode: settings.handoffMode === "manual" ? "manual" : "auto",
+    handoffMessageThreshold: settings.handoffMessageThreshold || 32,
+    handoffCharThreshold: settings.handoffCharThreshold || 80000,
   }
 }
 
@@ -132,6 +141,9 @@ export function AISettingsPanel() {
     chatHistoryMode: form.chatHistoryMode,
     allowAgentJS: form.allowAgentJS,
     allowAgentScript: form.allowAgentScript,
+    handoffMode: form.handoffMode,
+    handoffMessageThreshold: form.handoffMessageThreshold,
+    handoffCharThreshold: form.handoffCharThreshold,
   })
 
   const test = async () => {
@@ -369,6 +381,70 @@ export function AISettingsPanel() {
               </SelectContent>
             </Select>
             <p className="text-muted-foreground text-xs">{t("ai.chatHistoryModeHint")}</p>
+          </div>
+
+          <div className="grid gap-2 rounded-lg border p-3">
+            <div className="flex items-center justify-between gap-3">
+              <div className="space-y-1">
+                <Label htmlFor="ai-handoff-mode">{t("ai.handoffTitle")}</Label>
+                <p className="text-muted-foreground text-xs">{t("ai.handoffModeHint")}</p>
+              </div>
+              <Select
+                value={form.handoffMode}
+                onValueChange={(value) =>
+                  setForm((prev) => ({
+                    ...prev,
+                    handoffMode: value as "auto" | "manual",
+                  }))
+                }
+              >
+                <SelectTrigger id="ai-handoff-mode" className="w-48 shrink-0">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="auto">{t("ai.handoffMode.auto")}</SelectItem>
+                  <SelectItem value="manual">{t("ai.handoffMode.manual")}</SelectItem>
+                </SelectContent>
+              </Select>
+            </div>
+            <div className="grid gap-3 sm:grid-cols-2">
+              <div className="grid gap-1.5">
+                <Label htmlFor="ai-handoff-messages">{t("ai.handoffMessageThreshold")}</Label>
+                <Input
+                  id="ai-handoff-messages"
+                  type="number"
+                  min={4}
+                  max={500}
+                  value={form.handoffMessageThreshold}
+                  onChange={(event) =>
+                    setForm((prev) => ({
+                      ...prev,
+                      handoffMessageThreshold:
+                        event.target.value === "" ? 0 : Number(event.target.value),
+                    }))
+                  }
+                />
+              </div>
+              <div className="grid gap-1.5">
+                <Label htmlFor="ai-handoff-chars">{t("ai.handoffCharThreshold")}</Label>
+                <Input
+                  id="ai-handoff-chars"
+                  type="number"
+                  min={4000}
+                  max={2000000}
+                  step={1000}
+                  value={form.handoffCharThreshold}
+                  onChange={(event) =>
+                    setForm((prev) => ({
+                      ...prev,
+                      handoffCharThreshold:
+                        event.target.value === "" ? 0 : Number(event.target.value),
+                    }))
+                  }
+                />
+              </div>
+            </div>
+            <p className="text-muted-foreground text-xs">{t("ai.handoffThresholdHint")}</p>
           </div>
 
           <div className="grid gap-2 rounded-lg border p-3">

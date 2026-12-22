@@ -10,6 +10,7 @@ import (
 	"strings"
 	"testing"
 
+	"mongoui/internal/ai"
 	"mongoui/internal/config"
 	"mongoui/internal/mcp"
 	"mongoui/internal/mongoclient"
@@ -501,5 +502,220 @@ func TestAgentScriptToolRejectsReadOnlyWrite(t *testing.T) {
 	})
 	if err == nil || !strings.Contains(err.Error(), "read-only") {
 		t.Fatalf("expected read-only error, got %v", err)
+	}
+}
+
+func TestAgentManualHandoffEndpoint(t *testing.T) {
+	t.Setenv("MONGOUI_ALLOW_PRIVATE_AI", "1")
+	fakeAI := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(`{"choices":[{"message":{"content":"## Goal\nContinue finding active users"}}]}`))
+	}))
+	defer fakeAI.Close()
+
+	store, err := config.NewStore(filepath.Join(t.TempDir(), "connections.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	settings := config.NewSettings(config.DefaultMCPSettings())
+	if err := settings.SetAI(config.LocalAIUser, config.AISettings{
+		Provider: "openai",
+		BaseURL:  fakeAI.URL,
+		Model:    "test-model",
+		APIKey:   "test-key",
+		APIMode:  "chat",
+	}); err != nil {
+		t.Fatal(err)
+	}
+	mgr := mongoclient.NewManager()
+	defer mgr.CloseAll()
+	api := New(store, mgr, true, "test", nil, nil, settings)
+	session, err := api.agentManager.GetOrCreate("c1", config.LocalAIUser)
+	if err != nil {
+		t.Fatal(err)
+	}
+	session.SetHistory([]ai.ChatMessage{
+		{Role: "user", Content: "find active users"},
+		{Role: "assistant", Content: "found 3 active users"},
+	})
+	status, env := doJSON(t, api.Router(nil), http.MethodPost, "/api/ai/agent/handoff",
+		`{"conversationId":"c1","context":{"collection":"users"}}`)
+	if status != http.StatusOK {
+		t.Fatalf("handoff status = %d body %#v", status, env)
+	}
+	data := dataOf(t, env)
+	if data["fallback"] != false || !strings.Contains(data["summary"].(string), "active users") {
+		t.Fatalf("unexpected handoff response: %#v", data)
+	}
+	if data["messagesBefore"] != float64(2) || data["messagesAfter"] != float64(2) {
+		t.Fatalf("unexpected handoff counts: %#v", data)
+	}
+	compacted := session.History()
+	if len(compacted) != 2 || !strings.Contains(compacted[0].Content, "active users") {
+		t.Fatalf("session history not compacted: %#v", compacted)
+	}
+
+	empty, err := api.agentManager.GetOrCreate("empty", config.LocalAIUser)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_ = empty
+	status, _ = doJSON(t, api.Router(nil), http.MethodPost, "/api/ai/agent/handoff",
+		`{"conversationId":"empty"}`)
+	if status != http.StatusBadRequest {
+		t.Fatalf("empty handoff status = %d, want 400", status)
+	}
+	status, _ = doJSON(t, api.Router(nil), http.MethodPost, "/api/ai/agent/handoff", `{"conversationId":"missing"}`)
+	if status != http.StatusNotFound {
+		t.Fatalf("missing handoff status = %d, want 404", status)
+	}
+
+	// Server-saved conversations must be handoff-able after a restart even when
+	// they are not present in the in-memory session map yet.
+	api.agentManager.UpdateHistory("saved", config.LocalAIUser, []ai.ChatMessage{
+		{Role: "user", Content: "saved request"},
+		{Role: "assistant", Content: "saved response"},
+	})
+	status, env = doJSON(t, api.Router(nil), http.MethodPost, "/api/ai/agent/handoff",
+		`{"conversationId":"saved"}`)
+	if status != http.StatusOK {
+		t.Fatalf("saved handoff status = %d body %#v", status, env)
+	}
+}
+
+func TestAgentAutoHandoffUsesConfiguredThreshold(t *testing.T) {
+	t.Setenv("MONGOUI_ALLOW_PRIVATE_AI", "1")
+	aiCalls := 0
+	sawHandoffPrompt := false
+	fakeAI := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		aiCalls++
+		var body struct {
+			Messages []struct {
+				Role    string `json:"role"`
+				Content string `json:"content"`
+			} `json:"messages"`
+		}
+		_ = json.NewDecoder(r.Body).Decode(&body)
+		w.Header().Set("Content-Type", "application/json")
+		if len(body.Messages) > 0 && strings.Contains(body.Messages[0].Content, "handoff brief") {
+			sawHandoffPrompt = true
+			_, _ = w.Write([]byte(`{"choices":[{"message":{"content":"## Goal\nResume the migration"}}]}`))
+			return
+		}
+		_, _ = w.Write([]byte(`{"choices":[{"message":{"content":"continued after handoff"}}]}`))
+	}))
+	defer fakeAI.Close()
+
+	store, err := config.NewStore(filepath.Join(t.TempDir(), "connections.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	settings := config.NewSettings(config.DefaultMCPSettings())
+	if err := settings.SetAI(config.LocalAIUser, config.AISettings{
+		Provider:                "openai",
+		BaseURL:                 fakeAI.URL,
+		Model:                   "test-model",
+		APIKey:                  "test-key",
+		APIMode:                 "chat",
+		HandoffMode:             "auto",
+		HandoffMessageThreshold: 4,
+		HandoffCharThreshold:    100000,
+	}); err != nil {
+		t.Fatal(err)
+	}
+	mgr := mongoclient.NewManager()
+	defer mgr.CloseAll()
+	server := mcp.New(store, mgr, "test", settings)
+	api := New(store, mgr, true, "test", nil, nil, settings)
+	api.SetMCP(server)
+	session, err := api.agentManager.GetOrCreate("auto", config.LocalAIUser)
+	if err != nil {
+		t.Fatal(err)
+	}
+	session.SetHistory([]ai.ChatMessage{
+		{Role: "user", Content: "start migration"},
+		{Role: "assistant", Content: "step 1"},
+		{Role: "user", Content: "continue"},
+		{Role: "assistant", Content: "step 2"},
+	})
+	req := httptest.NewRequest(http.MethodPost, "/api/ai/agent/chat",
+		strings.NewReader(`{"conversationId":"auto","message":"finish it","context":{"page":"collection"}}`))
+	req.Header.Set("Content-Type", "application/json")
+	rec := httptest.NewRecorder()
+	api.Router(nil).ServeHTTP(rec, req)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("status = %d body=%s", rec.Code, rec.Body.String())
+	}
+	body := rec.Body.String()
+	if !sawHandoffPrompt {
+		t.Fatal("auto handoff did not call the summarizer")
+	}
+	if !strings.Contains(body, `"type":"handoff"`) || !strings.Contains(body, `"reason":"auto"`) || !strings.Contains(body, "Resume the migration") {
+		t.Fatalf("missing handoff event: %s", body)
+	}
+	if !strings.Contains(body, "continued after handoff") {
+		t.Fatalf("missing final assistant reply: %s", body)
+	}
+	if aiCalls < 2 {
+		t.Fatalf("aiCalls = %d, want >= 2", aiCalls)
+	}
+	compacted := session.History()
+	if len(compacted) > 4 || !strings.Contains(compacted[0].Content, "Resume the migration") {
+		t.Fatalf("session history not compacted after auto handoff: %#v", compacted)
+	}
+}
+
+func TestAgentManualHandoffModeSkipsAutoHandoff(t *testing.T) {
+	t.Setenv("MONGOUI_ALLOW_PRIVATE_AI", "1")
+	fakeAI := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		var body struct {
+			Messages []struct {
+				Content string `json:"content"`
+			} `json:"messages"`
+		}
+		_ = json.NewDecoder(r.Body).Decode(&body)
+		if len(body.Messages) > 0 && strings.Contains(body.Messages[0].Content, "handoff brief") {
+			t.Error("manual mode must not call the summarizer automatically")
+		}
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(`{"choices":[{"message":{"content":"ok"}}]}`))
+	}))
+	defer fakeAI.Close()
+	store, err := config.NewStore(filepath.Join(t.TempDir(), "connections.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	settings := config.NewSettings(config.DefaultMCPSettings())
+	if err := settings.SetAI(config.LocalAIUser, config.AISettings{
+		Provider:                "openai",
+		BaseURL:                 fakeAI.URL,
+		Model:                   "test-model",
+		APIKey:                  "test-key",
+		APIMode:                 "chat",
+		HandoffMode:             "manual",
+		HandoffMessageThreshold: 4,
+		HandoffCharThreshold:    100000,
+	}); err != nil {
+		t.Fatal(err)
+	}
+	mgr := mongoclient.NewManager()
+	defer mgr.CloseAll()
+	api := New(store, mgr, true, "test", nil, nil, settings)
+	api.SetMCP(mcp.New(store, mgr, "test", settings))
+	session, err := api.agentManager.GetOrCreate("manual", config.LocalAIUser)
+	if err != nil {
+		t.Fatal(err)
+	}
+	session.SetHistory(make([]ai.ChatMessage, 4))
+	req := httptest.NewRequest(http.MethodPost, "/api/ai/agent/chat",
+		strings.NewReader(`{"conversationId":"manual","message":"hello"}`))
+	req.Header.Set("Content-Type", "application/json")
+	rec := httptest.NewRecorder()
+	api.Router(nil).ServeHTTP(rec, req)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("status = %d body=%s", rec.Code, rec.Body.String())
+	}
+	if strings.Contains(rec.Body.String(), `"type":"handoff"`) {
+		t.Fatalf("manual mode emitted auto handoff: %s", rec.Body.String())
 	}
 }

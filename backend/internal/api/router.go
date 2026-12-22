@@ -179,6 +179,7 @@ func (a *API) Router(webHandler http.Handler) http.Handler {
 			r.Post("/ai/filter", a.generateAIFilter)
 			r.Post("/ai/fix-mql", a.fixAIFilter)
 			r.Post("/ai/agent/chat", a.agentChat)
+			r.Post("/ai/agent/handoff", a.agentHandoff)
 			r.Post("/ai/agent/command-result", a.agentCommandResult)
 			r.Get("/ai/agent/conversations", a.listAgentConversations)
 			r.Get("/ai/agent/conversations/{id}", a.getAgentConversation)

@@ -10,6 +10,8 @@ export interface AgentStreamEvent {
   error?: string
   content?: string
   status?: string
+  reason?: string
+  fallback?: boolean
   proposal?: unknown
 }
 
@@ -103,4 +105,31 @@ export async function postAgentCommandResult(input: {
     if (res.status === 401) window.dispatchEvent(new Event("mongoui-unauthorized"))
     throw new Error(await errorMessage(res))
   }
+}
+
+export interface AgentHandoffResult {
+  summary: string
+  fallback: boolean
+  compacted: boolean
+  messagesBefore: number
+  messagesAfter: number
+}
+
+/** Manually compact the current conversation into a handoff brief. */
+export async function handoffAgentChat(input: {
+  conversationId: string
+  context?: Record<string, unknown>
+}): Promise<AgentHandoffResult> {
+  const res = await fetch("/api/ai/agent/handoff", {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+    },
+    body: JSON.stringify(input),
+  })
+  if (!res.ok) {
+    if (res.status === 401) window.dispatchEvent(new Event("mongoui-unauthorized"))
+    throw new Error(await errorMessage(res))
+  }
+  return (await res.json()) as AgentHandoffResult
 }

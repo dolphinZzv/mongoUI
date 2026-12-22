@@ -25,37 +25,43 @@ const (
 )
 
 type aiSettingsView struct {
-	Provider         string `json:"provider"`
-	BaseURL          string `json:"baseURL"`
-	Model            string `json:"model"`
-	APIMode          string `json:"apiMode"`
-	ADKEndpoint      string `json:"adkEndpoint"`
-	ADKAppName       string `json:"adkAppName"`
-	ADKUserID        string `json:"adkUserID"`
-	SystemPrompt     string `json:"systemPrompt"`
-	ChatHistoryMode  string `json:"chatHistoryMode"`
-	AllowAgentJS     bool   `json:"allowAgentJS"`
-	AllowAgentScript bool   `json:"allowAgentScript"`
-	HasAPIKey        bool   `json:"hasAPIKey"`
-	HasADKToken      bool   `json:"hasADKToken"`
+	Provider                string `json:"provider"`
+	BaseURL                 string `json:"baseURL"`
+	Model                   string `json:"model"`
+	APIMode                 string `json:"apiMode"`
+	ADKEndpoint             string `json:"adkEndpoint"`
+	ADKAppName              string `json:"adkAppName"`
+	ADKUserID               string `json:"adkUserID"`
+	SystemPrompt            string `json:"systemPrompt"`
+	ChatHistoryMode         string `json:"chatHistoryMode"`
+	AllowAgentJS            bool   `json:"allowAgentJS"`
+	AllowAgentScript        bool   `json:"allowAgentScript"`
+	HandoffMode             string `json:"handoffMode"`
+	HandoffMessageThreshold int    `json:"handoffMessageThreshold"`
+	HandoffCharThreshold    int    `json:"handoffCharThreshold"`
+	HasAPIKey               bool   `json:"hasAPIKey"`
+	HasADKToken             bool   `json:"hasADKToken"`
 }
 
 type aiSettingsInput struct {
-	Provider         string  `json:"provider"`
-	BaseURL          string  `json:"baseURL"`
-	Model            string  `json:"model"`
-	APIMode          string  `json:"apiMode"`
-	APIKey           *string `json:"apiKey"`
-	ClearAPIKey      bool    `json:"clearAPIKey"`
-	ADKEndpoint      string  `json:"adkEndpoint"`
-	ADKAppName       string  `json:"adkAppName"`
-	ADKUserID        string  `json:"adkUserID"`
-	ADKToken         *string `json:"adkToken"`
-	ClearADKToken    bool    `json:"clearADKToken"`
-	SystemPrompt     *string `json:"systemPrompt"`
-	ChatHistoryMode  *string `json:"chatHistoryMode"`
-	AllowAgentJS     *bool   `json:"allowAgentJS"`
-	AllowAgentScript *bool   `json:"allowAgentScript"`
+	Provider                string  `json:"provider"`
+	BaseURL                 string  `json:"baseURL"`
+	Model                   string  `json:"model"`
+	APIMode                 string  `json:"apiMode"`
+	APIKey                  *string `json:"apiKey"`
+	ClearAPIKey             bool    `json:"clearAPIKey"`
+	ADKEndpoint             string  `json:"adkEndpoint"`
+	ADKAppName              string  `json:"adkAppName"`
+	ADKUserID               string  `json:"adkUserID"`
+	ADKToken                *string `json:"adkToken"`
+	ClearADKToken           bool    `json:"clearADKToken"`
+	SystemPrompt            *string `json:"systemPrompt"`
+	ChatHistoryMode         *string `json:"chatHistoryMode"`
+	AllowAgentJS            *bool   `json:"allowAgentJS"`
+	AllowAgentScript        *bool   `json:"allowAgentScript"`
+	HandoffMode             *string `json:"handoffMode"`
+	HandoffMessageThreshold *int    `json:"handoffMessageThreshold"`
+	HandoffCharThreshold    *int    `json:"handoffCharThreshold"`
 }
 
 // aiUserKey scopes AI settings to the signed-in account. Auth-disabled
@@ -159,6 +165,15 @@ func mergeAIInput(current config.AISettings, in aiSettingsInput) (config.AISetti
 	}
 	if in.AllowAgentScript != nil {
 		current.AllowAgentScript = *in.AllowAgentScript
+	}
+	if in.HandoffMode != nil {
+		current.HandoffMode = *in.HandoffMode
+	}
+	if in.HandoffMessageThreshold != nil {
+		current.HandoffMessageThreshold = *in.HandoffMessageThreshold
+	}
+	if in.HandoffCharThreshold != nil {
+		current.HandoffCharThreshold = *in.HandoffCharThreshold
 	}
 
 	if in.ClearAPIKey {
@@ -373,20 +388,28 @@ func buildAIFixMQLPrompt(in aiFixMQLInput) string {
 }
 
 func aiView(cfg config.AISettings) aiSettingsView {
+	autoHandoff, messageThreshold, charThreshold := cfg.HandoffConfig()
+	handoffMode := "auto"
+	if !autoHandoff {
+		handoffMode = "manual"
+	}
 	return aiSettingsView{
-		Provider:         cfg.Provider,
-		BaseURL:          cfg.BaseURL,
-		Model:            cfg.Model,
-		APIMode:          cfg.APIMode,
-		ADKEndpoint:      cfg.ADKEndpoint,
-		ADKAppName:       cfg.ADKAppName,
-		ADKUserID:        cfg.ADKUserID,
-		SystemPrompt:     cfg.SystemPrompt,
-		ChatHistoryMode:  cfg.ChatHistoryMode,
-		AllowAgentJS:     cfg.AllowAgentJS,
-		AllowAgentScript: cfg.AllowAgentScript,
-		HasAPIKey:        cfg.APIKey != "",
-		HasADKToken:      cfg.ADKToken != "",
+		Provider:                cfg.Provider,
+		BaseURL:                 cfg.BaseURL,
+		Model:                   cfg.Model,
+		APIMode:                 cfg.APIMode,
+		ADKEndpoint:             cfg.ADKEndpoint,
+		ADKAppName:              cfg.ADKAppName,
+		ADKUserID:               cfg.ADKUserID,
+		SystemPrompt:            cfg.SystemPrompt,
+		ChatHistoryMode:         cfg.ChatHistoryMode,
+		AllowAgentJS:            cfg.AllowAgentJS,
+		AllowAgentScript:        cfg.AllowAgentScript,
+		HandoffMode:             handoffMode,
+		HandoffMessageThreshold: messageThreshold,
+		HandoffCharThreshold:    charThreshold,
+		HasAPIKey:               cfg.APIKey != "",
+		HasADKToken:             cfg.ADKToken != "",
 	}
 }
 
@@ -408,6 +431,25 @@ func normalizeAI(cfg config.AISettings) (config.AISettings, error) {
 	}
 	if cfg.ChatHistoryMode != "local" && cfg.ChatHistoryMode != "server" {
 		return config.AISettings{}, errors.New("chatHistoryMode must be local or server")
+	}
+	cfg.HandoffMode = strings.ToLower(strings.TrimSpace(cfg.HandoffMode))
+	if cfg.HandoffMode == "" {
+		cfg.HandoffMode = "auto"
+	}
+	if cfg.HandoffMode != "auto" && cfg.HandoffMode != "manual" {
+		return config.AISettings{}, errors.New("handoffMode must be auto or manual")
+	}
+	if cfg.HandoffMessageThreshold == 0 {
+		cfg.HandoffMessageThreshold = config.DefaultHandoffMessageThreshold
+	}
+	if cfg.HandoffMessageThreshold < config.MinHandoffMessageThreshold || cfg.HandoffMessageThreshold > config.MaxHandoffMessageThreshold {
+		return config.AISettings{}, fmt.Errorf("handoffMessageThreshold must be between %d and %d", config.MinHandoffMessageThreshold, config.MaxHandoffMessageThreshold)
+	}
+	if cfg.HandoffCharThreshold == 0 {
+		cfg.HandoffCharThreshold = config.DefaultHandoffCharThreshold
+	}
+	if cfg.HandoffCharThreshold < config.MinHandoffCharThreshold || cfg.HandoffCharThreshold > config.MaxHandoffCharThreshold {
+		return config.AISettings{}, fmt.Errorf("handoffCharThreshold must be between %d and %d", config.MinHandoffCharThreshold, config.MaxHandoffCharThreshold)
 	}
 
 	switch cfg.Provider {

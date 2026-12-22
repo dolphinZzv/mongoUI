@@ -394,6 +394,9 @@ export interface AISettings {
   chatHistoryMode: "local" | "server"
   allowAgentJS: boolean
   allowAgentScript: boolean
+  handoffMode: "auto" | "manual"
+  handoffMessageThreshold: number
+  handoffCharThreshold: number
   hasAPIKey: boolean
   hasADKToken: boolean
 }
@@ -414,6 +417,9 @@ export interface AISettingsInput {
   chatHistoryMode?: "local" | "server"
   allowAgentJS?: boolean
   allowAgentScript?: boolean
+  handoffMode?: "auto" | "manual"
+  handoffMessageThreshold?: number
+  handoffCharThreshold?: number
 }
 
 export interface AgentConversationSummary {

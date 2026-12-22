@@ -1,6 +1,6 @@
-import { describe, expect, it } from "vitest"
+import { afterEach, describe, expect, it, vi } from "vitest"
 
-import { parseAgentSseFrame } from "@/lib/agentChat"
+import { handoffAgentChat, parseAgentSseFrame } from "@/lib/agentChat"
 
 describe("parseAgentSseFrame", () => {
   it("parses tool and client command events from one SSE frame", () => {
@@ -20,5 +20,53 @@ describe("parseAgentSseFrame", () => {
     expect(parseAgentSseFrame('data: {"type":"assistant","content":"ok"}')).toEqual([
       { type: "assistant", content: "ok" },
     ])
+  })
+})
+
+afterEach(() => {
+  vi.unstubAllGlobals()
+})
+
+describe("handoffAgentChat", () => {
+  it("posts the handoff request and returns the summary", async () => {
+    const fetchMock = vi.fn(async (url: string, init?: RequestInit) => {
+      expect(url).toBe("/api/ai/agent/handoff")
+      expect(init?.method).toBe("POST")
+      expect(JSON.parse(String(init?.body))).toEqual({
+        conversationId: "c1",
+        context: { page: "collection" },
+      })
+      return new Response(
+        JSON.stringify({
+          summary: "## Goal\nContinue",
+          fallback: false,
+          compacted: true,
+          messagesBefore: 6,
+          messagesAfter: 2,
+        }),
+        { status: 200, headers: { "Content-Type": "application/json" } },
+      )
+    })
+    vi.stubGlobal("fetch", fetchMock)
+    await expect(
+      handoffAgentChat({ conversationId: "c1", context: { page: "collection" } }),
+    ).resolves.toEqual({
+      summary: "## Goal\nContinue",
+      fallback: false,
+      compacted: true,
+      messagesBefore: 6,
+      messagesAfter: 2,
+    })
+    expect(fetchMock).toHaveBeenCalledTimes(1)
+  })
+
+  it("surfaces API errors", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => new Response(JSON.stringify({ error: "conversation not found" }), { status: 404 })),
+    )
+    await expect(handoffAgentChat({ conversationId: "missing" })).rejects.toThrow(
+      "conversation not found",
+    )
   })
 })

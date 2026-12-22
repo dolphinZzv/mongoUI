@@ -35,6 +35,8 @@ type Event struct {
 	Error    string         `json:"error,omitempty"`
 	Content  string         `json:"content,omitempty"`
 	Status   string         `json:"status,omitempty"`
+	Reason   string         `json:"reason,omitempty"`
+	Fallback bool           `json:"fallback,omitempty"`
 	Proposal any            `json:"proposal,omitempty"`
 }
 

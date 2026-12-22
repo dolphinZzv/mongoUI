@@ -397,6 +397,7 @@ export interface AISettings {
   handoffMode: "auto" | "manual"
   handoffMessageThreshold: number
   handoffCharThreshold: number
+  handoffPrompt: string
   hasAPIKey: boolean
   hasADKToken: boolean
 }
@@ -420,6 +421,7 @@ export interface AISettingsInput {
   handoffMode?: "auto" | "manual"
   handoffMessageThreshold?: number
   handoffCharThreshold?: number
+  handoffPrompt?: string
 }
 
 export interface AgentConversationSummary {

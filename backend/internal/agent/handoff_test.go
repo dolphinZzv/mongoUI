@@ -96,7 +96,7 @@ func TestSummarizeHandoffUsesModelAndFallsBack(t *testing.T) {
 		{Role: "assistant", Content: "There are 3 active users."},
 	}
 	var seenSystem, seenTranscript string
-	summary, fallback := SummarizeHandoff(context.Background(), config.AISettings{Provider: "openai"}, history,
+	summary, fallback := SummarizeHandoff(context.Background(), config.AISettings{Provider: "openai", HandoffPrompt: "Always keep proposal IDs and next steps"}, history,
 		map[string]any{"collection": "users"}, "Answer in Chinese",
 		func(_ context.Context, _ config.AISettings, system string, messages []ai.ChatMessage, _ []ai.ToolDefinition) (ai.ChatResponse, error) {
 			seenSystem = system
@@ -108,7 +108,7 @@ func TestSummarizeHandoffUsesModelAndFallsBack(t *testing.T) {
 	if fallback || !strings.Contains(summary, "active users") {
 		t.Fatalf("summary=%q fallback=%v", summary, fallback)
 	}
-	for _, want := range []string{"handoff brief", "Answer in Chinese", "users"} {
+	for _, want := range []string{"handoff brief", "Answer in Chinese", "users", "Always keep proposal IDs and next steps"} {
 		if !strings.Contains(seenSystem, want) {
 			t.Fatalf("system prompt missing %q: %s", want, seenSystem)
 		}

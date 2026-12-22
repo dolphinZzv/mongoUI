@@ -186,7 +186,7 @@ func HandoffMessages(summary string) []ai.ChatMessage {
 	}
 }
 
-func buildHandoffSystemPrompt(context map[string]any, customPrompt string) string {
+func buildHandoffSystemPrompt(context map[string]any, customPrompt, handoffPrompt string) string {
 	var b strings.Builder
 	b.WriteString("You create a compact handoff brief so another assistant turn can continue the same MongoDB admin work in a fresh context window.\n")
 	b.WriteString("Return only Markdown. Preserve facts from the transcript; never invent data, identifiers or actions.\n")
@@ -200,6 +200,11 @@ func buildHandoffSystemPrompt(context map[string]any, customPrompt string) strin
 	b.WriteString("Keep it concise (target under 800 words). Omit trivial chatter and redundant tool output; keep identifiers, filters and next steps exact.\n")
 	if custom := strings.TrimSpace(customPrompt); custom != "" {
 		b.WriteString("\nUser-configured preferences (follow when summarizing style/conventions):\n")
+		b.WriteString(custom)
+		b.WriteString("\n")
+	}
+	if custom := strings.TrimSpace(handoffPrompt); custom != "" {
+		b.WriteString("\nUser-configured handoff instructions (follow unless they conflict with factual accuracy, safety or the required preservation of state):\n")
 		b.WriteString(custom)
 		b.WriteString("\n")
 	}
@@ -231,7 +236,7 @@ func SummarizeHandoff(
 		chat = ai.ChatWithTools
 	}
 	transcript := buildHandoffTranscript(history)
-	system := buildHandoffSystemPrompt(context, customPrompt)
+	system := buildHandoffSystemPrompt(context, customPrompt, cfg.HandoffPrompt)
 	response, err := chat(ctx, cfg, system, []ai.ChatMessage{
 		{Role: "user", Content: transcript + "\n\nWrite the handoff brief now."},
 	}, nil)

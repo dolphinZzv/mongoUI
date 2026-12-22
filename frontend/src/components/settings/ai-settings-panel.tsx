@@ -50,6 +50,7 @@ interface AIFormState {
   handoffMode: "auto" | "manual"
   handoffMessageThreshold: number
   handoffCharThreshold: number
+  handoffPrompt: string
 }
 
 const EMPTY_FORM: AIFormState = {
@@ -67,6 +68,7 @@ const EMPTY_FORM: AIFormState = {
   handoffMode: "auto",
   handoffMessageThreshold: 32,
   handoffCharThreshold: 80000,
+  handoffPrompt: "",
 }
 
 function formFromSettings(settings: AISettings): AIFormState {
@@ -85,6 +87,7 @@ function formFromSettings(settings: AISettings): AIFormState {
     handoffMode: settings.handoffMode === "manual" ? "manual" : "auto",
     handoffMessageThreshold: settings.handoffMessageThreshold || 32,
     handoffCharThreshold: settings.handoffCharThreshold || 80000,
+    handoffPrompt: settings.handoffPrompt ?? "",
   }
 }
 
@@ -144,6 +147,7 @@ export function AISettingsPanel() {
     handoffMode: form.handoffMode,
     handoffMessageThreshold: form.handoffMessageThreshold,
     handoffCharThreshold: form.handoffCharThreshold,
+    handoffPrompt: form.handoffPrompt,
   })
 
   const test = async () => {
@@ -445,6 +449,20 @@ export function AISettingsPanel() {
               </div>
             </div>
             <p className="text-muted-foreground text-xs">{t("ai.handoffThresholdHint")}</p>
+            <div className="grid gap-1.5">
+              <Label htmlFor="ai-handoff-prompt">{t("ai.handoffPrompt")}</Label>
+              <Textarea
+                id="ai-handoff-prompt"
+                value={form.handoffPrompt}
+                onChange={(event) =>
+                  setForm((prev) => ({ ...prev, handoffPrompt: event.target.value }))
+                }
+                placeholder={t("ai.handoffPromptPlaceholder")}
+                className="min-h-20 font-mono text-xs"
+                maxLength={8000}
+              />
+              <p className="text-muted-foreground text-xs">{t("ai.handoffPromptHint")}</p>
+            </div>
           </div>
 
           <div className="grid gap-2 rounded-lg border p-3">

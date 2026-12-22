@@ -44,7 +44,7 @@ func TestAISettingsEndpoints(t *testing.T) {
 	}
 
 	status, env = doJSON(t, handler, http.MethodPut, "/api/ai",
-		`{"provider":"openai","baseURL":"https://api.openai.com/v1","model":"gpt-4o-mini","apiKey":"secret-key","systemPrompt":"Always answer in Chinese","chatHistoryMode":"server","allowAgentJS":true,"allowAgentScript":true,"handoffMode":"manual","handoffMessageThreshold":12,"handoffCharThreshold":25000}`)
+		`{"provider":"openai","baseURL":"https://api.openai.com/v1","model":"gpt-4o-mini","apiKey":"secret-key","systemPrompt":"Always answer in Chinese","chatHistoryMode":"server","allowAgentJS":true,"allowAgentScript":true,"handoffMode":"manual","handoffMessageThreshold":12,"handoffCharThreshold":25000,"handoffPrompt":"Keep pending proposal IDs and next steps"}`)
 	if status != http.StatusOK {
 		t.Fatalf("PUT /api/ai status = %d body %#v", status, env)
 	}
@@ -77,6 +77,9 @@ func TestAISettingsEndpoints(t *testing.T) {
 	if data["handoffMode"] != "manual" || data["handoffMessageThreshold"] != float64(12) || data["handoffCharThreshold"] != float64(25000) {
 		t.Fatalf("handoff settings not returned: %#v", data)
 	}
+	if cfg.HandoffPrompt != "Keep pending proposal IDs and next steps" || data["handoffPrompt"] != "Keep pending proposal IDs and next steps" {
+		t.Fatalf("handoff prompt not stored/returned: cfg=%#v data=%#v", cfg, data)
+	}
 
 	status, env = doJSON(t, handler, http.MethodPut, "/api/ai",
 		`{"provider":"openai","baseURL":"https://api.openai.com/v1","model":"gpt-4o-mini","apiMode":"responses"}`)
@@ -99,7 +102,7 @@ func TestAISettingsEndpoints(t *testing.T) {
 	if !cfg.AllowAgentJS || !cfg.AllowAgentScript {
 		t.Fatalf("omitted allow flags should preserve existing values: %#v", cfg)
 	}
-	if cfg.HandoffMode != "manual" || cfg.HandoffMessageThreshold != 12 || cfg.HandoffCharThreshold != 25000 {
+	if cfg.HandoffMode != "manual" || cfg.HandoffMessageThreshold != 12 || cfg.HandoffCharThreshold != 25000 || cfg.HandoffPrompt != "Keep pending proposal IDs and next steps" {
 		t.Fatalf("omitted handoff settings should preserve existing values: %#v", cfg)
 	}
 
@@ -251,6 +254,7 @@ func TestAISettingsHandoffValidation(t *testing.T) {
 		base + `,"handoffMessageThreshold":999}`,
 		base + `,"handoffCharThreshold":100}`,
 		base + `,"handoffCharThreshold":9999999}`,
+		base + `,"handoffPrompt":"` + strings.Repeat("x", 8001) + `"}`,
 	} {
 		status, _ := doJSON(t, handler, http.MethodPut, "/api/ai", body)
 		if status != http.StatusBadRequest {

@@ -15,13 +15,14 @@ import (
 )
 
 const (
-	aiMaxDescription  = 4000
-	aiMaxFields       = 200
-	aiMaxMQLText      = 32 << 10
-	aiMaxMQLerror     = 4 << 10
-	aiFilterTimeout   = 90 * time.Second
-	aiTestTimeout     = 45 * time.Second
-	aiMaxSystemPrompt = 8000
+	aiMaxDescription   = 4000
+	aiMaxFields        = 200
+	aiMaxMQLText       = 32 << 10
+	aiMaxMQLerror      = 4 << 10
+	aiFilterTimeout    = 90 * time.Second
+	aiTestTimeout      = 45 * time.Second
+	aiMaxSystemPrompt  = 8000
+	aiMaxHandoffPrompt = 8000
 )
 
 type aiSettingsView struct {
@@ -39,6 +40,7 @@ type aiSettingsView struct {
 	HandoffMode             string `json:"handoffMode"`
 	HandoffMessageThreshold int    `json:"handoffMessageThreshold"`
 	HandoffCharThreshold    int    `json:"handoffCharThreshold"`
+	HandoffPrompt           string `json:"handoffPrompt"`
 	HasAPIKey               bool   `json:"hasAPIKey"`
 	HasADKToken             bool   `json:"hasADKToken"`
 }
@@ -62,6 +64,7 @@ type aiSettingsInput struct {
 	HandoffMode             *string `json:"handoffMode"`
 	HandoffMessageThreshold *int    `json:"handoffMessageThreshold"`
 	HandoffCharThreshold    *int    `json:"handoffCharThreshold"`
+	HandoffPrompt           *string `json:"handoffPrompt"`
 }
 
 // aiUserKey scopes AI settings to the signed-in account. Auth-disabled
@@ -174,6 +177,9 @@ func mergeAIInput(current config.AISettings, in aiSettingsInput) (config.AISetti
 	}
 	if in.HandoffCharThreshold != nil {
 		current.HandoffCharThreshold = *in.HandoffCharThreshold
+	}
+	if in.HandoffPrompt != nil {
+		current.HandoffPrompt = strings.TrimSpace(*in.HandoffPrompt)
 	}
 
 	if in.ClearAPIKey {
@@ -408,6 +414,7 @@ func aiView(cfg config.AISettings) aiSettingsView {
 		HandoffMode:             handoffMode,
 		HandoffMessageThreshold: messageThreshold,
 		HandoffCharThreshold:    charThreshold,
+		HandoffPrompt:           cfg.HandoffPrompt,
 		HasAPIKey:               cfg.APIKey != "",
 		HasADKToken:             cfg.ADKToken != "",
 	}
@@ -450,6 +457,10 @@ func normalizeAI(cfg config.AISettings) (config.AISettings, error) {
 	}
 	if cfg.HandoffCharThreshold < config.MinHandoffCharThreshold || cfg.HandoffCharThreshold > config.MaxHandoffCharThreshold {
 		return config.AISettings{}, fmt.Errorf("handoffCharThreshold must be between %d and %d", config.MinHandoffCharThreshold, config.MaxHandoffCharThreshold)
+	}
+	cfg.HandoffPrompt = strings.TrimSpace(cfg.HandoffPrompt)
+	if utf8.RuneCountInString(cfg.HandoffPrompt) > aiMaxHandoffPrompt {
+		return config.AISettings{}, fmt.Errorf("handoff prompt must be at most %d characters", aiMaxHandoffPrompt)
 	}
 
 	switch cfg.Provider {

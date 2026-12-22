@@ -46,6 +46,7 @@ type AISettings struct {
 	HandoffMode             string `json:"handoffMode,omitempty"` // auto | manual
 	HandoffMessageThreshold int    `json:"handoffMessageThreshold,omitempty"`
 	HandoffCharThreshold    int    `json:"handoffCharThreshold,omitempty"`
+	HandoffPrompt           string `json:"handoffPrompt,omitempty"`
 }
 
 // HandoffConfig returns effective handoff settings, applying defaults for

@@ -25,35 +25,37 @@ const (
 )
 
 type aiSettingsView struct {
-	Provider        string `json:"provider"`
-	BaseURL         string `json:"baseURL"`
-	Model           string `json:"model"`
-	APIMode         string `json:"apiMode"`
-	ADKEndpoint     string `json:"adkEndpoint"`
-	ADKAppName      string `json:"adkAppName"`
-	ADKUserID       string `json:"adkUserID"`
-	SystemPrompt    string `json:"systemPrompt"`
-	ChatHistoryMode string `json:"chatHistoryMode"`
-	AllowAgentJS    bool   `json:"allowAgentJS"`
-	HasAPIKey       bool   `json:"hasAPIKey"`
-	HasADKToken     bool   `json:"hasADKToken"`
+	Provider         string `json:"provider"`
+	BaseURL          string `json:"baseURL"`
+	Model            string `json:"model"`
+	APIMode          string `json:"apiMode"`
+	ADKEndpoint      string `json:"adkEndpoint"`
+	ADKAppName       string `json:"adkAppName"`
+	ADKUserID        string `json:"adkUserID"`
+	SystemPrompt     string `json:"systemPrompt"`
+	ChatHistoryMode  string `json:"chatHistoryMode"`
+	AllowAgentJS     bool   `json:"allowAgentJS"`
+	AllowAgentScript bool   `json:"allowAgentScript"`
+	HasAPIKey        bool   `json:"hasAPIKey"`
+	HasADKToken      bool   `json:"hasADKToken"`
 }
 
 type aiSettingsInput struct {
-	Provider        string  `json:"provider"`
-	BaseURL         string  `json:"baseURL"`
-	Model           string  `json:"model"`
-	APIMode         string  `json:"apiMode"`
-	APIKey          *string `json:"apiKey"`
-	ClearAPIKey     bool    `json:"clearAPIKey"`
-	ADKEndpoint     string  `json:"adkEndpoint"`
-	ADKAppName      string  `json:"adkAppName"`
-	ADKUserID       string  `json:"adkUserID"`
-	ADKToken        *string `json:"adkToken"`
-	ClearADKToken   bool    `json:"clearADKToken"`
-	SystemPrompt    *string `json:"systemPrompt"`
-	ChatHistoryMode *string `json:"chatHistoryMode"`
-	AllowAgentJS    *bool   `json:"allowAgentJS"`
+	Provider         string  `json:"provider"`
+	BaseURL          string  `json:"baseURL"`
+	Model            string  `json:"model"`
+	APIMode          string  `json:"apiMode"`
+	APIKey           *string `json:"apiKey"`
+	ClearAPIKey      bool    `json:"clearAPIKey"`
+	ADKEndpoint      string  `json:"adkEndpoint"`
+	ADKAppName       string  `json:"adkAppName"`
+	ADKUserID        string  `json:"adkUserID"`
+	ADKToken         *string `json:"adkToken"`
+	ClearADKToken    bool    `json:"clearADKToken"`
+	SystemPrompt     *string `json:"systemPrompt"`
+	ChatHistoryMode  *string `json:"chatHistoryMode"`
+	AllowAgentJS     *bool   `json:"allowAgentJS"`
+	AllowAgentScript *bool   `json:"allowAgentScript"`
 }
 
 // aiUserKey scopes AI settings to the signed-in account. Auth-disabled
@@ -154,6 +156,9 @@ func mergeAIInput(current config.AISettings, in aiSettingsInput) (config.AISetti
 	}
 	if in.AllowAgentJS != nil {
 		current.AllowAgentJS = *in.AllowAgentJS
+	}
+	if in.AllowAgentScript != nil {
+		current.AllowAgentScript = *in.AllowAgentScript
 	}
 
 	if in.ClearAPIKey {
@@ -369,18 +374,19 @@ func buildAIFixMQLPrompt(in aiFixMQLInput) string {
 
 func aiView(cfg config.AISettings) aiSettingsView {
 	return aiSettingsView{
-		Provider:        cfg.Provider,
-		BaseURL:         cfg.BaseURL,
-		Model:           cfg.Model,
-		APIMode:         cfg.APIMode,
-		ADKEndpoint:     cfg.ADKEndpoint,
-		ADKAppName:      cfg.ADKAppName,
-		ADKUserID:       cfg.ADKUserID,
-		SystemPrompt:    cfg.SystemPrompt,
-		ChatHistoryMode: cfg.ChatHistoryMode,
-		AllowAgentJS:    cfg.AllowAgentJS,
-		HasAPIKey:       cfg.APIKey != "",
-		HasADKToken:     cfg.ADKToken != "",
+		Provider:         cfg.Provider,
+		BaseURL:          cfg.BaseURL,
+		Model:            cfg.Model,
+		APIMode:          cfg.APIMode,
+		ADKEndpoint:      cfg.ADKEndpoint,
+		ADKAppName:       cfg.ADKAppName,
+		ADKUserID:        cfg.ADKUserID,
+		SystemPrompt:     cfg.SystemPrompt,
+		ChatHistoryMode:  cfg.ChatHistoryMode,
+		AllowAgentJS:     cfg.AllowAgentJS,
+		AllowAgentScript: cfg.AllowAgentScript,
+		HasAPIKey:        cfg.APIKey != "",
+		HasADKToken:      cfg.ADKToken != "",
 	}
 }
 

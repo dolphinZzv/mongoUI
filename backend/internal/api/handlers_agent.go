@@ -16,6 +16,7 @@ import (
 	"mongoui/internal/agent"
 	"mongoui/internal/ai"
 	"mongoui/internal/auth"
+	"mongoui/internal/config"
 	"mongoui/internal/mcp"
 )
 
@@ -87,7 +88,7 @@ func (a *API) agentAccess(r *http.Request) mcp.AgentAccess {
 	return access
 }
 
-func (a *API) agentTools(r *http.Request) ([]agent.Tool, error) {
+func (a *API) agentTools(r *http.Request, cfg config.AISettings) ([]agent.Tool, error) {
 	if a.mcpServer == nil {
 		return nil, errors.New("MCP tool layer is not available")
 	}
@@ -108,16 +109,19 @@ func (a *API) agentTools(r *http.Request) ([]agent.Tool, error) {
 			},
 		})
 	}
+	if cfg.AllowAgentScript {
+		tools = append(tools, a.agentScriptTool(access))
+	}
 	return tools, nil
 }
 
-func buildAgentSystemPrompt(context map[string]any, customPrompt string, allowAgentJS bool) string {
+func buildAgentSystemPrompt(context map[string]any, customPrompt string, allowAgentJS, allowAgentScript bool) string {
 	var b strings.Builder
 	b.WriteString("You are MongoUI's built-in MongoDB assistant. You operate inside a self-hosted MongoDB admin console.\n")
 	b.WriteString("Rules:\n")
 	b.WriteString("- Inspect the available tools and use them to read the database before answering data questions.\n")
 	b.WriteString("- Prefer mongoui_collection_schema to learn fields and nested subdocument paths.\n")
-	b.WriteString("- Write tools always create approval proposals; never claim a write was applied until an administrator approves and applies it.\n")
+	b.WriteString("- Write tools always create approval proposals; never claim a write was applied until an administrator approves and applies it (except when the user explicitly enabled direct browser JS or MongoDB script execution).\n")
 	b.WriteString("- Use the ui_command tool for UI actions the user asked for: context.get, navigate.open, filter.apply, filter.append, query.run, chart.open, chart.update, chart.get, chart.close, chart.refresh, chart.drilldown, view.save, selection.get. Use navigate.open to switch to a connection, database/collection or dashboard when the user asks to open another scope.\n")
 	b.WriteString("- Chart operations: use chart.get to inspect the current chart config/filter, chart.open to open the chart with an optional filter/config, chart.update to merge a partial config (type, x, y, aggregate, group, stacked, timeBucket, sort, limit, title, showValues, others, percentStacked, numberFormat, unit, decimals, referenceLine, timeZone, yAxisScale, xAxisFormat, refreshInterval, liveWindowMinutes, alertOperator, alertThreshold) and/or replace filter, chart.drilldown to append a filter condition, chart.refresh to reload data, and chart.close to close the chart.\n")
 	b.WriteString("- When a ui_command updates the page (filter.apply, query.run, chart.open, chart.update, chart.drilldown, view.save), the page already shows the result. Do not repeat the full result table, document rows, long query code or full chart config in the final answer; give a concise summary such as the applied filter, chart type/fields, matched count or key takeaway.\n")
@@ -125,6 +129,11 @@ func buildAgentSystemPrompt(context map[string]any, customPrompt string, allowAg
 		b.WriteString("- Browser JS execution is ENABLED for this account. You may use the ui_command tool with command \"js.eval\" and args {\"code\": \"...\"} to execute JavaScript in the user's current browser page (async/await supported; return a JSON-serializable value). Prefer semantic UI commands first and use js.eval only when needed. Keep code minimal and safe, do not read or exfiltrate secrets, and summarize what it did.\n")
 	} else {
 		b.WriteString("- Browser JS execution is disabled for this account. Do not call js.eval; use semantic ui_command commands or structured tools instead.\n")
+	}
+	if allowAgentScript {
+		b.WriteString("- Direct MongoDB script execution is ENABLED for this account. You may use mongoui_run_script to execute mongosh-style scripts directly (including writes, without approval or automatic rollback). Open the connection first with mongoui_connect, keep scripts minimal and safe, respect read-only connections and permissions, and clearly summarize what ran and what changed. Prefer structured tools for simple writes when possible.\n")
+	} else {
+		b.WriteString("- Direct MongoDB script execution is disabled for this account. Do not attempt to run mongosh scripts; use structured tools instead (write tools create approval proposals).\n")
 	}
 	b.WriteString("- Only include a full table or code block when the user asked for an analysis that is not already visible on the page.\n")
 	b.WriteString("- Never invent document data or field names. Keep answers concise and structured.\n")
@@ -198,7 +207,7 @@ func (a *API) agentChat(w http.ResponseWriter, r *http.Request) {
 	defer session.RunMu.Unlock()
 	session.SetContext(in.Context)
 
-	tools, err := a.agentTools(r)
+	tools, err := a.agentTools(r, cfg)
 	if err != nil {
 		fail(w, http.StatusServiceUnavailable, err)
 		return
@@ -247,7 +256,7 @@ func (a *API) agentChat(w http.ResponseWriter, r *http.Request) {
 
 	_, newHistory, runErr := agent.Run(ctx, agent.Options{
 		Config:        cfg,
-		System:        buildAgentSystemPrompt(in.Context, cfg.SystemPrompt, cfg.AllowAgentJS),
+		System:        buildAgentSystemPrompt(in.Context, cfg.SystemPrompt, cfg.AllowAgentJS, cfg.AllowAgentScript),
 		History:       history,
 		Tools:         tools,
 		ClientCommand: clientCommand,

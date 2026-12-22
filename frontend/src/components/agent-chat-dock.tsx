@@ -271,6 +271,7 @@ export function AgentChatDock({ contextLabel, routeContext }: AgentChatDockProps
   const [busy, setBusy] = React.useState(false)
   const [aiConfigured, setAiConfigured] = React.useState<boolean | null>(null)
   const [allowAgentJS, setAllowAgentJS] = React.useState(false)
+  const [allowAgentScript, setAllowAgentScript] = React.useState(false)
   const allowAgentJSRef = React.useRef(false)
   const [historyMode, setHistoryMode] = React.useState<"local" | "server">("local")
   const [savedConversations, setSavedConversations] = React.useState<AgentConversationSummary[]>([])
@@ -299,6 +300,7 @@ export function AgentChatDock({ contextLabel, routeContext }: AgentChatDockProps
       setAiConfigured(Boolean(cfg.provider))
       allowAgentJSRef.current = Boolean(cfg.allowAgentJS)
       setAllowAgentJS(Boolean(cfg.allowAgentJS))
+      setAllowAgentScript(Boolean(cfg.allowAgentScript))
       setHistoryMode(cfg.chatHistoryMode === "server" ? "server" : "local")
     } catch {
       setAiConfigured(null)
@@ -988,6 +990,15 @@ export function AgentChatDock({ contextLabel, routeContext }: AgentChatDockProps
     }
   }
 
+  const dangerousTitle =
+    allowAgentJS && allowAgentScript
+      ? t("ai.dangerousActiveBoth")
+      : allowAgentJS
+        ? t("ai.allowAgentJSActive")
+        : allowAgentScript
+          ? t("ai.allowAgentScriptActive")
+          : ""
+
   return (
     <div
       ref={dockRef}
@@ -1010,11 +1021,11 @@ export function AgentChatDock({ contextLabel, routeContext }: AgentChatDockProps
               {dragHandle}
               <MangoIcon className="size-4 shrink-0" />
               <span className="text-sm font-medium">{t("agentDock.title")}</span>
-              {allowAgentJS ? (
+              {allowAgentJS || allowAgentScript ? (
                 <span
                   className="text-amber-500"
-                  title={t("ai.allowAgentJSActive")}
-                  aria-label={t("ai.allowAgentJSActive")}
+                  title={dangerousTitle}
+                  aria-label={dangerousTitle}
                 >
                   <TriangleAlert className="size-3.5" />
                 </span>
@@ -1207,11 +1218,11 @@ export function AgentChatDock({ contextLabel, routeContext }: AgentChatDockProps
             ) : (
               <MangoIcon className="size-4 shrink-0" />
             )}
-            {allowAgentJS ? (
+            {allowAgentJS || allowAgentScript ? (
               <span
                 className="text-amber-500"
-                title={t("ai.allowAgentJSActive")}
-                aria-label={t("ai.allowAgentJSActive")}
+                title={dangerousTitle}
+                aria-label={dangerousTitle}
               >
                 <TriangleAlert className="size-3.5 shrink-0" />
               </span>

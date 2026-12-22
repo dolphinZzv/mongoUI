@@ -46,6 +46,7 @@ interface AIFormState {
   systemPrompt: string
   chatHistoryMode: "local" | "server"
   allowAgentJS: boolean
+  allowAgentScript: boolean
 }
 
 const EMPTY_FORM: AIFormState = {
@@ -59,6 +60,7 @@ const EMPTY_FORM: AIFormState = {
   systemPrompt: "",
   chatHistoryMode: "local",
   allowAgentJS: false,
+  allowAgentScript: false,
 }
 
 function formFromSettings(settings: AISettings): AIFormState {
@@ -73,6 +75,7 @@ function formFromSettings(settings: AISettings): AIFormState {
     systemPrompt: settings.systemPrompt ?? "",
     chatHistoryMode: settings.chatHistoryMode === "server" ? "server" : "local",
     allowAgentJS: Boolean(settings.allowAgentJS),
+    allowAgentScript: Boolean(settings.allowAgentScript),
   }
 }
 
@@ -90,7 +93,7 @@ export function AISettingsPanel() {
   const [clearADKToken, setClearADKToken] = React.useState(false)
   const [saving, setSaving] = React.useState(false)
   const [testing, setTesting] = React.useState(false)
-  const [confirmAllowJS, setConfirmAllowJS] = React.useState(false)
+  const [pendingDanger, setPendingDanger] = React.useState<"js" | "script" | null>(null)
 
   const apply = React.useCallback((settings: AISettings) => {
     setAI(settings)
@@ -128,6 +131,7 @@ export function AISettingsPanel() {
     systemPrompt: form.systemPrompt,
     chatHistoryMode: form.chatHistoryMode,
     allowAgentJS: form.allowAgentJS,
+    allowAgentScript: form.allowAgentScript,
   })
 
   const test = async () => {
@@ -147,11 +151,17 @@ export function AISettingsPanel() {
   const save = async () => {
     if (!form.provider || saving) return
     const wasAllowJS = Boolean(ai?.allowAgentJS)
+    const wasAllowScript = Boolean(ai?.allowAgentScript)
     setSaving(true)
     try {
       apply(await api.updateAISettings(input()))
-      if (form.allowAgentJS && !wasAllowJS) {
-        toast.warning(t("ai.allowAgentJSEnabledWarning"))
+      const warnings: string[] = []
+      if (form.allowAgentJS && !wasAllowJS) warnings.push(t("ai.allowAgentJSEnabledWarning"))
+      if (form.allowAgentScript && !wasAllowScript) {
+        warnings.push(t("ai.allowAgentScriptEnabledWarning"))
+      }
+      if (warnings.length > 0) {
+        toast.warning(warnings.join(" "))
       } else {
         toast.success(t("ai.saved"))
       }
@@ -375,7 +385,7 @@ export function AISettingsPanel() {
                 checked={form.allowAgentJS}
                 onCheckedChange={(checked) => {
                   if (checked) {
-                    setConfirmAllowJS(true)
+                    setPendingDanger("js")
                   } else {
                     setForm((prev) => ({ ...prev, allowAgentJS: false }))
                   }
@@ -386,6 +396,35 @@ export function AISettingsPanel() {
               <div className="flex items-start gap-2 rounded-md border border-amber-500/40 bg-amber-500/10 px-2.5 py-2 text-xs text-amber-700 dark:text-amber-400">
                 <TriangleAlert className="mt-0.5 size-3.5 shrink-0" />
                 <span>{t("ai.allowAgentJSActive")}</span>
+              </div>
+            ) : null}
+          </div>
+
+          <div className="grid gap-2 rounded-lg border p-3">
+            <div className="flex items-center justify-between gap-3">
+              <div className="space-y-1">
+                <Label htmlFor="ai-allow-agent-script" className="flex items-center gap-1.5">
+                  <TriangleAlert className="size-3.5 text-amber-500" />
+                  {t("ai.allowAgentScript")}
+                </Label>
+                <p className="text-muted-foreground text-xs">{t("ai.allowAgentScriptHint")}</p>
+              </div>
+              <Switch
+                id="ai-allow-agent-script"
+                checked={form.allowAgentScript}
+                onCheckedChange={(checked) => {
+                  if (checked) {
+                    setPendingDanger("script")
+                  } else {
+                    setForm((prev) => ({ ...prev, allowAgentScript: false }))
+                  }
+                }}
+              />
+            </div>
+            {form.allowAgentScript ? (
+              <div className="flex items-start gap-2 rounded-md border border-amber-500/40 bg-amber-500/10 px-2.5 py-2 text-xs text-amber-700 dark:text-amber-400">
+                <TriangleAlert className="mt-0.5 size-3.5 shrink-0" />
+                <span>{t("ai.allowAgentScriptActive")}</span>
               </div>
             ) : null}
           </div>
@@ -424,22 +463,37 @@ export function AISettingsPanel() {
           </div>
         </div>
       )}
-      <AlertDialog open={confirmAllowJS} onOpenChange={setConfirmAllowJS}>
+      <AlertDialog
+        open={pendingDanger !== null}
+        onOpenChange={(open) => {
+          if (!open) setPendingDanger(null)
+        }}
+      >
         <AlertDialogContent>
           <AlertDialogHeader>
             <AlertDialogTitle className="flex items-center gap-2">
               <TriangleAlert className="size-4 text-amber-500" />
-              {t("ai.allowAgentJSWarningTitle")}
+              {pendingDanger === "script"
+                ? t("ai.allowAgentScriptWarningTitle")
+                : t("ai.allowAgentJSWarningTitle")}
             </AlertDialogTitle>
-            <AlertDialogDescription>{t("ai.allowAgentJSWarningDesc")}</AlertDialogDescription>
+            <AlertDialogDescription>
+              {pendingDanger === "script"
+                ? t("ai.allowAgentScriptWarningDesc")
+                : t("ai.allowAgentJSWarningDesc")}
+            </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
             <AlertDialogCancel>{t("ai.allowAgentJSCancel")}</AlertDialogCancel>
             <AlertDialogAction
               className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
               onClick={() => {
-                setForm((prev) => ({ ...prev, allowAgentJS: true }))
-                setConfirmAllowJS(false)
+                setForm((prev) => ({
+                  ...prev,
+                  allowAgentJS: pendingDanger === "js" ? true : prev.allowAgentJS,
+                  allowAgentScript: pendingDanger === "script" ? true : prev.allowAgentScript,
+                }))
+                setPendingDanger(null)
               }}
             >
               {t("ai.allowAgentJSConfirm")}

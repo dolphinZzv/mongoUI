@@ -36,12 +36,12 @@ func TestAISettingsEndpoints(t *testing.T) {
 		t.Fatalf("GET /api/ai status = %d", status)
 	}
 	data := dataOf(t, env)
-	if data["provider"] != "" || data["hasAPIKey"] != false || data["allowAgentJS"] != false {
+	if data["provider"] != "" || data["hasAPIKey"] != false || data["allowAgentJS"] != false || data["allowAgentScript"] != false {
 		t.Fatalf("unexpected initial AI settings: %#v", data)
 	}
 
 	status, env = doJSON(t, handler, http.MethodPut, "/api/ai",
-		`{"provider":"openai","baseURL":"https://api.openai.com/v1","model":"gpt-4o-mini","apiKey":"secret-key","systemPrompt":"Always answer in Chinese","chatHistoryMode":"server","allowAgentJS":true}`)
+		`{"provider":"openai","baseURL":"https://api.openai.com/v1","model":"gpt-4o-mini","apiKey":"secret-key","systemPrompt":"Always answer in Chinese","chatHistoryMode":"server","allowAgentJS":true,"allowAgentScript":true}`)
 	if status != http.StatusOK {
 		t.Fatalf("PUT /api/ai status = %d body %#v", status, env)
 	}
@@ -65,6 +65,9 @@ func TestAISettingsEndpoints(t *testing.T) {
 	if !cfg.AllowAgentJS || data["allowAgentJS"] != true {
 		t.Fatalf("allowAgentJS not stored/returned: cfg=%#v data=%#v", cfg, data)
 	}
+	if !cfg.AllowAgentScript || data["allowAgentScript"] != true {
+		t.Fatalf("allowAgentScript not stored/returned: cfg=%#v data=%#v", cfg, data)
+	}
 
 	status, env = doJSON(t, handler, http.MethodPut, "/api/ai",
 		`{"provider":"openai","baseURL":"https://api.openai.com/v1","model":"gpt-4o-mini","apiMode":"responses"}`)
@@ -84,8 +87,8 @@ func TestAISettingsEndpoints(t *testing.T) {
 	if cfg.ChatHistoryMode != "server" {
 		t.Fatalf("omitted chatHistoryMode should preserve the existing mode: %#v", cfg)
 	}
-	if !cfg.AllowAgentJS {
-		t.Fatalf("omitted allowAgentJS should preserve the existing value: %#v", cfg)
+	if !cfg.AllowAgentJS || !cfg.AllowAgentScript {
+		t.Fatalf("omitted allow flags should preserve existing values: %#v", cfg)
 	}
 
 	status, env = doJSON(t, handler, http.MethodPut, "/api/ai",
@@ -100,17 +103,17 @@ func TestAISettingsEndpoints(t *testing.T) {
 
 	// Explicitly disabling the dangerous setting must persist too.
 	status, env = doJSON(t, handler, http.MethodPut, "/api/ai",
-		`{"provider":"openai","baseURL":"https://api.openai.com/v1","model":"gpt-4o-mini","allowAgentJS":false}`)
+		`{"provider":"openai","baseURL":"https://api.openai.com/v1","model":"gpt-4o-mini","allowAgentJS":false,"allowAgentScript":false}`)
 	if status != http.StatusOK {
 		t.Fatalf("disable allowAgentJS status = %d body %#v", status, env)
 	}
 	data = dataOf(t, env)
-	if data["allowAgentJS"] != false {
-		t.Fatalf("allowAgentJS should be disabled: %#v", data)
+	if data["allowAgentJS"] != false || data["allowAgentScript"] != false {
+		t.Fatalf("allow flags should be disabled: %#v", data)
 	}
 	cfg, _ = settings.GetAI(config.LocalAIUser)
-	if cfg.AllowAgentJS {
-		t.Fatalf("allowAgentJS should be false in store: %#v", cfg)
+	if cfg.AllowAgentJS || cfg.AllowAgentScript {
+		t.Fatalf("allow flags should be false in store: %#v", cfg)
 	}
 }
 

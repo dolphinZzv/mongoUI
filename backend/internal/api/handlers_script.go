@@ -1,11 +1,13 @@
 package api
 
 import (
+	"context"
 	"errors"
 	"net/http"
 	"strings"
 
 	"github.com/go-chi/chi/v5"
+	"go.mongodb.org/mongo-driver/mongo"
 
 	"mongoui/internal/mongoscript"
 )
@@ -59,14 +61,24 @@ func (a *API) runScript(w http.ResponseWriter, r *http.Request) {
 		limit = maxLimit
 	}
 
+	ctx, cancel := withTimeout(r)
+	defer cancel()
+	payload, err := executeScriptStatements(ctx, client, chi.URLParam(r, "db"), stmts, limit)
+	if err != nil {
+		serverError(w, err)
+		return
+	}
+	ok(w, payload)
+}
+
+// executeScriptStatements runs parsed mongosh statements and returns the same
+// response payload used by the script console and the AI script tool.
+func executeScriptStatements(ctx context.Context, client *mongo.Client, database string, stmts []mongoscript.Statement, limit int64) (map[string]any, error) {
 	runner := &mongoscript.Runner{
-		DB:           client.Database(chi.URLParam(r, "db")),
+		DB:           client.Database(database),
 		DefaultLimit: limit,
 		MaxLimit:     maxLimit,
 	}
-
-	ctx, cancel := withTimeout(r)
-	defer cancel()
 	results := runner.Run(ctx, stmts)
 
 	payload := make([]map[string]any, 0, len(results))
@@ -83,25 +95,23 @@ func (a *API) runScript(w http.ResponseWriter, r *http.Request) {
 		case "documents":
 			raw, err := toExtJSON(res.Documents)
 			if err != nil {
-				serverError(w, err)
-				return
+				return nil, err
 			}
 			item["documents"] = raw
 			item["count"] = res.Count
 		case "value", "write", "ack":
 			raw, err := toExtJSON(res.Value)
 			if err != nil {
-				serverError(w, err)
-				return
+				return nil, err
 			}
 			item["value"] = raw
 		}
 		payload = append(payload, item)
 	}
 
-	ok(w, map[string]any{
+	return map[string]any{
 		"results": payload,
 		"summary": mongoscript.Summary(stmts),
-		"wrote":   wrote,
-	})
+		"wrote":   mongoscript.IsWrite(stmts),
+	}, nil
 }

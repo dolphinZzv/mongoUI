@@ -202,7 +202,7 @@ func TestAgentChatBridgesClientCommandResult(t *testing.T) {
 }
 
 func TestBuildAgentSystemPromptIncludesCustomPromptAfterSafetyRules(t *testing.T) {
-	prompt := buildAgentSystemPrompt(map[string]any{"page": "collection"}, "Always answer in Chinese", false)
+	prompt := buildAgentSystemPrompt(map[string]any{"page": "collection"}, "Always answer in Chinese", false, false)
 	if !strings.Contains(prompt, "Write tools always create approval proposals") {
 		t.Fatalf("default safety rules missing: %s", prompt)
 	}
@@ -253,7 +253,7 @@ func TestAgentConversationEndpoints(t *testing.T) {
 }
 
 func TestBuildAgentSystemPromptIncludesChartOperations(t *testing.T) {
-	prompt := buildAgentSystemPrompt(nil, "", false)
+	prompt := buildAgentSystemPrompt(nil, "", false, false)
 	for _, want := range []string{"chart.open", "chart.update", "chart.get", "chart.close", "chart.refresh", "chart.drilldown", "timeBucket"} {
 		if !strings.Contains(prompt, want) {
 			t.Fatalf("prompt missing %q", want)
@@ -262,11 +262,11 @@ func TestBuildAgentSystemPromptIncludesChartOperations(t *testing.T) {
 }
 
 func TestBuildAgentSystemPromptIncludesBrowserJSMode(t *testing.T) {
-	enabled := buildAgentSystemPrompt(nil, "", true)
+	enabled := buildAgentSystemPrompt(nil, "", true, false)
 	if !strings.Contains(enabled, "js.eval") || !strings.Contains(enabled, "Browser JS execution is ENABLED") {
 		t.Fatalf("enabled prompt missing browser JS guidance: %s", enabled)
 	}
-	disabled := buildAgentSystemPrompt(nil, "", false)
+	disabled := buildAgentSystemPrompt(nil, "", false, false)
 	if !strings.Contains(disabled, "Browser JS execution is disabled") {
 		t.Fatalf("disabled prompt missing guard: %s", disabled)
 	}
@@ -434,5 +434,72 @@ func TestAgentChatAllowsJSEvalWhenEnabled(t *testing.T) {
 	}
 	if !sawJSEval || !gotFinal || aiCalls < 2 {
 		t.Fatalf("sawJSEval=%v gotFinal=%v aiCalls=%d", sawJSEval, gotFinal, aiCalls)
+	}
+}
+
+func TestAgentToolsExposeScriptOnlyWhenAllowed(t *testing.T) {
+	store, err := config.NewStore(filepath.Join(t.TempDir(), "connections.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	settings := config.NewSettings(config.DefaultMCPSettings())
+	mgr := mongoclient.NewManager()
+	defer mgr.CloseAll()
+	server := mcp.New(store, mgr, "test", settings)
+	api := New(store, mgr, true, "test", nil, nil, settings)
+	api.SetMCP(server)
+	req := httptest.NewRequest(http.MethodPost, "/api/ai/agent/chat", nil)
+
+	tools, err := api.agentTools(req, config.AISettings{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, tool := range tools {
+		if tool.Name == "mongoui_run_script" {
+			t.Fatal("script tool exposed without allowAgentScript")
+		}
+	}
+	tools, err = api.agentTools(req, config.AISettings{AllowAgentScript: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	found := false
+	for _, tool := range tools {
+		if tool.Name == "mongoui_run_script" {
+			found = true
+			if _, err := tool.Run(req.Context(), map[string]any{"connectionId": "missing", "database": "db", "script": "db.x.find({})"}); err == nil {
+				t.Fatal("expected unknown connection error")
+			}
+		}
+	}
+	if !found {
+		t.Fatal("script tool not exposed when allowAgentScript is enabled")
+	}
+}
+
+func TestAgentScriptToolRejectsReadOnlyWrite(t *testing.T) {
+	store, err := config.NewStore(filepath.Join(t.TempDir(), "connections.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := store.Add(config.Connection{Name: "ro", URI: "mongodb://localhost:27017", ReadOnly: true}); err != nil {
+		t.Fatal(err)
+	}
+	settings := config.NewSettings(config.DefaultMCPSettings())
+	api := New(store, mongoclient.NewManager(), true, "test", nil, nil, settings)
+	req := httptest.NewRequest(http.MethodPost, "/api/ai/agent/chat", nil)
+	access := api.agentAccess(req)
+	conns := store.List()
+	if len(conns) != 1 {
+		t.Fatalf("connections = %d", len(conns))
+	}
+	tool := api.agentScriptTool(access)
+	_, err = tool.Run(req.Context(), map[string]any{
+		"connectionId": conns[0].ID,
+		"database":     "db",
+		"script":       `db.users.insertOne({name: "x"})`,
+	})
+	if err == nil || !strings.Contains(err.Error(), "read-only") {
+		t.Fatalf("expected read-only error, got %v", err)
 	}
 }

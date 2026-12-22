@@ -393,6 +393,7 @@ export interface AISettings {
   systemPrompt: string
   chatHistoryMode: "local" | "server"
   allowAgentJS: boolean
+  allowAgentScript: boolean
   hasAPIKey: boolean
   hasADKToken: boolean
 }
@@ -412,6 +413,7 @@ export interface AISettingsInput {
   systemPrompt?: string
   chatHistoryMode?: "local" | "server"
   allowAgentJS?: boolean
+  allowAgentScript?: boolean
 }
 
 export interface AgentConversationSummary {

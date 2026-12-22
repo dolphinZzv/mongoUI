@@ -32,6 +32,7 @@ describe("agent client commands", () => {
         "chart.close",
         "chart.refresh",
         "chart.drilldown",
+        "js.eval",
       ]),
     )
   })

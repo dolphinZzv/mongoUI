@@ -13,6 +13,7 @@ import {
   Send,
   Square,
   Trash2,
+  TriangleAlert,
   Wrench,
 } from "lucide-react"
 import { toast } from "sonner"
@@ -24,8 +25,9 @@ import {
   streamAgentChat,
   type AgentStreamEvent,
 } from "@/lib/agentChat"
-import { executeAgentCommand } from "@/lib/agentCommands"
+import { executeAgentCommand, registerAgentCommand } from "@/lib/agentCommands"
 import { api, isAbortError } from "@/lib/api"
+import { executeBrowserJS } from "@/lib/browserEval"
 import { useI18n } from "@/lib/i18n"
 import { renderMarkdown } from "@/lib/markdown"
 import type { AIProposal, AgentConversationSummary } from "@/lib/types"
@@ -268,6 +270,8 @@ export function AgentChatDock({ contextLabel, routeContext }: AgentChatDockProps
   const [input, setInput] = React.useState("")
   const [busy, setBusy] = React.useState(false)
   const [aiConfigured, setAiConfigured] = React.useState<boolean | null>(null)
+  const [allowAgentJS, setAllowAgentJS] = React.useState(false)
+  const allowAgentJSRef = React.useRef(false)
   const [historyMode, setHistoryMode] = React.useState<"local" | "server">("local")
   const [savedConversations, setSavedConversations] = React.useState<AgentConversationSummary[]>([])
   const [historyOpen, setHistoryOpen] = React.useState(false)
@@ -286,16 +290,43 @@ export function AgentChatDock({ contextLabel, routeContext }: AgentChatDockProps
   const abortRef = React.useRef<AbortController | null>(null)
   const listRef = React.useRef<HTMLDivElement>(null)
   const skipServerSaveRef = React.useRef(false)
+  const routeContextRef = React.useRef(routeContext)
+  routeContextRef.current = routeContext
+
+  const refreshAISettings = React.useCallback(async () => {
+    try {
+      const cfg = await api.getAISettings()
+      setAiConfigured(Boolean(cfg.provider))
+      allowAgentJSRef.current = Boolean(cfg.allowAgentJS)
+      setAllowAgentJS(Boolean(cfg.allowAgentJS))
+      setHistoryMode(cfg.chatHistoryMode === "server" ? "server" : "local")
+    } catch {
+      setAiConfigured(null)
+    }
+  }, [])
 
   React.useEffect(() => {
-    void api
-      .getAISettings()
-      .then((cfg) => {
-        setAiConfigured(Boolean(cfg.provider))
-        setHistoryMode(cfg.chatHistoryMode === "server" ? "server" : "local")
-      })
-      .catch(() => setAiConfigured(null))
-  }, [])
+    void refreshAISettings()
+  }, [refreshAISettings])
+
+  React.useEffect(() => {
+    if (open) void refreshAISettings()
+  }, [open, refreshAISettings])
+
+  React.useEffect(() => {
+    return registerAgentCommand("js.eval", async (args) => {
+      if (!allowAgentJSRef.current) {
+        throw new Error(t("agentDock.jsDisabled"))
+      }
+      const code =
+        typeof args.code === "string"
+          ? args.code
+          : typeof args.script === "string"
+            ? args.script
+            : ""
+      return await executeBrowserJS(code, { ...routeContextRef.current })
+    })
+  }, [t])
 
   React.useEffect(() => {
     if (historyMode === "server") return
@@ -711,6 +742,7 @@ export function AgentChatDock({ contextLabel, routeContext }: AgentChatDockProps
       /* no live collection context on this page */
     }
     try {
+      await refreshAISettings()
       await streamAgentChat(
         {
           conversationId: conversationIdRef.current ?? undefined,
@@ -978,6 +1010,15 @@ export function AgentChatDock({ contextLabel, routeContext }: AgentChatDockProps
               {dragHandle}
               <MangoIcon className="size-4 shrink-0" />
               <span className="text-sm font-medium">{t("agentDock.title")}</span>
+              {allowAgentJS ? (
+                <span
+                  className="text-amber-500"
+                  title={t("ai.allowAgentJSActive")}
+                  aria-label={t("ai.allowAgentJSActive")}
+                >
+                  <TriangleAlert className="size-3.5" />
+                </span>
+              ) : null}
               <span className="relative">
                 {contextChip}
                 {contextPicker}
@@ -1166,6 +1207,15 @@ export function AgentChatDock({ contextLabel, routeContext }: AgentChatDockProps
             ) : (
               <MangoIcon className="size-4 shrink-0" />
             )}
+            {allowAgentJS ? (
+              <span
+                className="text-amber-500"
+                title={t("ai.allowAgentJSActive")}
+                aria-label={t("ai.allowAgentJSActive")}
+              >
+                <TriangleAlert className="size-3.5 shrink-0" />
+              </span>
+            ) : null}
             <input
               value={input}
               onChange={(event) => setInput(event.target.value)}

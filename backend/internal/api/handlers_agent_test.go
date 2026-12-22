@@ -202,7 +202,7 @@ func TestAgentChatBridgesClientCommandResult(t *testing.T) {
 }
 
 func TestBuildAgentSystemPromptIncludesCustomPromptAfterSafetyRules(t *testing.T) {
-	prompt := buildAgentSystemPrompt(map[string]any{"page": "collection"}, "Always answer in Chinese")
+	prompt := buildAgentSystemPrompt(map[string]any{"page": "collection"}, "Always answer in Chinese", false)
 	if !strings.Contains(prompt, "Write tools always create approval proposals") {
 		t.Fatalf("default safety rules missing: %s", prompt)
 	}
@@ -253,10 +253,186 @@ func TestAgentConversationEndpoints(t *testing.T) {
 }
 
 func TestBuildAgentSystemPromptIncludesChartOperations(t *testing.T) {
-	prompt := buildAgentSystemPrompt(nil, "")
+	prompt := buildAgentSystemPrompt(nil, "", false)
 	for _, want := range []string{"chart.open", "chart.update", "chart.get", "chart.close", "chart.refresh", "chart.drilldown", "timeBucket"} {
 		if !strings.Contains(prompt, want) {
 			t.Fatalf("prompt missing %q", want)
 		}
+	}
+}
+
+func TestBuildAgentSystemPromptIncludesBrowserJSMode(t *testing.T) {
+	enabled := buildAgentSystemPrompt(nil, "", true)
+	if !strings.Contains(enabled, "js.eval") || !strings.Contains(enabled, "Browser JS execution is ENABLED") {
+		t.Fatalf("enabled prompt missing browser JS guidance: %s", enabled)
+	}
+	disabled := buildAgentSystemPrompt(nil, "", false)
+	if !strings.Contains(disabled, "Browser JS execution is disabled") {
+		t.Fatalf("disabled prompt missing guard: %s", disabled)
+	}
+}
+
+func TestAgentChatBlocksJSEvalWhenDisabled(t *testing.T) {
+	t.Setenv("MONGOUI_ALLOW_PRIVATE_AI", "1")
+	aiCalls := 0
+	var toolResult string
+	fakeAI := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		aiCalls++
+		var body struct {
+			Messages []struct {
+				Role    string `json:"role"`
+				Content string `json:"content"`
+			} `json:"messages"`
+		}
+		_ = json.NewDecoder(r.Body).Decode(&body)
+		w.Header().Set("Content-Type", "application/json")
+		if aiCalls == 1 {
+			_, _ = w.Write([]byte(`{"choices":[{"message":{"content":null,"tool_calls":[{"id":"js1","type":"function","function":{"name":"ui_command","arguments":"{\"command\":\"js.eval\",\"args\":{\"code\":\"return 1\"}}"}}]}}]}`))
+			return
+		}
+		for i := len(body.Messages) - 1; i >= 0; i-- {
+			if body.Messages[i].Role == "tool" {
+				toolResult = body.Messages[i].Content
+				break
+			}
+		}
+		_, _ = w.Write([]byte(`{"choices":[{"message":{"content":"final"}}]}`))
+	}))
+	defer fakeAI.Close()
+
+	store, err := config.NewStore(filepath.Join(t.TempDir(), "connections.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	settings := config.NewSettings(config.DefaultMCPSettings())
+	if err := settings.SetAI(config.LocalAIUser, config.AISettings{
+		Provider: "openai",
+		BaseURL:  fakeAI.URL,
+		Model:    "test-model",
+		APIKey:   "test-key",
+		APIMode:  "chat",
+	}); err != nil {
+		t.Fatal(err)
+	}
+	mgr := mongoclient.NewManager()
+	defer mgr.CloseAll()
+	server := mcp.New(store, mgr, "test", settings)
+	api := New(store, mgr, true, "test", nil, nil, settings)
+	api.SetMCP(server)
+	req := httptest.NewRequest(http.MethodPost, "/api/ai/agent/chat",
+		strings.NewReader(`{"message":"run js","context":{"page":"collection"}}`))
+	req.Header.Set("Content-Type", "application/json")
+	rec := httptest.NewRecorder()
+	api.Router(nil).ServeHTTP(rec, req)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("status = %d body=%s", rec.Code, rec.Body.String())
+	}
+	body := rec.Body.String()
+	if strings.Contains(body, `"type":"client_command"`) {
+		t.Fatalf("disabled js.eval must not be forwarded to the browser: %s", body)
+	}
+	if !strings.Contains(body, "browser JS execution is disabled") {
+		t.Fatalf("missing blocked event: %s", body)
+	}
+	if !strings.Contains(toolResult, "browser JS execution is disabled") {
+		t.Fatalf("model did not receive blocked tool result: %q", toolResult)
+	}
+}
+
+func TestAgentChatAllowsJSEvalWhenEnabled(t *testing.T) {
+	t.Setenv("MONGOUI_ALLOW_PRIVATE_AI", "1")
+	aiCalls := 0
+	fakeAI := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		aiCalls++
+		w.Header().Set("Content-Type", "application/json")
+		if aiCalls == 1 {
+			_, _ = w.Write([]byte(`{"choices":[{"message":{"content":null,"tool_calls":[{"id":"js1","type":"function","function":{"name":"ui_command","arguments":"{\"command\":\"js.eval\",\"args\":{\"code\":\"return 1+1\"}}"}}]}}]}`))
+			return
+		}
+		_, _ = w.Write([]byte(`{"choices":[{"message":{"content":"js done"}}]}`))
+	}))
+	defer fakeAI.Close()
+
+	store, err := config.NewStore(filepath.Join(t.TempDir(), "connections.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	settings := config.NewSettings(config.DefaultMCPSettings())
+	if err := settings.SetAI(config.LocalAIUser, config.AISettings{
+		Provider:     "openai",
+		BaseURL:      fakeAI.URL,
+		Model:        "test-model",
+		APIKey:       "test-key",
+		APIMode:      "chat",
+		AllowAgentJS: true,
+	}); err != nil {
+		t.Fatal(err)
+	}
+	mgr := mongoclient.NewManager()
+	defer mgr.CloseAll()
+	server := mcp.New(store, mgr, "test", settings)
+	api := New(store, mgr, true, "test", nil, nil, settings)
+	api.SetMCP(server)
+	ts := httptest.NewServer(api.Router(nil))
+	defer ts.Close()
+
+	req, err := http.NewRequest(http.MethodPost, ts.URL+"/api/ai/agent/chat",
+		strings.NewReader(`{"message":"run browser js","context":{"page":"collection"}}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	req.Header.Set("Content-Type", "application/json")
+	res, err := http.DefaultClient.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer res.Body.Close()
+	scanner := bufio.NewScanner(res.Body)
+	scanner.Buffer(make([]byte, 0, 64*1024), 1024*1024)
+	conversationID := ""
+	sawJSEval := false
+	gotFinal := false
+	for scanner.Scan() {
+		line := scanner.Text()
+		if !strings.HasPrefix(line, "data:") {
+			continue
+		}
+		var event map[string]any
+		if err := json.Unmarshal([]byte(strings.TrimSpace(strings.TrimPrefix(line, "data:"))), &event); err != nil {
+			t.Fatalf("decode event %q: %v", line, err)
+		}
+		switch event["type"] {
+		case "conversation":
+			conversationID, _ = event["id"].(string)
+		case "client_command":
+			if event["command"] == "js.eval" {
+				sawJSEval = true
+				commandID, _ := event["id"].(string)
+				payload, _ := json.Marshal(map[string]any{
+					"conversationId": conversationID,
+					"commandId":      commandID,
+					"ok":             true,
+					"result":         map[string]any{"type": "number", "value": 2},
+				})
+				postRes, err := http.Post(ts.URL+"/api/ai/agent/command-result", "application/json", bytes.NewReader(payload))
+				if err != nil {
+					t.Fatalf("post command result: %v", err)
+				}
+				_ = postRes.Body.Close()
+				if postRes.StatusCode != http.StatusOK {
+					t.Fatalf("command-result status = %d", postRes.StatusCode)
+				}
+			}
+		case "assistant":
+			if event["content"] == "js done" {
+				gotFinal = true
+			}
+		}
+	}
+	if err := scanner.Err(); err != nil {
+		t.Fatal(err)
+	}
+	if !sawJSEval || !gotFinal || aiCalls < 2 {
+		t.Fatalf("sawJSEval=%v gotFinal=%v aiCalls=%d", sawJSEval, gotFinal, aiCalls)
 	}
 }

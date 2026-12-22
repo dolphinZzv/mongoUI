@@ -1,8 +1,18 @@
 import * as React from "react"
-import { Loader2 } from "lucide-react"
+import { Loader2, TriangleAlert } from "lucide-react"
 import { toast } from "sonner"
 
 import { Panel } from "@/components/settings/panel"
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
@@ -35,6 +45,7 @@ interface AIFormState {
   adkUserID: string
   systemPrompt: string
   chatHistoryMode: "local" | "server"
+  allowAgentJS: boolean
 }
 
 const EMPTY_FORM: AIFormState = {
@@ -47,6 +58,7 @@ const EMPTY_FORM: AIFormState = {
   adkUserID: "",
   systemPrompt: "",
   chatHistoryMode: "local",
+  allowAgentJS: false,
 }
 
 function formFromSettings(settings: AISettings): AIFormState {
@@ -60,6 +72,7 @@ function formFromSettings(settings: AISettings): AIFormState {
     adkUserID: settings.adkUserID,
     systemPrompt: settings.systemPrompt ?? "",
     chatHistoryMode: settings.chatHistoryMode === "server" ? "server" : "local",
+    allowAgentJS: Boolean(settings.allowAgentJS),
   }
 }
 
@@ -77,6 +90,7 @@ export function AISettingsPanel() {
   const [clearADKToken, setClearADKToken] = React.useState(false)
   const [saving, setSaving] = React.useState(false)
   const [testing, setTesting] = React.useState(false)
+  const [confirmAllowJS, setConfirmAllowJS] = React.useState(false)
 
   const apply = React.useCallback((settings: AISettings) => {
     setAI(settings)
@@ -113,6 +127,7 @@ export function AISettingsPanel() {
     clearADKToken,
     systemPrompt: form.systemPrompt,
     chatHistoryMode: form.chatHistoryMode,
+    allowAgentJS: form.allowAgentJS,
   })
 
   const test = async () => {
@@ -131,10 +146,15 @@ export function AISettingsPanel() {
 
   const save = async () => {
     if (!form.provider || saving) return
+    const wasAllowJS = Boolean(ai?.allowAgentJS)
     setSaving(true)
     try {
       apply(await api.updateAISettings(input()))
-      toast.success(t("ai.saved"))
+      if (form.allowAgentJS && !wasAllowJS) {
+        toast.warning(t("ai.allowAgentJSEnabledWarning"))
+      } else {
+        toast.success(t("ai.saved"))
+      }
     } catch (err) {
       toast.error(err instanceof Error ? err.message : t("ai.saveFailed"))
     } finally {
@@ -341,6 +361,35 @@ export function AISettingsPanel() {
             <p className="text-muted-foreground text-xs">{t("ai.chatHistoryModeHint")}</p>
           </div>
 
+          <div className="grid gap-2 rounded-lg border p-3">
+            <div className="flex items-center justify-between gap-3">
+              <div className="space-y-1">
+                <Label htmlFor="ai-allow-agent-js" className="flex items-center gap-1.5">
+                  <TriangleAlert className="size-3.5 text-amber-500" />
+                  {t("ai.allowAgentJS")}
+                </Label>
+                <p className="text-muted-foreground text-xs">{t("ai.allowAgentJSHint")}</p>
+              </div>
+              <Switch
+                id="ai-allow-agent-js"
+                checked={form.allowAgentJS}
+                onCheckedChange={(checked) => {
+                  if (checked) {
+                    setConfirmAllowJS(true)
+                  } else {
+                    setForm((prev) => ({ ...prev, allowAgentJS: false }))
+                  }
+                }}
+              />
+            </div>
+            {form.allowAgentJS ? (
+              <div className="flex items-start gap-2 rounded-md border border-amber-500/40 bg-amber-500/10 px-2.5 py-2 text-xs text-amber-700 dark:text-amber-400">
+                <TriangleAlert className="mt-0.5 size-3.5 shrink-0" />
+                <span>{t("ai.allowAgentJSActive")}</span>
+              </div>
+            ) : null}
+          </div>
+
           <div className="grid gap-1.5">
             <Label htmlFor="ai-system-prompt">{t("ai.systemPrompt")}</Label>
             <Textarea
@@ -375,6 +424,29 @@ export function AISettingsPanel() {
           </div>
         </div>
       )}
+      <AlertDialog open={confirmAllowJS} onOpenChange={setConfirmAllowJS}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle className="flex items-center gap-2">
+              <TriangleAlert className="size-4 text-amber-500" />
+              {t("ai.allowAgentJSWarningTitle")}
+            </AlertDialogTitle>
+            <AlertDialogDescription>{t("ai.allowAgentJSWarningDesc")}</AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>{t("ai.allowAgentJSCancel")}</AlertDialogCancel>
+            <AlertDialogAction
+              className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
+              onClick={() => {
+                setForm((prev) => ({ ...prev, allowAgentJS: true }))
+                setConfirmAllowJS(false)
+              }}
+            >
+              {t("ai.allowAgentJSConfirm")}
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </Panel>
   )
 }

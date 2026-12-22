@@ -52,9 +52,12 @@ type Options struct {
 	History       []ai.ChatMessage
 	Tools         []Tool
 	ClientCommand ClientCommandFunc
-	Emit          func(Event)
-	Chat          ChatFunc
-	MaxSteps      int
+	// ClientCommandGuard optionally rejects a client command before it is
+	// forwarded to the browser (used for dangerous opt-in commands like js.eval).
+	ClientCommandGuard func(command string, args map[string]any) error
+	Emit               func(Event)
+	Chat               ChatFunc
+	MaxSteps           int
 }
 
 const (
@@ -127,17 +130,17 @@ func trimHistory(history []ai.ChatMessage) []ai.ChatMessage {
 func clientCommandDefinition() ai.ToolDefinition {
 	return ai.ToolDefinition{
 		Name:        clientCommandToolName,
-		Description: "Execute a semantic UI action in the user's browser and wait for its result. Commands: context.get, navigate.open, filter.apply, filter.append, query.run, chart.open, chart.update, chart.get, chart.close, chart.refresh, chart.drilldown, view.save, selection.get. Chart config fields: type (bar|hbar|line|area|pie|scatter|combo), x, y (string[]), aggregate (count|sum|avg|min|max|none), group, stacked, timeBucket (none|auto|day|week|month|quarter|year), sort (none|asc|desc), limit, title, showValues, others, percentStacked, numberFormat (auto|plain|percent|currency), unit, decimals, referenceLine, timeZone (utc|local), yAxisScale (none|k|m|b|bytes), xAxisFormat (auto|number|compact|percent|date|datetime|year|month), refreshInterval, liveWindowMinutes, alertOperator (off|above|below), alertThreshold. chart.update accepts a partial config object and merges it with the current chart.",
+		Description: "Execute a semantic UI action in the user's browser and wait for its result. Commands: context.get, navigate.open, filter.apply, filter.append, query.run, chart.open, chart.update, chart.get, chart.close, chart.refresh, chart.drilldown, view.save, selection.get, js.eval (only when the account enables browser JS execution; args: {\"code\": \"javascript\"}). Chart config fields: type (bar|hbar|line|area|pie|scatter|combo), x, y (string[]), aggregate (count|sum|avg|min|max|none), group, stacked, timeBucket (none|auto|day|week|month|quarter|year), sort (none|asc|desc), limit, title, showValues, others, percentStacked, numberFormat (auto|plain|percent|currency), unit, decimals, referenceLine, timeZone (utc|local), yAxisScale (none|k|m|b|bytes), xAxisFormat (auto|number|compact|percent|date|datetime|year|month), refreshInterval, liveWindowMinutes, alertOperator (off|above|below), alertThreshold. chart.update accepts a partial config object and merges it with the current chart.",
 		Parameters: map[string]any{
 			"type": "object",
 			"properties": map[string]any{
 				"command": map[string]any{
 					"type":        "string",
-					"description": "Client command name: context.get, navigate.open, filter.apply, filter.append, query.run, chart.open, chart.update, chart.get, chart.close, chart.refresh, chart.drilldown, view.save, selection.get",
+					"description": "Client command name: context.get, navigate.open, filter.apply, filter.append, query.run, chart.open, chart.update, chart.get, chart.close, chart.refresh, chart.drilldown, view.save, selection.get, js.eval",
 				},
 				"args": map[string]any{
 					"type":        "object",
-					"description": "Arguments for the client command, e.g. {\"filter\": {...}}",
+					"description": "Arguments for the client command, e.g. {\"filter\": {...}} or {\"code\": \"return document.title\"} for js.eval",
 				},
 			},
 			"required": []string{"command"},
@@ -204,13 +207,9 @@ func Run(ctx context.Context, opts Options) (string, []ai.ChatMessage, error) {
 				} else if opts.ClientCommand == nil {
 					toolErr = errors.New("client commands are not available")
 				} else {
-					emit(opts, Event{
-						Type:    "client_command",
-						ID:      call.ID,
-						Command: command,
-						Args:    commandArgs,
-					})
-					resultText, toolErr = opts.ClientCommand(ctx, call.ID, command, commandArgs)
+					if opts.ClientCommandGuard != nil {
+						toolErr = opts.ClientCommandGuard(command, commandArgs)
+					}
 					if toolErr != nil {
 						emit(opts, Event{
 							Type:  "client_command_result",
@@ -220,11 +219,27 @@ func Run(ctx context.Context, opts Options) (string, []ai.ChatMessage, error) {
 						})
 					} else {
 						emit(opts, Event{
-							Type:   "client_command_result",
-							ID:     call.ID,
-							OK:     true,
-							Result: truncateText(resultText, maxToolResultChars),
+							Type:    "client_command",
+							ID:      call.ID,
+							Command: command,
+							Args:    commandArgs,
 						})
+						resultText, toolErr = opts.ClientCommand(ctx, call.ID, command, commandArgs)
+						if toolErr != nil {
+							emit(opts, Event{
+								Type:  "client_command_result",
+								ID:    call.ID,
+								OK:    false,
+								Error: toolErr.Error(),
+							})
+						} else {
+							emit(opts, Event{
+								Type:   "client_command_result",
+								ID:     call.ID,
+								OK:     true,
+								Result: truncateText(resultText, maxToolResultChars),
+							})
+						}
 					}
 				}
 			} else {

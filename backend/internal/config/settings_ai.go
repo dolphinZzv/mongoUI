@@ -30,6 +30,7 @@ type AISettings struct {
 	ADKToken        string `json:"adkToken"`
 	SystemPrompt    string `json:"systemPrompt,omitempty"`
 	ChatHistoryMode string `json:"chatHistoryMode,omitempty"`
+	AllowAgentJS    bool   `json:"allowAgentJS,omitempty"`
 }
 
 // GetAI returns the account's AI settings with credentials decrypted.

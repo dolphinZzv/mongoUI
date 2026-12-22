@@ -111,7 +111,7 @@ func (a *API) agentTools(r *http.Request) ([]agent.Tool, error) {
 	return tools, nil
 }
 
-func buildAgentSystemPrompt(context map[string]any, customPrompt string) string {
+func buildAgentSystemPrompt(context map[string]any, customPrompt string, allowAgentJS bool) string {
 	var b strings.Builder
 	b.WriteString("You are MongoUI's built-in MongoDB assistant. You operate inside a self-hosted MongoDB admin console.\n")
 	b.WriteString("Rules:\n")
@@ -121,6 +121,11 @@ func buildAgentSystemPrompt(context map[string]any, customPrompt string) string 
 	b.WriteString("- Use the ui_command tool for UI actions the user asked for: context.get, navigate.open, filter.apply, filter.append, query.run, chart.open, chart.update, chart.get, chart.close, chart.refresh, chart.drilldown, view.save, selection.get. Use navigate.open to switch to a connection, database/collection or dashboard when the user asks to open another scope.\n")
 	b.WriteString("- Chart operations: use chart.get to inspect the current chart config/filter, chart.open to open the chart with an optional filter/config, chart.update to merge a partial config (type, x, y, aggregate, group, stacked, timeBucket, sort, limit, title, showValues, others, percentStacked, numberFormat, unit, decimals, referenceLine, timeZone, yAxisScale, xAxisFormat, refreshInterval, liveWindowMinutes, alertOperator, alertThreshold) and/or replace filter, chart.drilldown to append a filter condition, chart.refresh to reload data, and chart.close to close the chart.\n")
 	b.WriteString("- When a ui_command updates the page (filter.apply, query.run, chart.open, chart.update, chart.drilldown, view.save), the page already shows the result. Do not repeat the full result table, document rows, long query code or full chart config in the final answer; give a concise summary such as the applied filter, chart type/fields, matched count or key takeaway.\n")
+	if allowAgentJS {
+		b.WriteString("- Browser JS execution is ENABLED for this account. You may use the ui_command tool with command \"js.eval\" and args {\"code\": \"...\"} to execute JavaScript in the user's current browser page (async/await supported; return a JSON-serializable value). Prefer semantic UI commands first and use js.eval only when needed. Keep code minimal and safe, do not read or exfiltrate secrets, and summarize what it did.\n")
+	} else {
+		b.WriteString("- Browser JS execution is disabled for this account. Do not call js.eval; use semantic ui_command commands or structured tools instead.\n")
+	}
 	b.WriteString("- Only include a full table or code block when the user asked for an analysis that is not already visible on the page.\n")
 	b.WriteString("- Never invent document data or field names. Keep answers concise and structured.\n")
 	b.WriteString("- If a request is ambiguous, make the smallest safe assumption and explain it.\n")
@@ -216,6 +221,9 @@ func (a *API) agentChat(w http.ResponseWriter, r *http.Request) {
 	defer cancel()
 
 	clientCommand := func(ctx context.Context, id, command string, args map[string]any) (string, error) {
+		if command == "js.eval" && !cfg.AllowAgentJS {
+			return "", errors.New("browser JS execution is disabled for this account")
+		}
 		ch := a.agentManager.RegisterCommand(session.ID, id)
 		defer a.agentManager.CancelCommand(session.ID, id)
 		waitCtx, waitCancel := context.WithTimeout(ctx, agentCommandWait)
@@ -239,10 +247,16 @@ func (a *API) agentChat(w http.ResponseWriter, r *http.Request) {
 
 	_, newHistory, runErr := agent.Run(ctx, agent.Options{
 		Config:        cfg,
-		System:        buildAgentSystemPrompt(in.Context, cfg.SystemPrompt),
+		System:        buildAgentSystemPrompt(in.Context, cfg.SystemPrompt, cfg.AllowAgentJS),
 		History:       history,
 		Tools:         tools,
 		ClientCommand: clientCommand,
+		ClientCommandGuard: func(command string, _ map[string]any) error {
+			if command == "js.eval" && !cfg.AllowAgentJS {
+				return errors.New("browser JS execution is disabled for this account")
+			}
+			return nil
+		},
 		Emit: func(event agent.Event) {
 			writeAgentEvent(w, flusher, event)
 		},

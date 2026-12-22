@@ -34,6 +34,7 @@ type aiSettingsView struct {
 	ADKUserID       string `json:"adkUserID"`
 	SystemPrompt    string `json:"systemPrompt"`
 	ChatHistoryMode string `json:"chatHistoryMode"`
+	AllowAgentJS    bool   `json:"allowAgentJS"`
 	HasAPIKey       bool   `json:"hasAPIKey"`
 	HasADKToken     bool   `json:"hasADKToken"`
 }
@@ -52,6 +53,7 @@ type aiSettingsInput struct {
 	ClearADKToken   bool    `json:"clearADKToken"`
 	SystemPrompt    *string `json:"systemPrompt"`
 	ChatHistoryMode *string `json:"chatHistoryMode"`
+	AllowAgentJS    *bool   `json:"allowAgentJS"`
 }
 
 // aiUserKey scopes AI settings to the signed-in account. Auth-disabled
@@ -149,6 +151,9 @@ func mergeAIInput(current config.AISettings, in aiSettingsInput) (config.AISetti
 	}
 	if in.ChatHistoryMode != nil {
 		current.ChatHistoryMode = strings.TrimSpace(*in.ChatHistoryMode)
+	}
+	if in.AllowAgentJS != nil {
+		current.AllowAgentJS = *in.AllowAgentJS
 	}
 
 	if in.ClearAPIKey {
@@ -373,6 +378,7 @@ func aiView(cfg config.AISettings) aiSettingsView {
 		ADKUserID:       cfg.ADKUserID,
 		SystemPrompt:    cfg.SystemPrompt,
 		ChatHistoryMode: cfg.ChatHistoryMode,
+		AllowAgentJS:    cfg.AllowAgentJS,
 		HasAPIKey:       cfg.APIKey != "",
 		HasADKToken:     cfg.ADKToken != "",
 	}

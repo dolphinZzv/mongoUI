@@ -26,6 +26,7 @@ export const AGENT_CLIENT_COMMANDS = [
   "chart.drilldown",
   "view.save",
   "selection.get",
+  "js.eval",
 ] as const
 
 export function registerAgentCommand(

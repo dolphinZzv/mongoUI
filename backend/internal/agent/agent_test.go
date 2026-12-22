@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"strings"
 	"testing"
 
 	"mongoui/internal/ai"
@@ -157,5 +158,63 @@ func TestRunStopsAfterMaxSteps(t *testing.T) {
 	})
 	if err == nil {
 		t.Fatal("expected max steps error")
+	}
+}
+
+func TestRunClientCommandGuardBlocksBeforeEmit(t *testing.T) {
+	steps := 0
+	chat := func(
+		_ context.Context,
+		_ config.AISettings,
+		_ string,
+		history []ai.ChatMessage,
+		_ []ai.ToolDefinition,
+	) (ai.ChatResponse, error) {
+		steps++
+		if steps == 1 {
+			return ai.ChatResponse{ToolCalls: []ai.ToolCall{
+				{ID: "js1", Name: clientCommandToolName, Arguments: `{"command":"js.eval","args":{"code":"return 1"}}`},
+			}}, nil
+		}
+		last := history[len(history)-1]
+		if last.Role != "tool" || last.ToolCallID != "js1" || !strings.Contains(last.Content, "browser JS execution is disabled") {
+			t.Fatalf("tool result = %#v", last)
+		}
+		return ai.ChatResponse{Content: "blocked"}, nil
+	}
+	var events []Event
+	clientCalled := false
+	reply, _, err := Run(context.Background(), Options{
+		Config: config.AISettings{Provider: "openai"},
+		ClientCommand: func(context.Context, string, string, map[string]any) (string, error) {
+			clientCalled = true
+			return "", nil
+		},
+		ClientCommandGuard: func(command string, _ map[string]any) error {
+			if command == "js.eval" {
+				return errors.New("browser JS execution is disabled")
+			}
+			return nil
+		},
+		Emit: func(event Event) { events = append(events, event) },
+		Chat: chat,
+	})
+	if err != nil || reply != "blocked" {
+		t.Fatalf("reply=%q err=%v", reply, err)
+	}
+	if clientCalled {
+		t.Fatal("client command must not be forwarded when the guard rejects it")
+	}
+	var sawBlocked, sawClientCommand bool
+	for _, event := range events {
+		if event.Type == "client_command" {
+			sawClientCommand = true
+		}
+		if event.Type == "client_command_result" && !event.OK && strings.Contains(event.Error, "disabled") {
+			sawBlocked = true
+		}
+	}
+	if sawClientCommand || !sawBlocked {
+		t.Fatalf("events = %#v", events)
 	}
 }

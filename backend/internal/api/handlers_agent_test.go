@@ -238,6 +238,20 @@ func TestAgentConversationEndpoints(t *testing.T) {
 	if status != http.StatusOK || dataOf(t, env)["title"] != "My chat" {
 		t.Fatalf("get status = %d body %#v", status, env)
 	}
+	if dataOf(t, env)["revision"] != float64(1) {
+		t.Fatalf("revision = %#v, want 1", dataOf(t, env)["revision"])
+	}
+	// A stale revision must be rejected instead of overwriting another tab.
+	status, _ = doJSON(t, handler, http.MethodPut, "/api/ai/agent/conversations/c1",
+		`{"title":"Stale","messages":[],"revision":0}`)
+	if status != http.StatusConflict {
+		t.Fatalf("stale revision status = %d, want 409", status)
+	}
+	status, env = doJSON(t, handler, http.MethodPut, "/api/ai/agent/conversations/c1",
+		`{"title":"My chat","messages":[],"revision":1}`)
+	if status != http.StatusOK || dataOf(t, env)["revision"] != float64(2) {
+		t.Fatalf("updated revision status = %d body %#v", status, env)
+	}
 	status, _ = doJSON(t, handler, http.MethodPut, "/api/ai/agent/conversations/c2",
 		`{"title":"bad","messages":{"not":"array"}}`)
 	if status != http.StatusBadRequest {
@@ -338,6 +352,15 @@ func TestAgentChatBlocksJSEvalWhenDisabled(t *testing.T) {
 	if !strings.Contains(toolResult, "browser JS execution is disabled") {
 		t.Fatalf("model did not receive blocked tool result: %q", toolResult)
 	}
+	audited := false
+	for _, entry := range api.audit.list("", 10) {
+		if entry.Operation == "js_eval" && strings.Contains(entry.Error, "disabled") {
+			audited = true
+		}
+	}
+	if !audited {
+		t.Fatal("blocked js.eval attempt was not audited")
+	}
 }
 
 func TestAgentChatAllowsJSEvalWhenEnabled(t *testing.T) {
@@ -435,6 +458,15 @@ func TestAgentChatAllowsJSEvalWhenEnabled(t *testing.T) {
 	}
 	if !sawJSEval || !gotFinal || aiCalls < 2 {
 		t.Fatalf("sawJSEval=%v gotFinal=%v aiCalls=%d", sawJSEval, gotFinal, aiCalls)
+	}
+	audited := false
+	for _, entry := range api.audit.list("", 10) {
+		if entry.Operation == "js_eval" && entry.Status == http.StatusOK {
+			audited = true
+		}
+	}
+	if !audited {
+		t.Fatal("successful js.eval was not audited")
 	}
 }
 
@@ -717,5 +749,84 @@ func TestAgentManualHandoffModeSkipsAutoHandoff(t *testing.T) {
 	}
 	if strings.Contains(rec.Body.String(), `"type":"handoff"`) {
 		t.Fatalf("manual mode emitted auto handoff: %s", rec.Body.String())
+	}
+}
+
+func TestAgentChatRejectsADKProvider(t *testing.T) {
+	store, err := config.NewStore(filepath.Join(t.TempDir(), "connections.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	settings := config.NewSettings(config.DefaultMCPSettings())
+	if err := settings.SetAI(config.LocalAIUser, config.AISettings{
+		Provider:    "adk",
+		ADKEndpoint: "http://127.0.0.1:8000",
+	}); err != nil {
+		t.Fatal(err)
+	}
+	mgr := mongoclient.NewManager()
+	defer mgr.CloseAll()
+	api := New(store, mgr, true, "test", nil, nil, settings)
+	api.SetMCP(mcp.New(store, mgr, "test", settings))
+	req := httptest.NewRequest(http.MethodPost, "/api/ai/agent/chat",
+		strings.NewReader(`{"message":"hello"}`))
+	req.Header.Set("Content-Type", "application/json")
+	rec := httptest.NewRecorder()
+	api.Router(nil).ServeHTTP(rec, req)
+	if rec.Code != http.StatusServiceUnavailable || !strings.Contains(rec.Body.String(), "does not support tool calling") {
+		t.Fatalf("status = %d body = %s", rec.Code, rec.Body.String())
+	}
+}
+
+func TestBuildAgentSystemPromptUsesReportedPageCommands(t *testing.T) {
+	prompt := buildAgentSystemPrompt(map[string]any{
+		"page":     "welcome",
+		"commands": []any{"context.get", "navigate.open"},
+	}, "", false, false)
+	if !strings.Contains(prompt, "Commands currently available on this page: context.get, navigate.open.") {
+		t.Fatalf("prompt did not use reported commands: %s", prompt)
+	}
+	if !strings.Contains(prompt, "untrusted data") {
+		t.Fatalf("prompt missing prompt-injection guard: %s", prompt)
+	}
+	collection := buildAgentSystemPrompt(map[string]any{
+		"page":     "collection",
+		"commands": []any{"context.get", "filter.apply"},
+	}, "", false, false)
+	if !strings.Contains(collection, "context.get, filter.apply") {
+		t.Fatalf("collection prompt missing commands: %s", collection)
+	}
+}
+
+func TestAgentScriptToolAuditsFailedReadScripts(t *testing.T) {
+	store, err := config.NewStore(filepath.Join(t.TempDir(), "connections.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	conn, err := store.Add(config.Connection{Name: "it", URI: "mongodb://localhost:27017"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	settings := config.NewSettings(config.DefaultMCPSettings())
+	api := New(store, mongoclient.NewManager(), true, "test", nil, nil, settings)
+	req := httptest.NewRequest(http.MethodPost, "/api/ai/agent/chat", nil)
+	access := api.agentAccess(req)
+	tool := api.agentScriptTool(access)
+	if _, err := tool.Run(req.Context(), map[string]any{
+		"connectionId": conn.ID,
+		"database":     "db",
+		"script":       `db.users.find({})`,
+	}); err == nil {
+		t.Fatal("expected connection not active error")
+	}
+	entries := api.audit.list("", 10)
+	found := false
+	for _, entry := range entries {
+		if entry.Operation == "run_script" && entry.ConnectionID == conn.ID && entry.Status == http.StatusInternalServerError {
+			found = true
+		}
+	}
+	if !found {
+		t.Fatalf("audit entries missing failed read script: %#v", entries)
 	}
 }

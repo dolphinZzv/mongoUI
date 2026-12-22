@@ -11,28 +11,42 @@ import (
 )
 
 func TestShouldHandoffByMessageCountAndSize(t *testing.T) {
-	if ShouldHandoff(nil, 4, 1000) {
+	if ShouldHandoff(nil, 4, 100, 1000) {
 		t.Fatal("empty history should not hand off")
 	}
-	if ShouldHandoff([]ai.ChatMessage{{Role: "user", Content: "short"}}, 4, 1000) {
+	if ShouldHandoff([]ai.ChatMessage{{Role: "user", Content: "short"}}, 4, 100, 1000) {
 		t.Fatal("small history should not hand off")
 	}
 	many := make([]ai.ChatMessage, 4)
 	for i := range many {
 		many[i] = ai.ChatMessage{Role: "user", Content: "hi"}
 	}
-	if !ShouldHandoff(many, 4, 1000) {
+	if !ShouldHandoff(many, 4, 100, 1000) {
 		t.Fatal("message threshold should trigger handoff")
 	}
 	big := []ai.ChatMessage{{Role: "tool", Content: strings.Repeat("x", 1000)}}
-	if !ShouldHandoff(big, 4, 1000) {
+	if !ShouldHandoff(big, 4, 100, 1000) {
 		t.Fatal("character threshold should trigger handoff")
 	}
-	if ShouldHandoff(big, 4, 5000) {
-		t.Fatal("larger custom character threshold should not trigger handoff")
+	if ShouldHandoff(big, 4, 10000, 5000) {
+		t.Fatal("larger custom thresholds should not trigger handoff")
 	}
-	if ShouldHandoff(big, 0, 1000) || ShouldHandoff(big, 4, 0) {
+	if !ShouldHandoff(big, 4, 10, 5000) {
+		t.Fatal("token threshold should trigger handoff")
+	}
+	if ShouldHandoff(big, 0, 0, 0) {
 		t.Fatal("disabled thresholds should not trigger handoff")
+	}
+}
+
+func TestEstimateTokensHandlesCJKAndLatin(t *testing.T) {
+	latin := []ai.ChatMessage{{Role: "user", Content: strings.Repeat("a", 400)}}
+	if got := EstimateTokens(latin); got < 90 || got > 110 {
+		t.Fatalf("latin estimate = %d, want ~100", got)
+	}
+	cjk := []ai.ChatMessage{{Role: "user", Content: strings.Repeat("中", 100)}}
+	if got := EstimateTokens(cjk); got < 45 || got > 55 {
+		t.Fatalf("cjk estimate = %d, want ~50", got)
 	}
 }
 

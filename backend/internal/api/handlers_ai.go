@@ -39,8 +39,10 @@ type aiSettingsView struct {
 	AllowAgentScript        bool   `json:"allowAgentScript"`
 	HandoffMode             string `json:"handoffMode"`
 	HandoffMessageThreshold int    `json:"handoffMessageThreshold"`
+	HandoffTokenThreshold   int    `json:"handoffTokenThreshold"`
 	HandoffCharThreshold    int    `json:"handoffCharThreshold"`
 	HandoffPrompt           string `json:"handoffPrompt"`
+	AgentSupported          bool   `json:"agentSupported"`
 	HasAPIKey               bool   `json:"hasAPIKey"`
 	HasADKToken             bool   `json:"hasADKToken"`
 }
@@ -63,6 +65,7 @@ type aiSettingsInput struct {
 	AllowAgentScript        *bool   `json:"allowAgentScript"`
 	HandoffMode             *string `json:"handoffMode"`
 	HandoffMessageThreshold *int    `json:"handoffMessageThreshold"`
+	HandoffTokenThreshold   *int    `json:"handoffTokenThreshold"`
 	HandoffCharThreshold    *int    `json:"handoffCharThreshold"`
 	HandoffPrompt           *string `json:"handoffPrompt"`
 }
@@ -174,6 +177,9 @@ func mergeAIInput(current config.AISettings, in aiSettingsInput) (config.AISetti
 	}
 	if in.HandoffMessageThreshold != nil {
 		current.HandoffMessageThreshold = *in.HandoffMessageThreshold
+	}
+	if in.HandoffTokenThreshold != nil {
+		current.HandoffTokenThreshold = *in.HandoffTokenThreshold
 	}
 	if in.HandoffCharThreshold != nil {
 		current.HandoffCharThreshold = *in.HandoffCharThreshold
@@ -394,7 +400,7 @@ func buildAIFixMQLPrompt(in aiFixMQLInput) string {
 }
 
 func aiView(cfg config.AISettings) aiSettingsView {
-	autoHandoff, messageThreshold, charThreshold := cfg.HandoffConfig()
+	autoHandoff, messageThreshold, tokenThreshold, charThreshold := cfg.HandoffConfig()
 	handoffMode := "auto"
 	if !autoHandoff {
 		handoffMode = "manual"
@@ -413,8 +419,10 @@ func aiView(cfg config.AISettings) aiSettingsView {
 		AllowAgentScript:        cfg.AllowAgentScript,
 		HandoffMode:             handoffMode,
 		HandoffMessageThreshold: messageThreshold,
+		HandoffTokenThreshold:   tokenThreshold,
 		HandoffCharThreshold:    charThreshold,
 		HandoffPrompt:           cfg.HandoffPrompt,
+		AgentSupported:          cfg.Provider != "" && strings.ToLower(strings.TrimSpace(cfg.Provider)) != "adk",
 		HasAPIKey:               cfg.APIKey != "",
 		HasADKToken:             cfg.ADKToken != "",
 	}
@@ -451,6 +459,12 @@ func normalizeAI(cfg config.AISettings) (config.AISettings, error) {
 	}
 	if cfg.HandoffMessageThreshold < config.MinHandoffMessageThreshold || cfg.HandoffMessageThreshold > config.MaxHandoffMessageThreshold {
 		return config.AISettings{}, fmt.Errorf("handoffMessageThreshold must be between %d and %d", config.MinHandoffMessageThreshold, config.MaxHandoffMessageThreshold)
+	}
+	if cfg.HandoffTokenThreshold == 0 {
+		cfg.HandoffTokenThreshold = config.DefaultHandoffTokenThreshold
+	}
+	if cfg.HandoffTokenThreshold < config.MinHandoffTokenThreshold || cfg.HandoffTokenThreshold > config.MaxHandoffTokenThreshold {
+		return config.AISettings{}, fmt.Errorf("handoffTokenThreshold must be between %d and %d", config.MinHandoffTokenThreshold, config.MaxHandoffTokenThreshold)
 	}
 	if cfg.HandoffCharThreshold == 0 {
 		cfg.HandoffCharThreshold = config.DefaultHandoffCharThreshold

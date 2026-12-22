@@ -216,6 +216,7 @@ func main() {
 	if automationLease != nil {
 		mcpServer.SetProposalCollection(automationLease.Collection("ai_proposals"))
 		apiServer.SetAuditCollection(automationLease.Collection("audit"))
+		apiServer.SetAgentConversationCollection(automationLease.Collection("ai_conversations"))
 	}
 	automationStore := automation.NewStore(settings, automationLease)
 	automationManager := automation.New(settings, store, mgr, automationLease, automationStore)

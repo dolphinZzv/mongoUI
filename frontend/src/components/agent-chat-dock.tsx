@@ -28,7 +28,7 @@ import {
   type AgentStreamEvent,
 } from "@/lib/agentChat"
 import { executeAgentCommand, registerAgentCommand } from "@/lib/agentCommands"
-import { api, isAbortError } from "@/lib/api"
+import { ApiError, api, isAbortError } from "@/lib/api"
 import { executeBrowserJS } from "@/lib/browserEval"
 import { useI18n } from "@/lib/i18n"
 import { renderMarkdown } from "@/lib/markdown"
@@ -114,6 +114,41 @@ function loadPersisted(): PersistedState {
   }
 }
 
+function sanitizePersistedMessages(messages: ChatMessage[]): ChatMessage[] {
+  return messages.slice(-MAX_STORED_MESSAGES).map((message) => ({
+    ...message,
+    steps: message.steps?.map((step) => ({
+      id: step.id,
+      kind: step.kind,
+      name: step.name,
+      command: step.command,
+      status: step.status,
+      error: step.error,
+      summary: step.summary,
+      reason: step.reason,
+      fallback: step.fallback,
+      proposal: step.proposal
+        ? {
+            id: step.proposal.id,
+            tool: step.proposal.tool,
+            operation: step.proposal.operation,
+            connectionId: step.proposal.connectionId,
+            database: step.proposal.database,
+            collection: step.proposal.collection,
+            summary: step.proposal.summary,
+            count: step.proposal.count,
+            rollbackable: step.proposal.rollbackable,
+            preview: null,
+            status: step.proposal.status,
+            createdBy: step.proposal.createdBy,
+            createdAt: step.proposal.createdAt,
+            updatedAt: step.proposal.updatedAt,
+          }
+        : undefined,
+    })),
+  }))
+}
+
 function stringifyResult(value: unknown): string {
   if (typeof value === "string") return value
   try {
@@ -167,7 +202,7 @@ function AgentStepView({
           )}
           <ArrowRightLeft className="size-3.5 shrink-0 text-emerald-600 dark:text-emerald-400" />
           <span className="min-w-0 flex-1 truncate font-medium">
-            {step.reason === "auto" ? t("agentDock.handoffAuto") : t("agentDock.handoffManual")}
+            {step.reason?.startsWith("auto") ? t("agentDock.handoffAuto") : t("agentDock.handoffManual")}
           </span>
           <StepIcon status={step.status} />
         </button>
@@ -311,9 +346,12 @@ export function AgentChatDock({ contextLabel, routeContext }: AgentChatDockProps
   const [busy, setBusy] = React.useState(false)
   const [statusText, setStatusText] = React.useState("")
   const [aiConfigured, setAiConfigured] = React.useState<boolean | null>(null)
+  const [agentSupported, setAgentSupported] = React.useState(true)
   const [allowAgentJS, setAllowAgentJS] = React.useState(false)
   const [allowAgentScript, setAllowAgentScript] = React.useState(false)
   const allowAgentJSRef = React.useRef(false)
+  const conversationRevisionRef = React.useRef<number | undefined>(undefined)
+  const saveConflictRef = React.useRef(false)
   const [historyMode, setHistoryMode] = React.useState<"local" | "server">("local")
   const [savedConversations, setSavedConversations] = React.useState<AgentConversationSummary[]>([])
   const [historyOpen, setHistoryOpen] = React.useState(false)
@@ -342,9 +380,10 @@ export function AgentChatDock({ contextLabel, routeContext }: AgentChatDockProps
       allowAgentJSRef.current = Boolean(cfg.allowAgentJS)
       setAllowAgentJS(Boolean(cfg.allowAgentJS))
       setAllowAgentScript(Boolean(cfg.allowAgentScript))
+      setAgentSupported(cfg.agentSupported !== false)
       setHistoryMode(cfg.chatHistoryMode === "server" ? "server" : "local")
     } catch {
-      setAiConfigured(null)
+      /* keep the previous known state on a transient settings failure */
     }
   }, [])
 
@@ -357,6 +396,8 @@ export function AgentChatDock({ contextLabel, routeContext }: AgentChatDockProps
   }, [open, refreshAISettings])
 
   React.useEffect(() => {
+    // Keep the handler registered so enabling the setting cannot race with an
+    // in-flight turn; the backend guard and this ref both enforce the switch.
     return registerAgentCommand("js.eval", async (args) => {
       if (!allowAgentJSRef.current) {
         throw new Error(t("agentDock.jsDisabled"))
@@ -376,7 +417,7 @@ export function AgentChatDock({ contextLabel, routeContext }: AgentChatDockProps
     try {
       const stored: PersistedState = {
         conversationId,
-        messages: messages.slice(-MAX_STORED_MESSAGES),
+        messages: sanitizePersistedMessages(messages),
       }
       localStorage.setItem(STORAGE_KEY, JSON.stringify(stored))
     } catch {
@@ -398,6 +439,8 @@ export function AgentChatDock({ contextLabel, routeContext }: AgentChatDockProps
     try {
       const conv = await api.getAgentConversation(id)
       skipServerSaveRef.current = true
+      conversationRevisionRef.current = conv.revision
+      saveConflictRef.current = false
       conversationIdRef.current = conv.id
       setConversationId(conv.id)
       setMessages(Array.isArray(conv.messages) ? (conv.messages as ChatMessage[]) : [])
@@ -445,6 +488,8 @@ export function AgentChatDock({ contextLabel, routeContext }: AgentChatDockProps
         const conv = await api.getAgentConversation(target)
         if (cancelled) return
         skipServerSaveRef.current = true
+        conversationRevisionRef.current = conv.revision
+        saveConflictRef.current = false
         conversationIdRef.current = conv.id
         setConversationId(conv.id)
         setMessages(Array.isArray(conv.messages) ? (conv.messages as ChatMessage[]) : [])
@@ -459,6 +504,7 @@ export function AgentChatDock({ contextLabel, routeContext }: AgentChatDockProps
 
   React.useEffect(() => {
     if (historyMode !== "server" || !conversationId || messages.length === 0) return
+    if (saveConflictRef.current) return
     if (skipServerSaveRef.current) {
       skipServerSaveRef.current = false
       return
@@ -470,8 +516,10 @@ export function AgentChatDock({ contextLabel, routeContext }: AgentChatDockProps
         .saveAgentConversation(conversationId, {
           title,
           messages: messages.slice(-MAX_SERVER_MESSAGES),
+          revision: conversationRevisionRef.current,
         })
         .then((conv) => {
+          conversationRevisionRef.current = conv.revision
           setSavedConversations((prev) => {
             const summary: AgentConversationSummary = {
               id: conv.id,
@@ -482,7 +530,12 @@ export function AgentChatDock({ contextLabel, routeContext }: AgentChatDockProps
             return [summary, ...prev.filter((item) => item.id !== conv.id)]
           })
         })
-        .catch(() => undefined)
+        .catch((err) => {
+          if (err instanceof ApiError && err.status === 409) {
+            saveConflictRef.current = true
+            toast.error(t("agentDock.conversationConflict"))
+          }
+        })
     }, 500)
     return () => window.clearTimeout(timer)
   }, [historyMode, conversationId, messages, t])
@@ -742,6 +795,11 @@ export function AgentChatDock({ contextLabel, routeContext }: AgentChatDockProps
           if (event.status === "handoff") setStatusText(t("agentDock.handoffRunning"))
           else if (event.status === "thinking") setStatusText("")
           break
+        case "notice":
+          if (event.reason === "handoff_recommended") {
+            toast.warning(t("agentDock.handoffRecommended"))
+          }
+          break
         case "handoff":
           updateAssistant(assistantId, (message) => ({
             ...message,
@@ -823,7 +881,8 @@ export function AgentChatDock({ contextLabel, routeContext }: AgentChatDockProps
   const send = async () => {
     const text = input.trim()
     if (!text || busy) return
-    if (text === "/handoff" || text === "/compact" || text === "/交接") {
+    const slash = text.toLowerCase()
+    if (slash === "/handoff" || slash === "/compact" || text === "/交接") {
       setInput("")
       await triggerHandoff()
       return
@@ -890,6 +949,8 @@ export function AgentChatDock({ contextLabel, routeContext }: AgentChatDockProps
     setBusy(false)
     setMessages([])
     conversationIdRef.current = null
+    conversationRevisionRef.current = undefined
+    saveConflictRef.current = false
     setConversationId(null)
     setInput("")
     setStatusText("")
@@ -1241,6 +1302,11 @@ export function AgentChatDock({ contextLabel, routeContext }: AgentChatDockProps
               {aiConfigured === false ? (
                 <p className="bg-muted/40 rounded-md border px-3 py-2 text-xs">
                   {t("agentDock.notConfigured")}
+                </p>
+              ) : null}
+              {aiConfigured && !agentSupported ? (
+                <p className="rounded-md border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-xs text-amber-700 dark:text-amber-400">
+                  {t("agentDock.providerUnsupported")}
                 </p>
               ) : null}
               {messages.length === 0 ? (

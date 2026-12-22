@@ -18,24 +18,52 @@ const (
 	handoffToolResultPreview = 1_500
 )
 
-// ShouldHandoff reports whether history has reached the configured message or
-// character threshold and should be compacted before the next turn.
-func ShouldHandoff(history []ai.ChatMessage, messageLimit, charLimit int) bool {
-	if messageLimit <= 0 || charLimit <= 0 {
-		return false
+// EstimateTokens approximates the model token count of history. It is a
+// conservative character/rune heuristic suitable for context budgeting without
+// provider-specific tokenizers: Latin text ~4 chars/token, CJK ~1 rune/token.
+func EstimateTokens(history []ai.ChatMessage) int {
+	total := 0
+	for _, msg := range history {
+		text := msg.Content
+		for _, call := range msg.ToolCalls {
+			text += call.Name + call.Arguments
+		}
+		for _, r := range text {
+			if r > 0x7f {
+				total += 2
+			} else {
+				total++
+			}
+		}
 	}
-	if len(history) >= messageLimit {
-		return true
-	}
+	return (total + 3) / 4
+}
+
+func historyChars(history []ai.ChatMessage) int {
 	total := 0
 	for _, msg := range history {
 		total += len(msg.Content)
 		for _, call := range msg.ToolCalls {
 			total += len(call.Name) + len(call.Arguments)
 		}
-		if total >= charLimit {
-			return true
-		}
+	}
+	return total
+}
+
+// ShouldHandoff reports whether history has reached any configured message,
+// estimated-token or character threshold and should be compacted.
+func ShouldHandoff(history []ai.ChatMessage, messageLimit, tokenLimit, charLimit int) bool {
+	if messageLimit <= 0 && tokenLimit <= 0 && charLimit <= 0 {
+		return false
+	}
+	if messageLimit > 0 && len(history) >= messageLimit {
+		return true
+	}
+	if tokenLimit > 0 && EstimateTokens(history) >= tokenLimit {
+		return true
+	}
+	if charLimit > 0 && historyChars(history) >= charLimit {
+		return true
 	}
 	return false
 }
@@ -90,15 +118,15 @@ func oneLine(text string, limit int) string {
 // FallbackHandoffSummary creates a deterministic brief when the model call is
 // unavailable, so automatic handoff can still prevent context overflow.
 func FallbackHandoffSummary(history []ai.ChatMessage) string {
-	var users, assistants, tools []string
+	var users, assistants, tools, toolResults []string
 	for _, msg := range history {
 		switch msg.Role {
 		case "user":
-			if text := oneLine(msg.Content, 400); text != "" {
+			if text := oneLine(msg.Content, 800); text != "" {
 				users = append(users, text)
 			}
 		case "assistant":
-			if text := oneLine(msg.Content, 400); text != "" {
+			if text := oneLine(msg.Content, 800); text != "" {
 				assistants = append(assistants, text)
 			}
 			for _, call := range msg.ToolCalls {
@@ -110,11 +138,15 @@ func FallbackHandoffSummary(history []ai.ChatMessage) string {
 			if msg.Name != "" {
 				tools = append(tools, msg.Name)
 			}
+			if text := oneLine(msg.Content, 400); text != "" {
+				toolResults = append(toolResults, msg.Name+": "+text)
+			}
 		}
 	}
 	users = lastItems(users, 5)
 	assistants = lastItems(assistants, 5)
 	tools = lastItems(uniqueStrings(tools), 12)
+	toolResults = lastItems(toolResults, 5)
 
 	var b strings.Builder
 	b.WriteString("## Handoff summary (local fallback)\n\n")
@@ -136,6 +168,13 @@ func FallbackHandoffSummary(history []ai.ChatMessage) string {
 	if len(tools) > 0 {
 		b.WriteString("### Recent tools used\n")
 		for _, item := range tools {
+			b.WriteString("- " + item + "\n")
+		}
+		b.WriteString("\n")
+	}
+	if len(toolResults) > 0 {
+		b.WriteString("### Recent tool results (truncated)\n")
+		for _, item := range toolResults {
 			b.WriteString("- " + item + "\n")
 		}
 		b.WriteString("\n")

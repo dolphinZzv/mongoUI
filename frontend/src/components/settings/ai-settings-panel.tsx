@@ -49,6 +49,7 @@ interface AIFormState {
   allowAgentScript: boolean
   handoffMode: "auto" | "manual"
   handoffMessageThreshold: number
+  handoffTokenThreshold: number
   handoffCharThreshold: number
   handoffPrompt: string
 }
@@ -67,6 +68,7 @@ const EMPTY_FORM: AIFormState = {
   allowAgentScript: false,
   handoffMode: "auto",
   handoffMessageThreshold: 32,
+  handoffTokenThreshold: 20000,
   handoffCharThreshold: 80000,
   handoffPrompt: "",
 }
@@ -86,6 +88,7 @@ function formFromSettings(settings: AISettings): AIFormState {
     allowAgentScript: Boolean(settings.allowAgentScript),
     handoffMode: settings.handoffMode === "manual" ? "manual" : "auto",
     handoffMessageThreshold: settings.handoffMessageThreshold || 32,
+    handoffTokenThreshold: settings.handoffTokenThreshold || 20000,
     handoffCharThreshold: settings.handoffCharThreshold || 80000,
     handoffPrompt: settings.handoffPrompt ?? "",
   }
@@ -146,6 +149,7 @@ export function AISettingsPanel() {
     allowAgentScript: form.allowAgentScript,
     handoffMode: form.handoffMode,
     handoffMessageThreshold: form.handoffMessageThreshold,
+    handoffTokenThreshold: form.handoffTokenThreshold,
     handoffCharThreshold: form.handoffCharThreshold,
     handoffPrompt: form.handoffPrompt,
   })
@@ -219,6 +223,11 @@ export function AISettingsPanel() {
                 <SelectItem value="adk">{t("ai.provider.adk")}</SelectItem>
               </SelectContent>
             </Select>
+            {form.provider === "adk" ? (
+              <p className="text-xs text-amber-600 dark:text-amber-400">
+                {t("ai.adkAgentUnsupported")}
+              </p>
+            ) : null}
           </div>
 
           {form.provider === "adk" ? (
@@ -411,7 +420,7 @@ export function AISettingsPanel() {
                 </SelectContent>
               </Select>
             </div>
-            <div className="grid gap-3 sm:grid-cols-2">
+            <div className="grid gap-3 sm:grid-cols-3">
               <div className="grid gap-1.5">
                 <Label htmlFor="ai-handoff-messages">{t("ai.handoffMessageThreshold")}</Label>
                 <Input
@@ -424,6 +433,24 @@ export function AISettingsPanel() {
                     setForm((prev) => ({
                       ...prev,
                       handoffMessageThreshold:
+                        event.target.value === "" ? 0 : Number(event.target.value),
+                    }))
+                  }
+                />
+              </div>
+              <div className="grid gap-1.5">
+                <Label htmlFor="ai-handoff-tokens">{t("ai.handoffTokenThreshold")}</Label>
+                <Input
+                  id="ai-handoff-tokens"
+                  type="number"
+                  min={1000}
+                  max={500000}
+                  step={1000}
+                  value={form.handoffTokenThreshold}
+                  onChange={(event) =>
+                    setForm((prev) => ({
+                      ...prev,
+                      handoffTokenThreshold:
                         event.target.value === "" ? 0 : Number(event.target.value),
                     }))
                   }

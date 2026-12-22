@@ -4,6 +4,7 @@ import {
   AGENT_CLIENT_COMMANDS,
   executeAgentCommand,
   hasAgentCommand,
+  listAgentCommands,
   registerAgentCommand,
 } from "@/lib/agentCommands"
 
@@ -35,6 +36,13 @@ describe("agent client commands", () => {
         "js.eval",
       ]),
     )
+  })
+
+  it("lists currently registered commands", () => {
+    const cleanup = registerAgentCommand("test.command", () => ({ ok: true }))
+    expect(listAgentCommands()).toContain("test.command")
+    cleanup()
+    expect(listAgentCommands()).not.toContain("test.command")
   })
 
   it("rejects unknown commands", async () => {

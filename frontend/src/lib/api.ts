@@ -599,7 +599,7 @@ export const api = {
     request<AgentConversation>(`/ai/agent/conversations/${enc(id)}`, { cache: "no-store" }),
   saveAgentConversation: (
     id: string,
-    body: { title: string; messages: unknown[] },
+    body: { title: string; messages: unknown[]; revision?: number },
   ) =>
     request<AgentConversation>(`/ai/agent/conversations/${enc(id)}`, {
       method: "PUT",

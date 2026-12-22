@@ -57,15 +57,18 @@ type Options struct {
 	// ClientCommandGuard optionally rejects a client command before it is
 	// forwarded to the browser (used for dangerous opt-in commands like js.eval).
 	ClientCommandGuard func(command string, args map[string]any) error
-	Emit               func(Event)
-	Chat               ChatFunc
-	MaxSteps           int
+	// MidTurnHandoff optionally compacts history between tool steps when it
+	// grows too large. It returns compacted history, summary, fallback and ok.
+	MidTurnHandoff func(ctx context.Context, history []ai.ChatMessage) ([]ai.ChatMessage, string, bool, bool)
+	Emit           func(Event)
+	Chat           ChatFunc
+	MaxSteps       int
 }
 
 const (
 	clientCommandToolName = "ui_command"
 	maxToolResultChars    = 24_000
-	defaultMaxSteps       = 8
+	defaultMaxSteps       = 12
 )
 
 func emit(opts Options, event Event) {
@@ -204,7 +207,9 @@ func Run(ctx context.Context, opts Options) (string, []ai.ChatMessage, error) {
 			if call.Name == clientCommandToolName {
 				command := argString(args, "command")
 				commandArgs := argMap(args, "args")
-				if command == "" {
+				if parseErr != nil {
+					toolErr = fmt.Errorf("invalid ui_command arguments: %w", parseErr)
+				} else if command == "" {
 					toolErr = errors.New("ui_command requires a command")
 				} else if opts.ClientCommand == nil {
 					toolErr = errors.New("client commands are not available")
@@ -276,8 +281,25 @@ func Run(ctx context.Context, opts Options) (string, []ai.ChatMessage, error) {
 				Content:    truncateText(content, maxToolResultChars),
 			})
 		}
+		if opts.MidTurnHandoff != nil {
+			if compacted, summary, fallback, ok := opts.MidTurnHandoff(ctx, history); ok {
+				emit(opts, Event{Type: "status", Status: "handoff"})
+				history = compacted
+				emit(opts, Event{
+					Type:     "handoff",
+					Reason:   "auto-midturn",
+					Content:  summary,
+					Fallback: fallback,
+				})
+			}
+		}
 	}
-	return "", trimHistory(history), fmt.Errorf("agent exceeded maximum steps (%d)", maxSteps)
+	// Keep partial work and give the user an explicit way to continue instead
+	// of discarding the turn with a hard error.
+	final := fmt.Sprintf("已达到单轮工具调用上限（%d 步）。已完成当前能做的部分，请回复“继续”让我接着完成。", maxSteps)
+	history = append(history, ai.ChatMessage{Role: "assistant", Content: final})
+	emit(opts, Event{Type: "assistant", Content: final})
+	return final, trimHistory(history), nil
 }
 
 func extractProposal(result string) any {

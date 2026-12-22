@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+	"go.mongodb.org/mongo-driver/mongo"
 
 	"mongoui/internal/ai"
 	"mongoui/internal/config"
@@ -78,6 +79,7 @@ type Manager struct {
 	saved     map[string]*StoredConversation
 	storePath string
 	cipher    *config.Cipher
+	coll      *mongo.Collection
 }
 
 func NewManager() *Manager {
@@ -137,6 +139,14 @@ func (m *Manager) GetOrCreate(id, owner string) (*Session, error) {
 			return nil, errors.New("conversation belongs to another account")
 		}
 		session.SetHistory(saved.History)
+	} else if m.coll != nil {
+		if remote, err := m.fetchSavedConversationLocked(id); err == nil && remote != nil {
+			if remote.Owner != owner {
+				return nil, errors.New("conversation belongs to another account")
+			}
+			m.saved[id] = remote
+			session.SetHistory(remote.History)
+		}
 	}
 	m.sessions[id] = session
 	return session, nil

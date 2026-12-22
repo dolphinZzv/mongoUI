@@ -396,8 +396,10 @@ export interface AISettings {
   allowAgentScript: boolean
   handoffMode: "auto" | "manual"
   handoffMessageThreshold: number
+  handoffTokenThreshold: number
   handoffCharThreshold: number
   handoffPrompt: string
+  agentSupported: boolean
   hasAPIKey: boolean
   hasADKToken: boolean
 }
@@ -420,6 +422,7 @@ export interface AISettingsInput {
   allowAgentScript?: boolean
   handoffMode?: "auto" | "manual"
   handoffMessageThreshold?: number
+  handoffTokenThreshold?: number
   handoffCharThreshold?: number
   handoffPrompt?: string
 }
@@ -433,6 +436,7 @@ export interface AgentConversationSummary {
 
 export interface AgentConversation extends AgentConversationSummary {
   messages: unknown[]
+  revision: number
 }
 
 export interface AITestResult {

@@ -16,7 +16,7 @@ import { Toaster } from "@/components/ui/sonner"
 import { TooltipProvider } from "@/components/ui/tooltip"
 import { useAgentTools } from "@/hooks/useAgentTools"
 import { api } from "@/lib/api"
-import { registerAgentCommand } from "@/lib/agentCommands"
+import { listAgentCommands, registerAgentCommand } from "@/lib/agentCommands"
 import { useI18n } from "@/lib/i18n"
 import { DOCS_QUERY_DEFAULTS, useRouter, type DocsQueryState } from "@/lib/router"
 import { normalizeChartConfig } from "@/lib/chart"
@@ -392,6 +392,7 @@ export default function App() {
     const cleanups = [
       registerAgentCommand("context.get", () => ({
         ...agentRouteContext,
+        commands: listAgentCommands(),
         connectionName: selectedConnection?.name,
         readOnly: Boolean(selectedConnection?.readOnly),
       })),

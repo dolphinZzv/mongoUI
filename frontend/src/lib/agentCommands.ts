@@ -45,6 +45,10 @@ export function registerAgentCommand(
   }
 }
 
+export function listAgentCommands(): string[] {
+  return [...handlers.keys()].sort()
+}
+
 export function hasAgentCommand(name: string): boolean {
   return (handlers.get(name)?.length ?? 0) > 0
 }

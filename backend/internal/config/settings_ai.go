@@ -10,9 +10,12 @@ const LocalAIUser = "local"
 // only; each account can override them in Settings → AI.
 const (
 	DefaultHandoffMessageThreshold = 32
+	DefaultHandoffTokenThreshold   = 20_000
 	DefaultHandoffCharThreshold    = 80_000
 	MinHandoffMessageThreshold     = 4
 	MaxHandoffMessageThreshold     = 500
+	MinHandoffTokenThreshold       = 1_000
+	MaxHandoffTokenThreshold       = 500_000
 	MinHandoffCharThreshold        = 4_000
 	MaxHandoffCharThreshold        = 2_000_000
 )
@@ -45,23 +48,28 @@ type AISettings struct {
 	AllowAgentScript        bool   `json:"allowAgentScript,omitempty"`
 	HandoffMode             string `json:"handoffMode,omitempty"` // auto | manual
 	HandoffMessageThreshold int    `json:"handoffMessageThreshold,omitempty"`
+	HandoffTokenThreshold   int    `json:"handoffTokenThreshold,omitempty"`
 	HandoffCharThreshold    int    `json:"handoffCharThreshold,omitempty"`
 	HandoffPrompt           string `json:"handoffPrompt,omitempty"`
 }
 
 // HandoffConfig returns effective handoff settings, applying defaults for
 // installations whose saved settings predate these fields.
-func (a AISettings) HandoffConfig() (auto bool, messageLimit, charLimit int) {
+func (a AISettings) HandoffConfig() (auto bool, messageLimit, tokenLimit, charLimit int) {
 	auto = strings.ToLower(strings.TrimSpace(a.HandoffMode)) != "manual"
 	messageLimit = a.HandoffMessageThreshold
 	if messageLimit <= 0 {
 		messageLimit = DefaultHandoffMessageThreshold
 	}
+	tokenLimit = a.HandoffTokenThreshold
+	if tokenLimit <= 0 {
+		tokenLimit = DefaultHandoffTokenThreshold
+	}
 	charLimit = a.HandoffCharThreshold
 	if charLimit <= 0 {
 		charLimit = DefaultHandoffCharThreshold
 	}
-	return auto, messageLimit, charLimit
+	return auto, messageLimit, tokenLimit, charLimit
 }
 
 // GetAI returns the account's AI settings with credentials decrypted.

@@ -26,7 +26,7 @@ import { DocumentsMoreMenu } from "@/components/documents/documents-more-menu"
 import { SortProjectionDialog } from "@/components/documents/sort-projection-dialog"
 import { ViewsMenu } from "@/components/documents/views-menu"
 import { api } from "@/lib/api"
-import { registerAgentCommand } from "@/lib/agentCommands"
+import { listAgentCommands, registerAgentCommand } from "@/lib/agentCommands"
 import { mergeFilterText } from "@/lib/filterMerge"
 import { useRecentQueries } from "@/hooks/useRecentQueries"
 import { useDocumentsQuery } from "@/hooks/useDocumentsQuery"
@@ -1038,6 +1038,7 @@ export function DocumentsTab({
         connectionId,
         database,
         collection,
+        commands: listAgentCommands(),
         tab: "documents",
         filter,
         sort,

@@ -92,7 +92,7 @@ MongoUI 是一个用 Go + React 编写的 MongoDB 可视化管理工具。前端
 
 - **MCP server**：内置 Model Context Protocol（stdio / HTTP），工具分读 / 写两组，可分别开关；HTTP 支持个人访问令牌（PAT）按 scope 限制读写。所有破坏性写工具支持 `propose: true` 先预览影响与样例，管理员在 **设置 → AI 写操作审批** 中批准、执行或回滚；提案持久化，多实例可通过协调库共享，MCP 写操作也进入审计。
 - **浏览器 Agent**：通过 `window.mongouiAgent` 把连接 / 查询 / 聚合 / 索引等操作暴露给浏览器扩展、书签脚本或控制台，默认关闭、需显式开启。
-- **写操作审计**：记录通过界面、API 或 MCP 执行的写操作（成功与失败），包含操作者、PAT、IP、连接 / 库 / 集合 / 操作 / 状态；登录、改密、令牌与账号变更也计入。支持 JSONL / CSV 导出、协调库集中存储与可签名 Webhook 转发（SIEM）。AI 提案的批准 / 执行 / 回滚同样经过审计。
+- **写操作审计**：记录通过界面、API、MCP 或 AI 脚本 / 浏览器 JS 执行的写操作（成功与失败），包含操作者、PAT、IP、连接 / 库 / 集合 / 操作 / 状态；登录、改密、令牌与账号变更也计入。支持 JSONL / CSV 导出、协调库集中存储与可签名 Webhook 转发（SIEM）。AI 提案的批准 / 执行 / 回滚同样经过审计。
 - **MongoDB 数据库用户管理**：管理员可在连接菜单或连接概览中列出、创建、修改角色 / 密码、删除 MongoDB 数据库用户，支持「全部数据库」或指定库；用户名与所属库创建后不可修改。只读连接会禁止变更，所有变更都会写入审计日志。
 - **锁屏与自动锁屏**：顶栏可一键锁定屏幕，也可按无操作时间自动锁定；自动锁屏默认关闭，时间可自定义（秒）。锁定后的会话仍保持登录态，但服务端会拒绝数据 API，解锁需要当前账号的密码或 TOTP 验证码。
 - **多账号与角色**：账号密码和 / 或 TOTP 登录，分 `管理员 / 读写 / 只读` 角色；只读账号的写操作在服务端被拒。管理员还可为每个账号配置**连接级权限**：每个连接可单独设为只读 / 读写（空表示全部继承账号角色），PAT 继承同一限制。
@@ -320,7 +320,7 @@ LIMIT 20
 任意页面底部都有一个可展开的浮动 AI 聊天框（`Ctrl/⌘ + J`）：
 
 - 自动带入当前连接 / 数据库 / 集合 / 过滤条件 / 子文档 Schema
-- 使用「设置 → AI」的 BYOK 配置（OpenAI 兼容 / Gemini 支持工具调用；ADK 使用其自身 Agent）
+- 使用「设置 → AI」的 BYOK 配置（OpenAI 兼容 / Gemini 支持内置助手的工具调用；Google ADK 仅支持自然语言筛选和 MQL 修复，不支持内置助手工具调用）
 - 可直接查询 Schema、执行 find / 聚合 / SQL、查看执行计划与索引
 - 支持语义化页面操作：切换连接 / 数据库 / 集合、应用 / 追加过滤条件、运行查询、打开图表、保存视图、读取当前选择
 - 支持跨集合搜索与集合复制 / 迁移（写操作走提案审批），并可在聊天框内选择连接 / 数据库 / 集合上下文
@@ -328,8 +328,8 @@ LIMIT 20
 - 工具调用步骤可折叠查看，助手回复支持 Markdown（标题、列表、表格、代码块、安全链接），写操作提案内联展示影响条数和样例文档
 - 聊天框支持拖动到任意位置、双击拖动条复位；会话默认保存在浏览器本地，也可在「设置 → AI → AI 会话保存位置」切换为服务端（加密保存在 `<data>/agent_conversations.json`），支持跨设备继续对话和查看历史对话
 - AI 可直接操作集合图表：打开图表、切换图表类型/坐标轴/聚合/分组/时间分桶、修改图表筛选条件、钻取、刷新和关闭图表
-- AI 支持上下文交接（handoff）防止上下文爆炸：可在「设置 → AI」配置自动交接/仅手动交接、消息数阈值、字符数阈值以及自定义交接提示词；自动交接达到阈值时先生成结构化交接摘要再继续对话（模型摘要失败时自动使用本地摘要），也可随时点击聊天框交接按钮或输入 `/handoff` 主动触发，并在聊天中查看交接摘要
-- 默认禁止 AI 在浏览器中执行 JS，也禁止 AI 直接执行 MongoDB 脚本；可在「设置 → AI」分别显式开启两个危险开关（开启前弹窗确认、开启后设置页和聊天框持续显示警告）。开启浏览器 JS 后 AI 可通过 `js.eval` 在当前页面直接运行浏览器 JavaScript；开启 MongoDB 脚本后 AI 可通过 `mongoui_run_script` 直接运行 mongosh 风格脚本（写操作立即生效并写入审计日志）
+- AI 支持上下文交接（handoff）防止上下文爆炸：可在「设置 → AI」配置自动交接/仅手动交接、消息数阈值、Token 估算阈值、字符数阈值以及自定义交接提示词；自动交接在单轮工具调用之间也会检查，避免一轮内上下文爆炸；自动交接达到阈值时先生成结构化交接摘要再继续对话（模型摘要失败时自动使用本地摘要），也可随时点击聊天框交接按钮或输入 `/handoff` 主动触发，并在聊天中查看交接摘要
+- 默认禁止 AI 在浏览器中执行 JS，也禁止 AI 直接执行 MongoDB 脚本；可在「设置 → AI」分别显式开启两个危险开关（开启前弹窗确认、开启后设置页和聊天框持续显示警告）。开启浏览器 JS 后 AI 可通过 `js.eval` 在当前页面直接运行浏览器 JavaScript；开启 MongoDB 脚本后 AI 可通过 `mongoui_run_script` 直接运行 mongosh 风格脚本（写操作立即生效并写入审计日志）。所有脚本和浏览器 JS 执行都会写入审计日志；系统提示词会隔离数据库内容与指令，防止 prompt injection；页面可用 UI 命令会随上下文动态下发
 
 ## MCP 与浏览器 Agent
 
@@ -455,7 +455,7 @@ curl -H "Authorization: Bearer moui_pat_xxx" -H "Content-Type: application/json"
 | — | `MONGOUI_REPO` | `dolphinZzv/mongoUI` | 自更新检查与反馈 Issue 的目标仓库 |
 | — | `MONGOUI_FEEDBACK_REPO` | 同 `MONGOUI_REPO` | 单独指定反馈 Issue 的目标仓库 |
 | — | `MONGOUI_DISABLE_AUTOUPDATE` | 关 | 设为真值时禁用内置自动更新 |
-| — | `MONGOUI_COORDINATION_URI` | 空 | 多实例协调用 MongoDB URI；设置后告警/Runbook/报表、AI 提案与审计存于此库，并通过租约选主 |
+| — | `MONGOUI_COORDINATION_URI` | 空 | 多实例协调用 MongoDB URI；设置后告警/Runbook/报表、AI 提案、AI 会话与审计存于此库，并通过租约选主 |
 | — | `MONGOUI_COORDINATION_DATABASE` | `mongoui` | 协调库名（存放 `locks`、`automation`、`ai_proposals`、`audit` 集合） |
 | — | `MONGOUI_AUDIT_WEBHOOK_URL` | 空 | 把新审计事件 POST 到 SIEM / Webhook；可选 HMAC 签名 |
 | — | `MONGOUI_AUDIT_WEBHOOK_SECRET` | 空 | 审计 Webhook 的 HMAC-SHA256 密钥（`X-Mongoui-Signature`） |
@@ -496,7 +496,7 @@ export MONGOUI_COORDINATION_DATABASE="mongoui"
 
 - API Key / ADK Token 以 AES-256-GCM 加密保存在 `<data>/settings.json`，不会返回给浏览器
 - 生成请求只发送字段名、字段类型和自然语言描述；自动修复额外发送原始 MQL 与解析错误，不发送文档内容或连接凭据
-- Google ADK 由其自身配置模型和 Agent；MongoUI 通过 ADK 的 `/run` API 获取转换结果
+- Google ADK 由其自身配置模型和 Agent；MongoUI 通过 ADK 的 `/run` API 获取自然语言筛选 / MQL 修复结果，内置 AI 助手需要 OpenAI 兼容或 Gemini provider
 - 旧的本地规则解析器已移除；未配置 AI 时自然语言生成会提示先完成 BYOK 配置
 
 ### SSH 隧道（跳板机）

@@ -148,16 +148,123 @@ func TestRunStopsAfterMaxSteps(t *testing.T) {
 	) (ai.ChatResponse, error) {
 		return ai.ChatResponse{ToolCalls: []ai.ToolCall{{ID: "x", Name: "echo", Arguments: `{}`}}}, nil
 	}
-	_, _, err := Run(context.Background(), Options{
+	var events []Event
+	reply, history, err := Run(context.Background(), Options{
 		Config: config.AISettings{Provider: "openai"},
 		Tools: []Tool{{Name: "echo", Description: "echo", Parameters: map[string]any{}, Run: func(context.Context, map[string]any) (string, error) {
 			return "ok", nil
 		}}},
 		MaxSteps: 2,
+		Emit:     func(event Event) { events = append(events, event) },
 		Chat:     chat,
 	})
-	if err == nil {
-		t.Fatal("expected max steps error")
+	if err != nil {
+		t.Fatalf("max steps should return a continuation reply, got err: %v", err)
+	}
+	if !strings.Contains(reply, "2") || !strings.Contains(reply, "继续") {
+		t.Fatalf("reply = %q", reply)
+	}
+	if len(history) == 0 || history[len(history)-1].Role != "assistant" || !strings.Contains(history[len(history)-1].Content, "继续") {
+		t.Fatalf("history missing continuation assistant message: %#v", history)
+	}
+	sawAssistant := false
+	for _, event := range events {
+		if event.Type == "assistant" && strings.Contains(event.Content, "继续") {
+			sawAssistant = true
+		}
+	}
+	if !sawAssistant {
+		t.Fatalf("events = %#v", events)
+	}
+}
+
+func TestRunClientCommandRejectsInvalidArguments(t *testing.T) {
+	steps := 0
+	clientCalled := false
+	chat := func(
+		_ context.Context,
+		_ config.AISettings,
+		_ string,
+		history []ai.ChatMessage,
+		_ []ai.ToolDefinition,
+	) (ai.ChatResponse, error) {
+		steps++
+		if steps == 1 {
+			return ai.ChatResponse{ToolCalls: []ai.ToolCall{
+				{ID: "bad", Name: clientCommandToolName, Arguments: `{not-json`},
+			}}, nil
+		}
+		last := history[len(history)-1]
+		if !strings.Contains(last.Content, "invalid ui_command arguments") {
+			t.Fatalf("tool result = %#v", last)
+		}
+		return ai.ChatResponse{Content: "recovered"}, nil
+	}
+	reply, _, err := Run(context.Background(), Options{
+		Config: config.AISettings{Provider: "openai"},
+		ClientCommand: func(context.Context, string, string, map[string]any) (string, error) {
+			clientCalled = true
+			return "", nil
+		},
+		Chat: chat,
+	})
+	if err != nil || reply != "recovered" {
+		t.Fatalf("reply=%q err=%v", reply, err)
+	}
+	if clientCalled {
+		t.Fatal("invalid ui_command arguments must not be forwarded")
+	}
+}
+
+func TestRunMidTurnHandoffCompactsHistory(t *testing.T) {
+	steps := 0
+	var events []Event
+	chat := func(
+		_ context.Context,
+		_ config.AISettings,
+		_ string,
+		history []ai.ChatMessage,
+		_ []ai.ToolDefinition,
+	) (ai.ChatResponse, error) {
+		steps++
+		if steps == 1 {
+			return ai.ChatResponse{ToolCalls: []ai.ToolCall{
+				{ID: "t1", Name: "echo", Arguments: `{}`},
+			}}, nil
+		}
+		if len(history) != 2 || !strings.Contains(history[0].Content, "handoff summary") {
+			t.Fatalf("history was not compacted mid-turn: %#v", history)
+		}
+		return ai.ChatResponse{Content: "done"}, nil
+	}
+	reply, history, err := Run(context.Background(), Options{
+		Config: config.AISettings{Provider: "openai"},
+		Tools: []Tool{{Name: "echo", Description: "echo", Parameters: map[string]any{}, Run: func(context.Context, map[string]any) (string, error) {
+			return strings.Repeat("x", 2000), nil
+		}}},
+		MidTurnHandoff: func(_ context.Context, history []ai.ChatMessage) ([]ai.ChatMessage, string, bool, bool) {
+			if len(history) < 2 {
+				return nil, "", false, false
+			}
+			return HandoffMessages("handoff summary"), "handoff summary", false, true
+		},
+		Emit: func(event Event) { events = append(events, event) },
+		Chat: chat,
+	})
+	if err != nil || reply != "done" {
+		t.Fatalf("reply=%q err=%v", reply, err)
+	}
+	if len(history) == 0 || history[len(history)-1].Content != "done" {
+		t.Fatalf("history = %#v", history)
+	}
+	sawHandoff := false
+	for _, event := range events {
+		if event.Type == "handoff" && event.Reason == "auto-midturn" {
+			sawHandoff = true
+		}
+	}
+	if !sawHandoff {
+		t.Fatalf("events missing mid-turn handoff: %#v", events)
 	}
 }
 

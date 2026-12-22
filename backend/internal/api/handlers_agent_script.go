@@ -87,6 +87,7 @@ func (a *API) agentScriptTool(access mcp.AgentAccess) agent.Tool {
 			"Only the documented mongosh subset supported by MongoUI's script console is accepted " +
 			"(e.g. db.<collection>.find/findOne/aggregate/countDocuments/distinct/insertOne/insertMany/updateOne/updateMany/replaceOne/deleteOne/deleteMany/createIndex/dropIndex/drop, " +
 			"db.getCollectionNames/getCollectionInfos/stats/version/createCollection/dropDatabase, use <db>, ISODate/ObjectId). " +
+			"Variables, loops, functions and conditionals are NOT supported. " +
 			"When the account has enabled direct script execution, write statements run immediately without approval or automatic rollback. " +
 			"The connection must already be open (call mongoui_connect first).",
 		Parameters: map[string]any{
@@ -99,7 +100,7 @@ func (a *API) agentScriptTool(access mcp.AgentAccess) agent.Tool {
 			},
 			"required": []string{"connectionId", "database", "script"},
 		},
-		Run: func(ctx context.Context, args map[string]any) (string, error) {
+		Run: func(ctx context.Context, args map[string]any) (resultText string, runErr error) {
 			connectionID, _ := args["connectionId"].(string)
 			connectionID = strings.TrimSpace(connectionID)
 			database, _ := args["database"].(string)
@@ -121,6 +122,9 @@ func (a *API) agentScriptTool(access mcp.AgentAccess) agent.Tool {
 			if !found {
 				return "", fmt.Errorf("unknown connection %q (use mongoui_list_connections)", connectionID)
 			}
+			defer func() {
+				a.recordAgentScriptAudit(access, connectionID, database, runErr)
+			}()
 			stmts, err := mongoscript.Parse(script)
 			if err != nil {
 				return "", err
@@ -154,9 +158,6 @@ func (a *API) agentScriptTool(access mcp.AgentAccess) agent.Tool {
 			execCtx, cancel := context.WithTimeout(ctx, agentScriptTimeout)
 			defer cancel()
 			payload, err := executeScriptStatements(execCtx, client, database, stmts, limit)
-			if wrote {
-				a.recordAgentScriptAudit(access, connectionID, database, err)
-			}
 			if err != nil {
 				return "", err
 			}

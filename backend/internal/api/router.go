@@ -83,6 +83,14 @@ func (a *API) SetAutomation(m *automation.Manager, store *automation.Store) {
 	}
 }
 
+// SetAgentConversationCollection switches AI conversation persistence to the
+// coordination collection so multiple instances share transcripts and revisions.
+func (a *API) SetAgentConversationCollection(coll *mongo.Collection) {
+	if a.agentManager != nil {
+		a.agentManager.SetCollection(coll)
+	}
+}
+
 // SetMCP attaches the live MCP server so admin approval endpoints can inspect
 // and apply queued AI write proposals.
 func (a *API) SetMCP(server *mcp.Server) { a.mcpServer = server }

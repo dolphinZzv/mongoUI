@@ -39,12 +39,12 @@ func TestAISettingsEndpoints(t *testing.T) {
 	if data["provider"] != "" || data["hasAPIKey"] != false || data["allowAgentJS"] != false || data["allowAgentScript"] != false {
 		t.Fatalf("unexpected initial AI settings: %#v", data)
 	}
-	if data["handoffMode"] != "auto" || data["handoffMessageThreshold"] != float64(config.DefaultHandoffMessageThreshold) || data["handoffCharThreshold"] != float64(config.DefaultHandoffCharThreshold) {
+	if data["handoffMode"] != "auto" || data["handoffMessageThreshold"] != float64(config.DefaultHandoffMessageThreshold) || data["handoffTokenThreshold"] != float64(config.DefaultHandoffTokenThreshold) || data["handoffCharThreshold"] != float64(config.DefaultHandoffCharThreshold) {
 		t.Fatalf("unexpected default handoff settings: %#v", data)
 	}
 
 	status, env = doJSON(t, handler, http.MethodPut, "/api/ai",
-		`{"provider":"openai","baseURL":"https://api.openai.com/v1","model":"gpt-4o-mini","apiKey":"secret-key","systemPrompt":"Always answer in Chinese","chatHistoryMode":"server","allowAgentJS":true,"allowAgentScript":true,"handoffMode":"manual","handoffMessageThreshold":12,"handoffCharThreshold":25000,"handoffPrompt":"Keep pending proposal IDs and next steps"}`)
+		`{"provider":"openai","baseURL":"https://api.openai.com/v1","model":"gpt-4o-mini","apiKey":"secret-key","systemPrompt":"Always answer in Chinese","chatHistoryMode":"server","allowAgentJS":true,"allowAgentScript":true,"handoffMode":"manual","handoffMessageThreshold":12,"handoffTokenThreshold":9000,"handoffCharThreshold":25000,"handoffPrompt":"Keep pending proposal IDs and next steps"}`)
 	if status != http.StatusOK {
 		t.Fatalf("PUT /api/ai status = %d body %#v", status, env)
 	}
@@ -71,10 +71,10 @@ func TestAISettingsEndpoints(t *testing.T) {
 	if !cfg.AllowAgentScript || data["allowAgentScript"] != true {
 		t.Fatalf("allowAgentScript not stored/returned: cfg=%#v data=%#v", cfg, data)
 	}
-	if cfg.HandoffMode != "manual" || cfg.HandoffMessageThreshold != 12 || cfg.HandoffCharThreshold != 25000 {
+	if cfg.HandoffMode != "manual" || cfg.HandoffMessageThreshold != 12 || cfg.HandoffTokenThreshold != 9000 || cfg.HandoffCharThreshold != 25000 {
 		t.Fatalf("handoff settings not stored: cfg=%#v", cfg)
 	}
-	if data["handoffMode"] != "manual" || data["handoffMessageThreshold"] != float64(12) || data["handoffCharThreshold"] != float64(25000) {
+	if data["handoffMode"] != "manual" || data["handoffMessageThreshold"] != float64(12) || data["handoffTokenThreshold"] != float64(9000) || data["handoffCharThreshold"] != float64(25000) {
 		t.Fatalf("handoff settings not returned: %#v", data)
 	}
 	if cfg.HandoffPrompt != "Keep pending proposal IDs and next steps" || data["handoffPrompt"] != "Keep pending proposal IDs and next steps" {
@@ -102,7 +102,7 @@ func TestAISettingsEndpoints(t *testing.T) {
 	if !cfg.AllowAgentJS || !cfg.AllowAgentScript {
 		t.Fatalf("omitted allow flags should preserve existing values: %#v", cfg)
 	}
-	if cfg.HandoffMode != "manual" || cfg.HandoffMessageThreshold != 12 || cfg.HandoffCharThreshold != 25000 || cfg.HandoffPrompt != "Keep pending proposal IDs and next steps" {
+	if cfg.HandoffMode != "manual" || cfg.HandoffMessageThreshold != 12 || cfg.HandoffTokenThreshold != 9000 || cfg.HandoffCharThreshold != 25000 || cfg.HandoffPrompt != "Keep pending proposal IDs and next steps" {
 		t.Fatalf("omitted handoff settings should preserve existing values: %#v", cfg)
 	}
 
@@ -252,6 +252,8 @@ func TestAISettingsHandoffValidation(t *testing.T) {
 		base + `,"handoffMode":"bad"}`,
 		base + `,"handoffMessageThreshold":1}`,
 		base + `,"handoffMessageThreshold":999}`,
+		base + `,"handoffTokenThreshold":100}`,
+		base + `,"handoffTokenThreshold":9999999}`,
 		base + `,"handoffCharThreshold":100}`,
 		base + `,"handoffCharThreshold":9999999}`,
 		base + `,"handoffPrompt":"` + strings.Repeat("x", 8001) + `"}`,
@@ -262,12 +264,12 @@ func TestAISettingsHandoffValidation(t *testing.T) {
 		}
 	}
 	// Zero/omitted values fall back to defaults rather than rejecting.
-	status, env := doJSON(t, handler, http.MethodPut, "/api/ai", base+`,"handoffMessageThreshold":0,"handoffCharThreshold":0}`)
+	status, env := doJSON(t, handler, http.MethodPut, "/api/ai", base+`,"handoffMessageThreshold":0,"handoffTokenThreshold":0,"handoffCharThreshold":0}`)
 	if status != http.StatusOK {
 		t.Fatalf("zero thresholds status = %d body %#v", status, env)
 	}
 	data := dataOf(t, env)
-	if data["handoffMessageThreshold"] != float64(config.DefaultHandoffMessageThreshold) || data["handoffCharThreshold"] != float64(config.DefaultHandoffCharThreshold) {
+	if data["handoffMessageThreshold"] != float64(config.DefaultHandoffMessageThreshold) || data["handoffTokenThreshold"] != float64(config.DefaultHandoffTokenThreshold) || data["handoffCharThreshold"] != float64(config.DefaultHandoffCharThreshold) {
 		t.Fatalf("zero thresholds should normalize to defaults: %#v", data)
 	}
 }

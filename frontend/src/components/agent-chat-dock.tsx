@@ -4,6 +4,7 @@ import {
   CheckCircle2,
   ChevronDown,
   ChevronRight,
+  GripHorizontal,
   Loader2,
   Maximize2,
   Minimize2,
@@ -61,7 +62,26 @@ interface PersistedState {
 }
 
 const STORAGE_KEY = "mongoui-agent-chat"
+const POSITION_KEY = "mongoui-agent-dock-position"
 const MAX_STORED_MESSAGES = 24
+
+interface DockPosition {
+  x: number
+  y: number
+}
+
+function loadPosition(): DockPosition | null {
+  try {
+    const raw = localStorage.getItem(POSITION_KEY)
+    if (!raw) return null
+    const parsed = JSON.parse(raw) as Partial<DockPosition>
+    if (typeof parsed.x !== "number" || typeof parsed.y !== "number") return null
+    if (!Number.isFinite(parsed.x) || !Number.isFinite(parsed.y)) return null
+    return { x: parsed.x, y: parsed.y }
+  } catch {
+    return null
+  }
+}
 
 function uid(prefix: string): string {
   if (typeof crypto !== "undefined" && "randomUUID" in crypto) {
@@ -246,6 +266,9 @@ export function AgentChatDock({ contextLabel, routeContext }: AgentChatDockProps
   const [busy, setBusy] = React.useState(false)
   const [aiConfigured, setAiConfigured] = React.useState<boolean | null>(null)
   const [busyProposal, setBusyProposal] = React.useState<string | null>(null)
+  const [position, setPosition] = React.useState<DockPosition | null>(loadPosition)
+  const dockRef = React.useRef<HTMLDivElement>(null)
+  const dragCleanupRef = React.useRef<(() => void) | null>(null)
   const [contextOpen, setContextOpen] = React.useState(false)
   const [contextLoading, setContextLoading] = React.useState(false)
   const [connections, setConnections] = React.useState<{ id: string; name: string }[]>([])
@@ -275,6 +298,97 @@ export function AgentChatDock({ contextLabel, routeContext }: AgentChatDockProps
       /* storage may be unavailable */
     }
   }, [conversationId, messages])
+
+  React.useEffect(() => {
+    try {
+      if (position) localStorage.setItem(POSITION_KEY, JSON.stringify(position))
+      else localStorage.removeItem(POSITION_KEY)
+    } catch {
+      /* storage may be unavailable */
+    }
+  }, [position])
+
+  React.useEffect(() => () => dragCleanupRef.current?.(), [])
+
+  React.useLayoutEffect(() => {
+    if (!position) return
+    const dock = dockRef.current
+    if (!dock) return
+    const clamp = (prev: DockPosition | null) => {
+      if (!prev) return prev
+      const maxX = Math.max(8, window.innerWidth - dock.offsetWidth - 8)
+      const maxY = Math.max(8, window.innerHeight - dock.offsetHeight - 8)
+      const x = Math.min(Math.max(8, prev.x), maxX)
+      const y = Math.min(Math.max(8, prev.y), maxY)
+      return x === prev.x && y === prev.y ? prev : { x, y }
+    }
+    setPosition(clamp)
+  }, [open, position])
+
+  React.useEffect(() => {
+    const onResize = () => {
+      const dock = dockRef.current
+      if (!dock) return
+      setPosition((prev) => {
+        if (!prev) return prev
+        const maxX = Math.max(8, window.innerWidth - dock.offsetWidth - 8)
+        const maxY = Math.max(8, window.innerHeight - dock.offsetHeight - 8)
+        const x = Math.min(Math.max(8, prev.x), maxX)
+        const y = Math.min(Math.max(8, prev.y), maxY)
+        return x === prev.x && y === prev.y ? prev : { x, y }
+      })
+    }
+    window.addEventListener("resize", onResize)
+    return () => window.removeEventListener("resize", onResize)
+  }, [])
+
+  const startDrag = (event: React.PointerEvent<HTMLElement>) => {
+    if (event.button !== 0) return
+    const dock = dockRef.current
+    if (!dock) return
+    event.preventDefault()
+    event.stopPropagation()
+    const rect = dock.getBoundingClientRect()
+    const offsetX = event.clientX - rect.left
+    const offsetY = event.clientY - rect.top
+    const move = (moveEvent: PointerEvent) => {
+      const width = dock.offsetWidth
+      const height = dock.offsetHeight
+      const maxX = Math.max(8, window.innerWidth - width - 8)
+      const maxY = Math.max(8, window.innerHeight - height - 8)
+      setPosition({
+        x: Math.min(Math.max(8, moveEvent.clientX - offsetX), maxX),
+        y: Math.min(Math.max(8, moveEvent.clientY - offsetY), maxY),
+      })
+    }
+    const stop = () => {
+      window.removeEventListener("pointermove", move)
+      window.removeEventListener("pointerup", stop)
+      window.removeEventListener("pointercancel", stop)
+      if (dragCleanupRef.current === stop) dragCleanupRef.current = null
+    }
+    dragCleanupRef.current?.()
+    dragCleanupRef.current = stop
+    window.addEventListener("pointermove", move)
+    window.addEventListener("pointerup", stop)
+    window.addEventListener("pointercancel", stop)
+  }
+
+  const resetPosition = () => setPosition(null)
+
+  const dragHandle = (
+    <span
+      className="text-muted-foreground hover:text-foreground shrink-0 cursor-grab touch-none active:cursor-grabbing"
+      title={t("agentDock.drag")}
+      onPointerDown={startDrag}
+      onDoubleClick={resetPosition}
+      role="button"
+      tabIndex={-1}
+      aria-label={t("agentDock.drag")}
+    >
+      <GripHorizontal className="size-4" />
+    </span>
+  )
 
   React.useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
@@ -729,21 +843,24 @@ export function AgentChatDock({ contextLabel, routeContext }: AgentChatDockProps
 
   return (
     <div
+      ref={dockRef}
+      data-agent-dock
+      style={position ? { left: position.x, top: position.y } : undefined}
       className={cn(
-        "pointer-events-none fixed inset-x-0 z-40 flex justify-center px-3",
-        routeContext.page === "collection" ? "bottom-16" : "bottom-3",
+        "bg-popover text-popover-foreground pointer-events-auto fixed z-40 flex w-[min(760px,calc(100vw-1.5rem))] flex-col rounded-xl border shadow-xl",
+        position
+          ? ""
+          : cn(
+              "left-1/2 -translate-x-1/2",
+              routeContext.page === "collection" ? "bottom-16" : "bottom-3",
+            ),
+        open && "max-h-[min(70vh,640px)]",
       )}
     >
-      <div
-        data-agent-dock
-        className={cn(
-          "bg-popover text-popover-foreground pointer-events-auto flex w-full max-w-[760px] flex-col rounded-xl border shadow-xl",
-          open && "max-h-[min(70vh,640px)]",
-        )}
-      >
         {open ? (
           <>
             <div className="flex shrink-0 items-center gap-2 border-b px-3 py-2">
+              {dragHandle}
               <MangoIcon className="size-4 shrink-0" />
               <span className="text-sm font-medium">{t("agentDock.title")}</span>
               <span className="relative">
@@ -871,10 +988,11 @@ export function AgentChatDock({ contextLabel, routeContext }: AgentChatDockProps
               void send()
             }}
           >
+            <span className="ml-1.5 flex shrink-0 items-center">{dragHandle}</span>
             {busy ? (
-              <Loader2 className="text-primary ml-1.5 size-4 shrink-0 animate-spin" />
+              <Loader2 className="text-primary size-4 shrink-0 animate-spin" />
             ) : (
-              <MangoIcon className="ml-1.5 size-4 shrink-0" />
+              <MangoIcon className="size-4 shrink-0" />
             )}
             <input
               value={input}
@@ -923,7 +1041,6 @@ export function AgentChatDock({ contextLabel, routeContext }: AgentChatDockProps
             )}
           </form>
         )}
-      </div>
     </div>
   )
 }

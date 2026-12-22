@@ -271,6 +271,7 @@ const zh: Record<string, string> = {
   "agentDock.database": "数据库",
   "agentDock.collection": "集合",
   "agentDock.open": "打开",
+  "agentDock.drag": "拖动移动，双击复位",
   "agentDock.title": "AI 助手",
   "agentDock.placeholder": "问 AI，例如：找出最近 7 天金额大于 100 的订单",
   "agentDock.send": "发送",

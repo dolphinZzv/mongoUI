@@ -272,6 +272,7 @@ const en: Record<string, string> = {
   "agentDock.database": "Database",
   "agentDock.collection": "Collection",
   "agentDock.open": "Open",
+  "agentDock.drag": "Drag to move, double-click to reset",
   "agentDock.title": "AI assistant",
   "agentDock.placeholder": "Ask AI, e.g. find orders over 100 from the last 7 days",
   "agentDock.send": "Send",

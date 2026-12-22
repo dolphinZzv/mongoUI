@@ -3,8 +3,8 @@ import { writeFileSync } from "node:fs"
 import { E2E_MONGO_URI, E2E_PASSWORD, E2E_USERNAME } from "./credentials"
 import type { E2EState } from "./state"
 
-const API = "http://127.0.0.1:18099"
-const UI = "http://127.0.0.1:5174"
+const API = "http://127.0.0.1:18299"
+const UI = "http://127.0.0.1:5285"
 
 function sessionCookie(response: Response): string {
   const cookies =

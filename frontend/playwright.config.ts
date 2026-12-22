@@ -1,8 +1,9 @@
 import { defineConfig } from "@playwright/test"
 
-const backendPort = 18099
-const uiPort = 5174
+const backendPort = 18299
+const uiPort = 5285
 const dataDir = "/tmp/mongoui-e2e-playwright"
+const chromiumExecutable = process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH
 
 export default defineConfig({
   testDir: "./e2e",
@@ -21,6 +22,7 @@ export default defineConfig({
     locale: "en-US",
     trace: "retain-on-failure",
     screenshot: "only-on-failure",
+    launchOptions: chromiumExecutable ? { executablePath: chromiumExecutable } : undefined,
   },
   webServer: [
     {
@@ -30,7 +32,7 @@ export default defineConfig({
       url: `http://127.0.0.1:${backendPort}/api/health`,
       reuseExistingServer: false,
       timeout: 180_000,
-      env: { MONGOUI_DISABLE_AUTOUPDATE: "1" },
+      env: { MONGOUI_DISABLE_AUTOUPDATE: "1", MONGOUI_ALLOW_PRIVATE_AI: "1" },
     },
     {
       command: `pnpm exec vite --host 127.0.0.1 --port ${uiPort}`,

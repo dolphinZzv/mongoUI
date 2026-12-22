@@ -38,11 +38,13 @@ describe("handoffAgentChat", () => {
       })
       return new Response(
         JSON.stringify({
-          summary: "## Goal\nContinue",
-          fallback: false,
-          compacted: true,
-          messagesBefore: 6,
-          messagesAfter: 2,
+          data: {
+            summary: "## Goal\nContinue",
+            fallback: false,
+            compacted: true,
+            messagesBefore: 6,
+            messagesAfter: 2,
+          },
         }),
         { status: 200, headers: { "Content-Type": "application/json" } },
       )

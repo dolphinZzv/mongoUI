@@ -72,7 +72,7 @@ MongoUI 是一个用 Go + React 编写的 MongoDB 可视化管理工具。前端
 ### 分析与洞察
 
 - **Query 工作台**：把 SQL 与聚合管道收进同一个查询标签页，用 SQL / 聚合模式切换；SQL 自动翻译为 find / aggregation，支持 `WHERE / IN / LIKE / GROUP BY / HAVING / DISTINCT / 聚合函数`、`INNER / LEFT JOIN` 与表别名，并可用 `FROM 其他库.集合` 跨库查询；按集合记住上次 SQL / 管道，支持最近查询、收藏与团队共享保存。
-- **脚本控制台**：右侧可折叠面板，直接运行 mongosh 风格脚本（`db.users.find(...)`、`updateMany`、`aggregate`、`createIndex` 等），支持多语句、`ObjectId()` / `ISODate()` / `NumberLong()` / `NumberDecimal()` 等构造器，结果以 JSON 查看；写操作同样受只读连接与账号角色限制，并计入审计。
+- **脚本控制台**：右侧可折叠面板，直接运行 mongosh 风格脚本（`db.users.find(...)`、`updateMany`、`aggregate`、`createIndex` 等），支持多语句、`ObjectId()` / `ISODate()` / `NumberLong()` / `NumberDecimal()` 等构造器，结果以 JSON 查看；写操作同样受只读连接与账号角色限制，并计入审计。**注意：这是 mongosh 语句子集，不支持变量、循环、函数、条件判断等完整 JavaScript。**
 - **聚合管道**：在 Query 工作台里切换到聚合模式，多行 JSON 编辑器 + 常用模板，表格 / JSON / 图表结果视图；可切换源数据库 / 集合执行跨库管道，按源集合记住上次管道，支持最近 / 收藏 / 团队共享保存，一键复制为 `db.getSiblingDB(...).<c>.aggregate(...)`。
 - **执行计划（Explain）**：对 find / 聚合运行 `explain`，展示关键指标；当命中全表扫描时给出**索引建议并可一键创建**，超过 100ms 的查询会标记为慢查询。
 - **查询结果可视化**：把结果切换为柱状 / 折线 / 面积 / 饼图，自选 X 轴与数值聚合，纯 SVG 实现、无额外依赖。
@@ -257,6 +257,7 @@ LIMIT 20
 - 点号字段路径（如 `address.city`）
 - 跨库查询：`FROM analytics.events`（第一段作为数据库名）
 - JOIN：`FROM users u JOIN orders o ON u._id = o.userId`，支持 `INNER` / `LEFT [OUTER]`、表别名和跨库等值 JOIN（跨库 JOIN 仅支持 SELECT / WHERE / ORDER BY / LIMIT）
+- 这是面向常见查询的 SQL 子集，不是完整 SQL 引擎；不支持子查询、UNION、窗口函数、复杂表达式等
 
 ### 导入 / 导出与集合复制
 

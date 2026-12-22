@@ -777,7 +777,7 @@ const en: Record<string, string> = {
   "script.placeholder": "Write a script, e.g. db.users.find({}).limit(20)",
   "script.run": "Run",
   "script.help":
-    "mongosh-style statements separated by ; or newlines: find / findOne / aggregate / countDocuments / distinct / insertOne / updateMany / deleteMany / createIndex, plus ObjectId(), ISODate() and NumberLong(). Press Ctrl/⌘ + Enter to run.",
+    "mongosh-style statements separated by ; or newlines: find / findOne / aggregate / countDocuments / distinct / insertOne / updateMany / deleteMany / createIndex, plus ObjectId(), ISODate() and NumberLong(). Only this statement subset is supported; variables, loops, functions and conditionals are not supported. Press Ctrl/⌘ + Enter to run.",
   "script.writeFirst": "Write a script first",
   "script.failed": "Script failed",
   "script.readOnly": "Read-only connection: write operations are rejected.",

@@ -774,7 +774,7 @@ const zh: Record<string, string> = {
   "script.placeholder": "编写脚本，例如 db.users.find({}).limit(20)",
   "script.run": "运行",
   "script.help":
-    "支持 mongosh 风格语句，用 ; 或换行分隔：find / findOne / aggregate / countDocuments / distinct / insertOne / updateMany / deleteMany / createIndex，以及 ObjectId()、ISODate()、NumberLong()。按 Ctrl/⌘ + Enter 运行。",
+    "支持 mongosh 风格语句，用 ; 或换行分隔：find / findOne / aggregate / countDocuments / distinct / insertOne / updateMany / deleteMany / createIndex，以及 ObjectId()、ISODate()、NumberLong()。仅支持语句子集，不支持变量、循环、函数和条件判断。按 Ctrl/⌘ + Enter 运行。",
   "script.writeFirst": "请先编写脚本",
   "script.failed": "脚本执行失败",
   "script.readOnly": "只读连接：写操作会被拒绝。",

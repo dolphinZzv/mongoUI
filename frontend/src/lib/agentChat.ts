@@ -131,5 +131,11 @@ export async function handoffAgentChat(input: {
     if (res.status === 401) window.dispatchEvent(new Event("mongoui-unauthorized"))
     throw new Error(await errorMessage(res))
   }
-  return (await res.json()) as AgentHandoffResult
+  const body = (await res.json()) as
+    | AgentHandoffResult
+    | { data?: AgentHandoffResult }
+  if (body && typeof body === "object" && "data" in body && body.data) {
+    return body.data
+  }
+  return body as AgentHandoffResult
 }

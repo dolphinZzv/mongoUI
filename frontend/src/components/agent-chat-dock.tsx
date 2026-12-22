@@ -27,18 +27,17 @@ import {
 import { executeAgentCommand, registerAgentCommand } from "@/lib/agentCommands"
 import { ApiError, api, isAbortError } from "@/lib/api"
 import { executeBrowserJS } from "@/lib/browserEval"
+import { AgentContextPicker } from "@/components/agent-context-picker"
 import { AgentStepView } from "@/components/agent-chat-parts"
+import { useAgentDockDrag } from "@/hooks/useAgentDockDrag"
 import type { AgentStep, ChatMessage } from "@/lib/agentChatTypes"
 import {
   MAX_SERVER_MESSAGES,
-  POSITION_KEY,
   STORAGE_KEY,
   loadPersisted,
-  loadPosition,
   sanitizePersistedMessages,
   stringifyResult,
   uid,
-  type DockPosition,
   type PersistedState,
 } from "@/lib/agentChatStorage"
 import { useI18n } from "@/lib/i18n"
@@ -74,9 +73,6 @@ export function AgentChatDock({ contextLabel, routeContext }: AgentChatDockProps
   const [savedConversations, setSavedConversations] = React.useState<AgentConversationSummary[]>([])
   const [historyOpen, setHistoryOpen] = React.useState(false)
   const [busyProposal, setBusyProposal] = React.useState<string | null>(null)
-  const [position, setPosition] = React.useState<DockPosition | null>(loadPosition)
-  const dockRef = React.useRef<HTMLDivElement>(null)
-  const dragCleanupRef = React.useRef<(() => void) | null>(null)
   const [contextOpen, setContextOpen] = React.useState(false)
   const [contextLoading, setContextLoading] = React.useState(false)
   const [connections, setConnections] = React.useState<{ id: string; name: string }[]>([])
@@ -258,82 +254,7 @@ export function AgentChatDock({ contextLabel, routeContext }: AgentChatDockProps
     return () => window.clearTimeout(timer)
   }, [historyMode, conversationId, messages, t])
 
-  React.useEffect(() => {
-    try {
-      if (position) localStorage.setItem(POSITION_KEY, JSON.stringify(position))
-      else localStorage.removeItem(POSITION_KEY)
-    } catch {
-      /* storage may be unavailable */
-    }
-  }, [position])
-
-  React.useEffect(() => () => dragCleanupRef.current?.(), [])
-
-  React.useLayoutEffect(() => {
-    if (!position) return
-    const dock = dockRef.current
-    if (!dock) return
-    const clamp = (prev: DockPosition | null) => {
-      if (!prev) return prev
-      const maxX = Math.max(8, window.innerWidth - dock.offsetWidth - 8)
-      const maxY = Math.max(8, window.innerHeight - dock.offsetHeight - 8)
-      const x = Math.min(Math.max(8, prev.x), maxX)
-      const y = Math.min(Math.max(8, prev.y), maxY)
-      return x === prev.x && y === prev.y ? prev : { x, y }
-    }
-    setPosition(clamp)
-  }, [open, position])
-
-  React.useEffect(() => {
-    const onResize = () => {
-      const dock = dockRef.current
-      if (!dock) return
-      setPosition((prev) => {
-        if (!prev) return prev
-        const maxX = Math.max(8, window.innerWidth - dock.offsetWidth - 8)
-        const maxY = Math.max(8, window.innerHeight - dock.offsetHeight - 8)
-        const x = Math.min(Math.max(8, prev.x), maxX)
-        const y = Math.min(Math.max(8, prev.y), maxY)
-        return x === prev.x && y === prev.y ? prev : { x, y }
-      })
-    }
-    window.addEventListener("resize", onResize)
-    return () => window.removeEventListener("resize", onResize)
-  }, [])
-
-  const startDrag = (event: React.PointerEvent<HTMLElement>) => {
-    if (event.button !== 0) return
-    const dock = dockRef.current
-    if (!dock) return
-    event.preventDefault()
-    event.stopPropagation()
-    const rect = dock.getBoundingClientRect()
-    const offsetX = event.clientX - rect.left
-    const offsetY = event.clientY - rect.top
-    const move = (moveEvent: PointerEvent) => {
-      const width = dock.offsetWidth
-      const height = dock.offsetHeight
-      const maxX = Math.max(8, window.innerWidth - width - 8)
-      const maxY = Math.max(8, window.innerHeight - height - 8)
-      setPosition({
-        x: Math.min(Math.max(8, moveEvent.clientX - offsetX), maxX),
-        y: Math.min(Math.max(8, moveEvent.clientY - offsetY), maxY),
-      })
-    }
-    const stop = () => {
-      window.removeEventListener("pointermove", move)
-      window.removeEventListener("pointerup", stop)
-      window.removeEventListener("pointercancel", stop)
-      if (dragCleanupRef.current === stop) dragCleanupRef.current = null
-    }
-    dragCleanupRef.current?.()
-    dragCleanupRef.current = stop
-    window.addEventListener("pointermove", move)
-    window.addEventListener("pointerup", stop)
-    window.addEventListener("pointercancel", stop)
-  }
-
-  const resetPosition = () => setPosition(null)
+  const { position, dockRef, startDrag, resetPosition } = useAgentDockDrag(open)
 
   const dragHandle = (
     <span
@@ -800,79 +721,29 @@ export function AgentChatDock({ contextLabel, routeContext }: AgentChatDockProps
     </button>
   )
 
-  const contextPicker = contextOpen ? (
-    <div className="bg-popover text-popover-foreground absolute bottom-full left-0 z-50 mb-1 w-72 space-y-2 rounded-md border p-3 shadow-lg">
-      <div className="text-xs font-medium">{t("agentDock.selectContext")}</div>
-      <label className="block space-y-1 text-[11px]">
-        <span className="text-muted-foreground">{t("agentDock.connection")}</span>
-        <select
-          value={scopeConnection}
-          onChange={(event) => {
-            const id = event.target.value
-            setScopeConnection(id)
-            void loadDatabases(id)
-          }}
-          className="border-input bg-background w-full rounded border px-2 py-1 text-xs"
-        >
-          <option value="">—</option>
-          {connections.map((connection) => (
-            <option key={connection.id} value={connection.id}>
-              {connection.name}
-            </option>
-          ))}
-        </select>
-      </label>
-      <label className="block space-y-1 text-[11px]">
-        <span className="text-muted-foreground">{t("agentDock.database")}</span>
-        <select
-          value={scopeDatabase}
-          disabled={!scopeConnection || contextLoading}
-          onChange={(event) => {
-            const database = event.target.value
-            setScopeDatabase(database)
-            void loadCollections(scopeConnection, database)
-          }}
-          className="border-input bg-background w-full rounded border px-2 py-1 text-xs"
-        >
-          <option value="">—</option>
-          {databases.map((database) => (
-            <option key={database} value={database}>
-              {database}
-            </option>
-          ))}
-        </select>
-      </label>
-      <label className="block space-y-1 text-[11px]">
-        <span className="text-muted-foreground">{t("agentDock.collection")}</span>
-        <select
-          value={scopeCollection}
-          disabled={!scopeDatabase || contextLoading}
-          onChange={(event) => setScopeCollection(event.target.value)}
-          className="border-input bg-background w-full rounded border px-2 py-1 text-xs"
-        >
-          <option value="">—</option>
-          {collections.map((collection) => (
-            <option key={collection} value={collection}>
-              {collection}
-            </option>
-          ))}
-        </select>
-      </label>
-      <div className="flex justify-end gap-1.5">
-        <Button variant="ghost" size="sm" className="h-7 px-2 text-xs" onClick={() => setContextOpen(false)}>
-          {t("common.cancel")}
-        </Button>
-        <Button
-          size="sm"
-          className="h-7 px-2 text-xs"
-          disabled={!scopeConnection || contextLoading}
-          onClick={() => void openSelectedContext()}
-        >
-          {t("agentDock.open")}
-        </Button>
-      </div>
-    </div>
-  ) : null
+  const contextPicker = (
+    <AgentContextPicker
+      open={contextOpen}
+      loading={contextLoading}
+      connections={connections}
+      databases={databases}
+      collections={collections}
+      scopeConnection={scopeConnection}
+      scopeDatabase={scopeDatabase}
+      scopeCollection={scopeCollection}
+      onConnectionChange={(id) => {
+        setScopeConnection(id)
+        void loadDatabases(id)
+      }}
+      onDatabaseChange={(database) => {
+        setScopeDatabase(database)
+        void loadCollections(scopeConnection, database)
+      }}
+      onCollectionChange={setScopeCollection}
+      onClose={() => setContextOpen(false)}
+      onOpen={() => void openSelectedContext()}
+    />
+  )
 
   const onComposerKeyDown = (event: React.KeyboardEvent<HTMLTextAreaElement>) => {
     if (event.key === "Enter" && !event.shiftKey) {

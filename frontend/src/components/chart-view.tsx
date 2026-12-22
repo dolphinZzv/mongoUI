@@ -10,37 +10,31 @@ import { ChartToolbar } from "@/components/chart-toolbar"
 import { ChartTooltip, type ChartTooltipState } from "@/components/chart-tooltip"
 import { ChartViewsDialog } from "@/components/chart-views-dialog"
 import { Button } from "@/components/ui/button"
-import { ApiError, api, isAbortError } from "@/lib/api"
 import { useElementWidth } from "@/hooks/useElementWidth"
+import { useChartViews } from "@/hooks/useChartViews"
+import { useChartData } from "@/hooks/useChartData"
 import { copyToClipboard } from "@/lib/clipboard"
 import { csvField, csvSafe } from "@/lib/csv"
 import { inlineSVG } from "@/lib/chartSvg"
-import { chartConfigStorageKey, loadChartConfig, readSavedChartViews } from "@/lib/chartViewPrefs"
-import { chartViewMatches, quickPinViewId, quickPinViewName } from "@/lib/chartPin"
+import { chartConfigStorageKey, loadChartConfig } from "@/lib/chartViewPrefs"
 import { downloadBlob } from "@/lib/download"
 import { useI18n } from "@/lib/i18n"
 import {
   buildChartData,
-  buildChartPipeline,
   buildScatterData,
   chartDataFromRows,
-  isDateOperatorUnsupported,
   CHART_COLORS,
   formatAxisValue,
   formatChartValue,
   applyXAxisFormat,
   downsampleChartData,
-  withLiveWindow,
   normalizeChartConfig,
-  resolveTimeBucket,
-  isTemporalColumn,
   toDate,
   niceScale,
   suggestChartConfig,
   toNumeric,
   type ChartConfig,
   type ChartData,
-  type SavedChartView,
 } from "@/lib/chart"
 import { cn } from "@/lib/utils"
 import { valueType } from "@/lib/mongo"
@@ -123,12 +117,63 @@ export function ChartView({
   const lastEmitted = React.useRef(JSON.stringify(config))
   const [tooltip, setTooltip] = React.useState<ChartTooltipState | null>(null)
   const [hidden, setHidden] = React.useState<Set<string>>(new Set())
+  const {
+    serverMode,
+    temporalX,
+    effectiveConfig,
+    fetchKey,
+    setRefreshToken,
+    rows,
+    rawDocs,
+    rawTotal,
+    probeDocs,
+    loading,
+    error,
+    lastUpdated,
+  } = useChartData({
+    documents,
+    fieldTypes,
+    connectionId,
+    database,
+    collection,
+    filter,
+    filterValid,
+    config,
+    refreshSignal,
+    liveWindowOverride,
+  })
+
+  const viewsKey = storageKey ? `mongoui-chart-views:${storageKey}` : ""
+  const {
+    teamViewsReady,
+    viewsOpen,
+    setViewsOpen,
+    viewName,
+    setViewName,
+    shareView,
+    setShareView,
+    pinView,
+    setPinView,
+    pinning,
+    pinnedView,
+    saveView,
+    applyView,
+    deleteView,
+    togglePin,
+    toggleViewPin,
+    allViews,
+  } = useChartViews({
+    scope,
+    storageKey,
+    collection,
+    config,
+    setConfig,
+    setHidden,
+    currentFilter,
+    onApplyFilterText,
+  })
+
   const [showTable, setShowTable] = React.useState(false)
-  const [refreshToken, setRefreshToken] = React.useState(0)
-  const [rows, setRows] = React.useState<MongoDocument[] | null>(null)
-  const [rawDocs, setRawDocs] = React.useState<MongoDocument[] | null>(null)
-  const [rawTotal, setRawTotal] = React.useState<number | null>(null)
-  const [probeDocs, setProbeDocs] = React.useState<MongoDocument[]>([])
   const [fieldQuery, setFieldQuery] = React.useState("")
   const [configOpen, setConfigOpen] = React.useState(false)
   const [zoom, setZoom] = React.useState<{ start: number; end: number } | null>(null)
@@ -149,29 +194,7 @@ export function ChartView({
     center: number
   } | null>(null)
   const suppressClickRef = React.useRef(false)
-  const [loading, setLoading] = React.useState(false)
-  const [error, setError] = React.useState<string | null>(null)
-  // Set when the server rejects $dateTrunc (< MongoDB 5.0); the pipeline is
-  // rebuilt with 3.6-era date operators instead of failing the whole chart.
-  const [legacyDates, setLegacyDates] = React.useState(false)
-  const [lastUpdated, setLastUpdated] = React.useState<number | null>(null)
-  const viewsKey = storageKey ? `mongoui-chart-views:${storageKey}` : ""
-  const [views, setViews] = React.useState<SavedChartView[]>(() => readSavedChartViews(viewsKey))
-  const [teamViews, setTeamViews] = React.useState<SavedChartView[]>([])
-  const [teamVersion, setTeamVersion] = React.useState(0)
-  const [teamViewsReady, setTeamViewsReady] = React.useState(false)
-  const [viewsOpen, setViewsOpen] = React.useState(false)
-  const [viewName, setViewName] = React.useState("")
-  const [shareView, setShareView] = React.useState(false)
-  const [pinView, setPinView] = React.useState(false)
-  const [pinning, setPinning] = React.useState(false)
   const columnsKey = columns.join("|")
-  const serverMode = Boolean(connectionId && database && collection)
-
-  // A different server may support the modern operator, so retry it first.
-  React.useEffect(() => {
-    setLegacyDates(false)
-  }, [connectionId])
 
   React.useEffect(() => {
     const onChange = () => {
@@ -208,39 +231,6 @@ export function ChartView({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [columnsKey])
 
-  React.useEffect(() => {
-    if (!viewsKey) return
-    try {
-      localStorage.setItem(viewsKey, JSON.stringify(views))
-    } catch {
-      /* storage may be unavailable */
-    }
-  }, [views, viewsKey])
-
-  React.useEffect(() => {
-    if (!scope) {
-      setTeamViews([])
-      setTeamViewsReady(false)
-      return
-    }
-    let cancelled = false
-    setTeamViewsReady(false)
-    void api
-      .getChartViews(scope)
-      .then((result) => {
-        if (cancelled) return
-        setTeamViews(Array.isArray(result.views) ? result.views : [])
-        setTeamVersion(result.version ?? 0)
-        setTeamViewsReady(true)
-      })
-      .catch(() => {
-        if (!cancelled) setTeamViewsReady(true)
-      })
-    return () => {
-      cancelled = true
-    }
-  }, [scope])
-
   // Report changes upward (URL mirroring) without making the view controlled.
   const notifyRef = React.useRef(onConfigChange)
   notifyRef.current = onConfigChange
@@ -267,154 +257,6 @@ export function ChartView({
       }
     }
   }, [config, storageKey])
-
-  const temporalX = React.useMemo(
-    () =>
-      isTemporalColumn([...documents, ...probeDocs], config.x) ||
-      /date/i.test(fieldTypes?.[config.x] ?? ""),
-    [documents, probeDocs, fieldTypes, config.x],
-  )
-
-  const effectiveConfig = React.useMemo<ChartConfig>(
-    () => ({
-      ...config,
-      timeBucket:
-        temporalX && config.type !== "scatter" && config.aggregate !== "none"
-          ? resolveTimeBucket([...documents, ...probeDocs], config.x, config.timeBucket)
-          : "none",
-    }),
-    [config, temporalX, documents, probeDocs],
-  )
-
-  const liveFilter = React.useMemo(
-    () =>
-      temporalX && config.x
-        ? withLiveWindow(
-            filter,
-            config.x,
-            liveWindowOverride ?? config.liveWindowMinutes,
-          )
-        : filter ?? {},
-    [
-      filter,
-      config.liveWindowMinutes,
-      config.x,
-      temporalX,
-      refreshToken,
-      liveWindowOverride,
-    ],
-  )
-
-  // A lightweight sample of the filtered result keeps the field pickers useful
-  // even when the current page does not contain a field.
-  React.useEffect(() => {
-    if (!serverMode) return
-    const controller = new AbortController()
-    void api
-      .find(
-        connectionId!,
-        database!,
-        collection!,
-        { filter: filter ?? {}, limit: 50 },
-        controller.signal,
-      )
-      .then((res) => {
-        if (!controller.signal.aborted) setProbeDocs(res.documents)
-      })
-      .catch(() => undefined)
-    return () => controller.abort()
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [serverMode, connectionId, database, collection, JSON.stringify(filter)])
-
-  // Only the fields that change the server response belong in the fetch key;
-  // sorting/limit/others are applied client-side without another round trip.
-  const fetchKey = JSON.stringify({
-    connectionId,
-    database,
-    collection,
-    filter: liveFilter,
-    type: config.type,
-    x: config.x,
-    y: config.y,
-    aggregate: config.aggregate,
-    group: config.group,
-    bucket: effectiveConfig.timeBucket,
-    legacyDates,
-    refreshToken,
-    refreshSignal,
-  })
-
-  React.useEffect(() => {
-    if (!serverMode || !config.x || !filterValid) return
-    const controller = new AbortController()
-    setLoading(true)
-    setError(null)
-    void (async () => {
-      try {
-        if (config.type === "scatter" || config.aggregate === "none") {
-          const res = await api.find(
-            connectionId!,
-            database!,
-            collection!,
-            { filter: liveFilter, limit: 1000 },
-            controller.signal,
-          )
-          if (controller.signal.aborted) return
-          setRawDocs(res.documents)
-          setRawTotal(res.total ?? res.documents.length)
-          setRows(null)
-          setLastUpdated(Date.now())
-        } else {
-          const pipeline = buildChartPipeline(effectiveConfig, liveFilter, temporalX, {
-            legacyDates,
-          })
-          const res = await api.aggregate(
-            connectionId!,
-            database!,
-            collection!,
-            pipeline,
-            1000,
-            controller.signal,
-          )
-          if (controller.signal.aborted) return
-          setRows(res.documents)
-          setRawDocs(null)
-          setLastUpdated(Date.now())
-        }
-      } catch (err) {
-        if (isAbortError(err) || controller.signal.aborted) return
-        const message = err instanceof Error ? err.message : t("chart.loadFailed")
-        if (!legacyDates && isDateOperatorUnsupported(message)) {
-          // Retry once with operators older servers understand.
-          setLegacyDates(true)
-          return
-        }
-        setError(message)
-      } finally {
-        if (!controller.signal.aborted) setLoading(false)
-      }
-    })()
-    return () => controller.abort()
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [fetchKey, serverMode])
-
-  React.useEffect(() => {
-    if (!serverMode || config.refreshInterval <= 0) return
-    const tick = () => {
-      if (document.visibilityState === "visible") {
-        setRefreshToken((value) => value + 1)
-      }
-    }
-    const timer = window.setInterval(tick, config.refreshInterval * 1000)
-    const onVisibility = () => {
-      if (document.visibilityState === "visible") tick()
-    }
-    document.addEventListener("visibilitychange", onVisibility)
-    return () => {
-      window.clearInterval(timer)
-      document.removeEventListener("visibilitychange", onVisibility)
-    }
-  }, [serverMode, config.refreshInterval])
 
   const source = serverMode
     ? config.type === "scatter" || config.aggregate === "none"
@@ -675,163 +517,6 @@ export function ChartView({
     const suggested = suggestChartConfig(documents, columns)
     setConfig({ ...suggested, type: config.type })
     setHidden(new Set())
-  }
-
-  const persistTeamViews = async (next: SavedChartView[]): Promise<boolean> => {
-    if (!scope) {
-      toast.error(t("chart.pinNoScope"))
-      return false
-    }
-    if (!teamViewsReady) {
-      toast.error(t("chart.viewsLoading"))
-      return false
-    }
-    try {
-      const saved = await api.saveChartViews(scope, next, teamVersion)
-      setTeamViews(saved.views)
-      setTeamVersion(saved.version)
-      return true
-    } catch (err) {
-      if (err instanceof ApiError && err.status === 409) {
-        toast.error(t("chart.viewConflict"))
-        const latest = await api.getChartViews(scope).catch(() => null)
-        if (latest) {
-          setTeamViews(latest.views ?? [])
-          setTeamVersion(latest.version ?? 0)
-        }
-      } else {
-        toast.error(err instanceof Error ? err.message : t("chart.viewSaveFailed"))
-      }
-      return false
-    }
-  }
-
-  const filterTextForView = currentFilter ?? "{}"
-  const pinnedView = React.useMemo(
-    () => teamViews.find((view) => chartViewMatches(view, config, filterTextForView)),
-    [teamViews, config, filterTextForView],
-  )
-  const quickPinName = React.useMemo(
-    () => quickPinViewName(config, collection, t("chart.title")),
-    [config, collection, t],
-  )
-  const quickPinId = React.useMemo(
-    () => quickPinViewId(scope ?? "", config, filterTextForView),
-    [scope, config, filterTextForView],
-  )
-
-  const saveView = async () => {
-    const name = viewName.trim()
-    if (!name) return
-    const view: SavedChartView = {
-      id: `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
-      name,
-      config,
-      filter: currentFilter,
-      pinned: shareView && pinView,
-      shared: shareView,
-    }
-    if (shareView && scope) {
-      if (!(await persistTeamViews([...teamViews, view]))) return
-      toast.success(t("chart.viewSaved"))
-    } else {
-      setViews((prev) => [...prev, view])
-      toast.success(t("chart.viewSaved"))
-    }
-    setViewName("")
-    setPinView(false)
-    setViewsOpen(false)
-  }
-
-  const applyView = (view: SavedChartView) => {
-    setConfig(normalizeChartConfig(view.config))
-    setHidden(new Set())
-    if (view.filter && onApplyFilterText) onApplyFilterText(view.filter)
-    setViewsOpen(false)
-  }
-
-  const deleteView = async (view: SavedChartView) => {
-    if (view.shared && scope) {
-      await persistTeamViews(teamViews.filter((item) => item.id !== view.id))
-      return
-    }
-    setViews((prev) => prev.filter((item) => item.id !== view.id))
-  }
-
-  // One-click pin: reuses a deterministic view for the same config/filter, and
-  // unpins every matching view when the chart is already on the dashboard.
-  const togglePin = async () => {
-    if (!scope || pinning) return
-    setPinning(true)
-    try {
-      if (pinnedView) {
-        const next = teamViews.map((view) =>
-          chartViewMatches(view, config, filterTextForView)
-            ? { ...view, pinned: false, shared: true }
-            : view,
-        )
-        if (await persistTeamViews(next)) {
-          toast.success(t("chart.unpinnedFromDashboard"))
-        }
-        return
-      }
-      const existing = teamViews.find((view) => view.id === quickPinId)
-      const view: SavedChartView = {
-        id: quickPinId,
-        name: existing?.name || quickPinName,
-        config,
-        filter: filterTextForView,
-        pinned: true,
-        shared: true,
-      }
-      const next = existing
-        ? teamViews.map((item) => (item.id === quickPinId ? view : item))
-        : [...teamViews, view]
-      if (await persistTeamViews(next)) {
-        toast.success(t("chart.pinnedToDashboard"))
-      }
-    } finally {
-      setPinning(false)
-    }
-  }
-
-  // Pin/unpin an existing saved view from the views list. A local view is
-  // promoted into a shared team view the first time it is pinned.
-  const toggleViewPin = async (view: SavedChartView) => {
-    if (pinning) return
-    setPinning(true)
-    try {
-      if (view.shared && scope) {
-        const target = !view.pinned
-        const next = teamViews.map((item) =>
-          item.id === view.id ? { ...item, pinned: target, shared: true } : item,
-        )
-        if (await persistTeamViews(next)) {
-          toast.success(
-            target
-              ? t("chart.pinnedToDashboard")
-              : t("chart.unpinnedFromDashboard"),
-          )
-        }
-        return
-      }
-      if (!scope) {
-        toast.error(t("chart.pinNoScope"))
-        return
-      }
-      const promoted: SavedChartView = {
-        ...view,
-        id: `shared-${view.id}-${Date.now().toString(36)}`,
-        shared: true,
-        pinned: true,
-      }
-      if (await persistTeamViews([...teamViews, promoted])) {
-        setViews((prev) => prev.filter((item) => item.id !== view.id))
-        toast.success(t("chart.pinnedToDashboard"))
-      }
-    } finally {
-      setPinning(false)
-    }
   }
 
   const toggleSeries = (name: string) => {
@@ -1242,14 +927,6 @@ export function ChartView({
       })
 
   const xOptions = config.type === "scatter" ? numericColumns : fieldNames
-  const allViews = React.useMemo(
-    () => [
-      ...teamViews.map((view) => ({ ...view, shared: true })),
-      ...views.map((view) => ({ ...view, shared: false })),
-    ],
-    [teamViews, views],
-  )
-
   return (
     <div
       ref={rootRef}

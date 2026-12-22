@@ -1,8 +1,6 @@
 import * as React from "react"
 import {
   AlertTriangle,
-  ArrowDown,
-  ArrowUp,
   BarChart3,
   Check,
   Database,
@@ -21,9 +19,8 @@ import { toast } from "sonner"
 
 import { useAuth } from "@/components/auth-gate"
 import { ChartFilterBox } from "@/components/chart-filter-box"
-import { ChartView } from "@/components/chart-view"
 import { ConfirmDialog } from "@/components/confirm-dialog"
-import { Badge } from "@/components/ui/badge"
+import { DashboardChartCard } from "@/components/dashboard-chart-card"
 import { Button } from "@/components/ui/button"
 import {
   Dialog,
@@ -46,10 +43,8 @@ import { ApiError, api } from "@/lib/api"
 import { copyToClipboard } from "@/lib/clipboard"
 import { useChartFilter } from "@/hooks/useChartFilter"
 import { useI18n } from "@/lib/i18n"
-import { collectionLabel, databaseLabel, useAliases } from "@/lib/aliases"
 import {
   dashboardChartKey,
-  dashboardChartSpan,
   isDashboardChartHidden,
   moveDashboardChart,
   normalizeDashboardOrder,
@@ -60,13 +55,11 @@ import {
   type DashboardChartSpan,
   type DashboardLayout,
 } from "@/lib/dashboardLayout"
-import { cn } from "@/lib/utils"
 import {
   REFRESH_OPTIONS,
   SAVE_DELAY_MS,
   isEmptyFilter,
   layoutFromDashboard,
-  mergeFilters,
   newDashboardId,
   normalizeRange,
   parseFilter,
@@ -106,7 +99,6 @@ export function DashboardView({
   const canEditDashboard = !authEnabled || role !== "readonly"
   const tRef = React.useRef(t)
   tRef.current = t
-  const aliases = useAliases()
   const { filterText, setFilterText, debounced, setDebounced, parsed } =
     useChartFilter(readInitialFilter())
   const [charts, setCharts] = React.useState<DashboardChart[]>([])
@@ -824,118 +816,25 @@ export function DashboardView({
 
       {!noCharts && !allHidden ? (
         <div className="grid gap-3 p-4 lg:grid-cols-2 2xl:grid-cols-3">
-          {visibleEntries.map(({ chart, key }, index) => {
-            const { connection, scope, view } = chart
-            const [, database, collection] = scope.split("::")
-            if (!database || !collection) return null
-            const span = dashboardChartSpan(layout, key)
-            const hidden = isDashboardChartHidden(layout, key)
-            return (
-              <div
-                key={key}
-                className={cn(
-                  "rounded-lg border p-2 transition-opacity",
-                  hidden && "opacity-60",
-                  span === 3
-                    ? "lg:col-span-2 2xl:col-span-3"
-                    : span === 2
-                      ? "lg:col-span-2 2xl:col-span-2"
-                      : "",
-                )}
-              >
-                <div className="mb-1 flex flex-wrap items-center gap-1.5 px-1">
-                  <BarChart3 className="text-muted-foreground size-4 shrink-0" />
-                  <span className="min-w-0 max-w-full truncate text-sm font-medium">
-                    {view.name}
-                  </span>
-                  {hidden ? (
-                    <Badge variant="outline" className="px-1 py-0 text-[9px]">
-                      {t("dashboard.hidden")}
-                    </Badge>
-                  ) : null}
-                  <span className="text-muted-foreground hidden max-w-48 truncate text-xs sm:block">
-                    {connection.name} · {databaseLabel(aliases, connection.id, database)}.
-                    {collectionLabel(aliases, connection.id, database, collection)}
-                  </span>
-                  {editing ? (
-                    <div className="ml-auto flex items-center gap-1">
-                      <Button
-                        variant="ghost"
-                        size="icon-sm"
-                        disabled={index === 0}
-                        onClick={() => move(key, -1)}
-                        title={t("dashboard.moveUp")}
-                        aria-label={t("dashboard.moveUp")}
-                      >
-                        <ArrowUp />
-                      </Button>
-                      <Button
-                        variant="ghost"
-                        size="icon-sm"
-                        disabled={index === visibleEntries.length - 1}
-                        onClick={() => move(key, 1)}
-                        title={t("dashboard.moveDown")}
-                        aria-label={t("dashboard.moveDown")}
-                      >
-                        <ArrowDown />
-                      </Button>
-                      <Select value={String(span)} onValueChange={(value) => changeSpan(key, value)}>
-                        <SelectTrigger
-                          size="sm"
-                          className="h-7 w-20 text-[11px]"
-                          aria-label={t("dashboard.width")}
-                        >
-                          <SelectValue />
-                        </SelectTrigger>
-                        <SelectContent>
-                          <SelectItem value="1">{t("dashboard.width1")}</SelectItem>
-                          <SelectItem value="2">{t("dashboard.width2")}</SelectItem>
-                          <SelectItem value="3">{t("dashboard.width3")}</SelectItem>
-                        </SelectContent>
-                      </Select>
-                      <Button
-                        variant="ghost"
-                        size="icon-sm"
-                        onClick={() => toggleHidden(key)}
-                        title={hidden ? t("dashboard.showChart") : t("dashboard.hideChart")}
-                        aria-label={hidden ? t("dashboard.showChart") : t("dashboard.hideChart")}
-                      >
-                        {hidden ? <Eye /> : <EyeOff />}
-                      </Button>
-                    </div>
-                  ) : (
-                    <Button
-                      variant="ghost"
-                      size="sm"
-                      className="ml-auto h-6 px-2 text-[11px]"
-                      onClick={() =>
-                        onOpenChart(
-                          { kind: "collection", connectionId: connection.id, database, collection },
-                          view,
-                        )
-                      }
-                    >
-                      {t("chart.openShort")}
-                    </Button>
-                  )}
-                </div>
-                <ChartView
-                  compact
-                  documents={[]}
-                  columns={[]}
-                  connectionId={connection.id}
-                  database={database}
-                  collection={collection}
-                  filter={mergeFilters(view.filter, parsed)}
-                  filterValid={parsed !== null}
-                  initialConfig={view.config}
-                  refreshSignal={refreshSignal}
-                  liveWindowOverride={range}
-                  height={220}
-                />
-              </div>
-            )
-          })}
+          {visibleEntries.map(({ chart, key }, index) => (
+            <DashboardChartCard
+              key={key}
+              chart={chart}
+              chartKey={key}
+              index={index}
+              total={visibleEntries.length}
+              layout={layout}
+              editing={editing}
+              parsedFilter={parsed}
+              filterValid={parsed !== null}
+              refreshSignal={refreshSignal}
+              range={range}
+              onMove={move}
+              onChangeSpan={changeSpan}
+              onToggleHidden={toggleHidden}
+              onOpenChart={onOpenChart}
+            />
+          ))}
         </div>
       ) : null}
 

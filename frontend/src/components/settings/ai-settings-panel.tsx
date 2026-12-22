@@ -34,6 +34,7 @@ interface AIFormState {
   adkAppName: string
   adkUserID: string
   systemPrompt: string
+  chatHistoryMode: "local" | "server"
 }
 
 const EMPTY_FORM: AIFormState = {
@@ -45,6 +46,7 @@ const EMPTY_FORM: AIFormState = {
   adkAppName: "",
   adkUserID: "",
   systemPrompt: "",
+  chatHistoryMode: "local",
 }
 
 function formFromSettings(settings: AISettings): AIFormState {
@@ -57,6 +59,7 @@ function formFromSettings(settings: AISettings): AIFormState {
     adkAppName: settings.adkAppName,
     adkUserID: settings.adkUserID,
     systemPrompt: settings.systemPrompt ?? "",
+    chatHistoryMode: settings.chatHistoryMode === "server" ? "server" : "local",
   }
 }
 
@@ -109,6 +112,7 @@ export function AISettingsPanel() {
     adkToken: adkToken.trim() || undefined,
     clearADKToken,
     systemPrompt: form.systemPrompt,
+    chatHistoryMode: form.chatHistoryMode,
   })
 
   const test = async () => {
@@ -314,6 +318,28 @@ export function AISettingsPanel() {
               </div>
             </>
           )}
+
+          <div className="grid gap-1.5">
+            <Label>{t("ai.chatHistoryMode")}</Label>
+            <Select
+              value={form.chatHistoryMode}
+              onValueChange={(value) =>
+                setForm((prev) => ({
+                  ...prev,
+                  chatHistoryMode: value as "local" | "server",
+                }))
+              }
+            >
+              <SelectTrigger className="w-full sm:w-72">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="local">{t("ai.chatHistoryMode.local")}</SelectItem>
+                <SelectItem value="server">{t("ai.chatHistoryMode.server")}</SelectItem>
+              </SelectContent>
+            </Select>
+            <p className="text-muted-foreground text-xs">{t("ai.chatHistoryModeHint")}</p>
+          </div>
 
           <div className="grid gap-1.5">
             <Label htmlFor="ai-system-prompt">{t("ai.systemPrompt")}</Label>

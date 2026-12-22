@@ -391,6 +391,7 @@ export interface AISettings {
   adkAppName: string
   adkUserID: string
   systemPrompt: string
+  chatHistoryMode: "local" | "server"
   hasAPIKey: boolean
   hasADKToken: boolean
 }
@@ -408,6 +409,18 @@ export interface AISettingsInput {
   adkToken?: string
   clearADKToken?: boolean
   systemPrompt?: string
+  chatHistoryMode?: "local" | "server"
+}
+
+export interface AgentConversationSummary {
+  id: string
+  title: string
+  createdAt: string
+  updatedAt: string
+}
+
+export interface AgentConversation extends AgentConversationSummary {
+  messages: unknown[]
 }
 
 export interface AITestResult {

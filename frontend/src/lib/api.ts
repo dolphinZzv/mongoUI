@@ -1,6 +1,8 @@
 import type { SavedChartView } from "@/lib/chart"
 import type {
   AggregateResult,
+  AgentConversation,
+  AgentConversationSummary,
   AIFilterInput,
   AIFilterResult,
   AIFixMQLInput,
@@ -589,6 +591,22 @@ export const api = {
     request<AITestResult>("/ai/test", { method: "POST", body: JSON.stringify(input) }),
   generateAIFilter: (input: AIFilterInput) =>
     request<AIFilterResult>("/ai/filter", { method: "POST", body: JSON.stringify(input) }),
+  listAgentConversations: () =>
+    request<{ conversations: AgentConversationSummary[] }>("/ai/agent/conversations", {
+      cache: "no-store",
+    }),
+  getAgentConversation: (id: string) =>
+    request<AgentConversation>(`/ai/agent/conversations/${enc(id)}`, { cache: "no-store" }),
+  saveAgentConversation: (
+    id: string,
+    body: { title: string; messages: unknown[] },
+  ) =>
+    request<AgentConversation>(`/ai/agent/conversations/${enc(id)}`, {
+      method: "PUT",
+      body: JSON.stringify(body),
+    }),
+  deleteAgentConversation: (id: string) =>
+    request<{ deleted: boolean }>(`/ai/agent/conversations/${enc(id)}`, { method: "DELETE" }),
   fixMQL: (input: AIFixMQLInput) =>
     request<AIFilterResult>("/ai/fix-mql", { method: "POST", body: JSON.stringify(input) }),
 

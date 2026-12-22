@@ -5,12 +5,14 @@ import {
   ChevronDown,
   ChevronRight,
   GripHorizontal,
+  History,
   Loader2,
   Maximize2,
   Minimize2,
   Plus,
   Send,
   Square,
+  Trash2,
   Wrench,
 } from "lucide-react"
 import { toast } from "sonner"
@@ -26,7 +28,7 @@ import { executeAgentCommand } from "@/lib/agentCommands"
 import { api, isAbortError } from "@/lib/api"
 import { useI18n } from "@/lib/i18n"
 import { renderMarkdown } from "@/lib/markdown"
-import type { AIProposal } from "@/lib/types"
+import type { AIProposal, AgentConversationSummary } from "@/lib/types"
 import { cn } from "@/lib/utils"
 
 interface AgentChatDockProps {
@@ -64,6 +66,7 @@ interface PersistedState {
 const STORAGE_KEY = "mongoui-agent-chat"
 const POSITION_KEY = "mongoui-agent-dock-position"
 const MAX_STORED_MESSAGES = 24
+const MAX_SERVER_MESSAGES = 100
 
 interface DockPosition {
   x: number
@@ -265,6 +268,9 @@ export function AgentChatDock({ contextLabel, routeContext }: AgentChatDockProps
   const [input, setInput] = React.useState("")
   const [busy, setBusy] = React.useState(false)
   const [aiConfigured, setAiConfigured] = React.useState<boolean | null>(null)
+  const [historyMode, setHistoryMode] = React.useState<"local" | "server">("local")
+  const [savedConversations, setSavedConversations] = React.useState<AgentConversationSummary[]>([])
+  const [historyOpen, setHistoryOpen] = React.useState(false)
   const [busyProposal, setBusyProposal] = React.useState<string | null>(null)
   const [position, setPosition] = React.useState<DockPosition | null>(loadPosition)
   const dockRef = React.useRef<HTMLDivElement>(null)
@@ -279,15 +285,20 @@ export function AgentChatDock({ contextLabel, routeContext }: AgentChatDockProps
   const [scopeCollection, setScopeCollection] = React.useState("")
   const abortRef = React.useRef<AbortController | null>(null)
   const listRef = React.useRef<HTMLDivElement>(null)
+  const skipServerSaveRef = React.useRef(false)
 
   React.useEffect(() => {
     void api
       .getAISettings()
-      .then((cfg) => setAiConfigured(Boolean(cfg.provider)))
+      .then((cfg) => {
+        setAiConfigured(Boolean(cfg.provider))
+        setHistoryMode(cfg.chatHistoryMode === "server" ? "server" : "local")
+      })
       .catch(() => setAiConfigured(null))
   }, [])
 
   React.useEffect(() => {
+    if (historyMode === "server") return
     try {
       const stored: PersistedState = {
         conversationId,
@@ -297,7 +308,110 @@ export function AgentChatDock({ contextLabel, routeContext }: AgentChatDockProps
     } catch {
       /* storage may be unavailable */
     }
-  }, [conversationId, messages])
+  }, [historyMode, conversationId, messages])
+
+  const refreshConversations = React.useCallback(async () => {
+    try {
+      const result = await api.listAgentConversations()
+      setSavedConversations(result.conversations ?? [])
+      return result.conversations ?? []
+    } catch {
+      return []
+    }
+  }, [])
+
+  const openConversation = React.useCallback(async (id: string) => {
+    try {
+      const conv = await api.getAgentConversation(id)
+      skipServerSaveRef.current = true
+      conversationIdRef.current = conv.id
+      setConversationId(conv.id)
+      setMessages(Array.isArray(conv.messages) ? (conv.messages as ChatMessage[]) : [])
+      setHistoryOpen(false)
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : t("agentDock.error"))
+    }
+  }, [t])
+
+  const removeConversation = React.useCallback(
+    async (id: string) => {
+      try {
+        await api.deleteAgentConversation(id)
+        setSavedConversations((prev) => prev.filter((item) => item.id !== id))
+        if (conversationIdRef.current === id) {
+          conversationIdRef.current = null
+          setConversationId(null)
+          setMessages([])
+        }
+      } catch (err) {
+        toast.error(err instanceof Error ? err.message : t("agentDock.error"))
+      }
+    },
+    [t],
+  )
+
+  React.useEffect(() => {
+    if (historyMode !== "server") return
+    let cancelled = false
+    void (async () => {
+      const conversations = await refreshConversations()
+      if (cancelled) return
+      const storedId = conversationIdRef.current
+      const target =
+        storedId && conversations.some((item) => item.id === storedId)
+          ? storedId
+          : conversations[0]?.id
+      if (!target) {
+        conversationIdRef.current = null
+        setConversationId(null)
+        setMessages([])
+        return
+      }
+      try {
+        const conv = await api.getAgentConversation(target)
+        if (cancelled) return
+        skipServerSaveRef.current = true
+        conversationIdRef.current = conv.id
+        setConversationId(conv.id)
+        setMessages(Array.isArray(conv.messages) ? (conv.messages as ChatMessage[]) : [])
+      } catch {
+        /* ignore load failures; keep an empty conversation */
+      }
+    })()
+    return () => {
+      cancelled = true
+    }
+  }, [historyMode, refreshConversations])
+
+  React.useEffect(() => {
+    if (historyMode !== "server" || !conversationId || messages.length === 0) return
+    if (skipServerSaveRef.current) {
+      skipServerSaveRef.current = false
+      return
+    }
+    const timer = window.setTimeout(() => {
+      const firstUser = messages.find((message) => message.role === "user")?.content?.trim() ?? ""
+      const title = firstUser.slice(0, 60) || t("agentDock.title")
+      void api
+        .saveAgentConversation(conversationId, {
+          title,
+          messages: messages.slice(-MAX_SERVER_MESSAGES),
+        })
+        .then((conv) => {
+          setSavedConversations((prev) => {
+            const summary: AgentConversationSummary = {
+              id: conv.id,
+              title: conv.title,
+              createdAt: conv.createdAt,
+              updatedAt: conv.updatedAt,
+            }
+            return [summary, ...prev.filter((item) => item.id !== conv.id)]
+          })
+        })
+        .catch(() => undefined)
+    }, 500)
+    return () => window.clearTimeout(timer)
+  }, [historyMode, conversationId, messages, t])
 
   React.useEffect(() => {
     try {
@@ -633,6 +747,7 @@ export function AgentChatDock({ contextLabel, routeContext }: AgentChatDockProps
     conversationIdRef.current = null
     setConversationId(null)
     setInput("")
+    setHistoryOpen(false)
   }
 
   const onProposalAction = async (
@@ -868,6 +983,63 @@ export function AgentChatDock({ contextLabel, routeContext }: AgentChatDockProps
                 {contextPicker}
               </span>
               <span className="ml-auto flex items-center gap-1">
+                {historyMode === "server" ? (
+                  <span className="relative">
+                    <Button
+                      variant="ghost"
+                      size="icon-sm"
+                      onClick={() => {
+                        const next = !historyOpen
+                        setHistoryOpen(next)
+                        if (next) void refreshConversations()
+                      }}
+                      title={t("agentDock.history")}
+                      aria-label={t("agentDock.history")}
+                    >
+                      <History />
+                    </Button>
+                    {historyOpen ? (
+                      <div className="bg-popover text-popover-foreground absolute top-full right-0 z-50 mt-1 max-h-72 w-72 overflow-auto rounded-md border p-1 shadow-lg">
+                        <div className="text-muted-foreground px-2 py-1 text-[11px] font-medium">
+                          {t("agentDock.history")}
+                        </div>
+                        {savedConversations.length === 0 ? (
+                          <p className="text-muted-foreground px-2 py-3 text-xs">
+                            {t("agentDock.historyEmpty")}
+                          </p>
+                        ) : null}
+                        {savedConversations.map((item) => (
+                          <div
+                            key={item.id}
+                            className="hover:bg-accent/50 flex items-center gap-1 rounded"
+                          >
+                            <button
+                              type="button"
+                              onClick={() => void openConversation(item.id)}
+                              className="min-w-0 flex-1 px-2 py-1.5 text-left"
+                            >
+                              <div className="truncate text-xs font-medium">
+                                {item.title || t("agentDock.title")}
+                              </div>
+                              <div className="text-muted-foreground font-mono text-[10px]">
+                                {item.updatedAt ? new Date(item.updatedAt).toLocaleString() : ""}
+                              </div>
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => void removeConversation(item.id)}
+                              title={t("agentDock.deleteConversation")}
+                              aria-label={t("agentDock.deleteConversation")}
+                              className="text-muted-foreground hover:text-destructive shrink-0 rounded p-1"
+                            >
+                              <Trash2 className="size-3.5" />
+                            </button>
+                          </div>
+                        ))}
+                      </div>
+                    ) : null}
+                  </span>
+                ) : null}
                 <Button
                   variant="ghost"
                   size="icon-sm"

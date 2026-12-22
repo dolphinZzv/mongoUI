@@ -213,3 +213,41 @@ func TestBuildAgentSystemPromptIncludesCustomPromptAfterSafetyRules(t *testing.T
 		t.Fatalf("custom prompt must come after default safety rules: %s", prompt)
 	}
 }
+
+func TestAgentConversationEndpoints(t *testing.T) {
+	handler, _ := aiTestAPI(t)
+	status, env := doJSON(t, handler, http.MethodPut, "/api/ai/agent/conversations/c1",
+		`{"title":"My chat","messages":[{"id":"m1","role":"user","content":"hello"}]}`)
+	if status != http.StatusOK {
+		t.Fatalf("save conversation status = %d body %#v", status, env)
+	}
+	data := dataOf(t, env)
+	if data["id"] != "c1" || data["title"] != "My chat" {
+		t.Fatalf("saved conversation = %#v", data)
+	}
+	status, env = doJSON(t, handler, http.MethodGet, "/api/ai/agent/conversations", "")
+	if status != http.StatusOK {
+		t.Fatalf("list status = %d body %#v", status, env)
+	}
+	list, ok := dataOf(t, env)["conversations"].([]any)
+	if !ok || len(list) != 1 {
+		t.Fatalf("list = %#v", env)
+	}
+	status, env = doJSON(t, handler, http.MethodGet, "/api/ai/agent/conversations/c1", "")
+	if status != http.StatusOK || dataOf(t, env)["title"] != "My chat" {
+		t.Fatalf("get status = %d body %#v", status, env)
+	}
+	status, _ = doJSON(t, handler, http.MethodPut, "/api/ai/agent/conversations/c2",
+		`{"title":"bad","messages":{"not":"array"}}`)
+	if status != http.StatusBadRequest {
+		t.Fatalf("invalid messages status = %d", status)
+	}
+	status, _ = doJSON(t, handler, http.MethodDelete, "/api/ai/agent/conversations/c1", "")
+	if status != http.StatusOK {
+		t.Fatalf("delete status = %d", status)
+	}
+	status, _ = doJSON(t, handler, http.MethodGet, "/api/ai/agent/conversations/c1", "")
+	if status != http.StatusNotFound {
+		t.Fatalf("get deleted status = %d", status)
+	}
+}

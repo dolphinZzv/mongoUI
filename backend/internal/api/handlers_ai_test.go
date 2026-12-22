@@ -41,7 +41,7 @@ func TestAISettingsEndpoints(t *testing.T) {
 	}
 
 	status, env = doJSON(t, handler, http.MethodPut, "/api/ai",
-		`{"provider":"openai","baseURL":"https://api.openai.com/v1","model":"gpt-4o-mini","apiKey":"secret-key","systemPrompt":"Always answer in Chinese"}`)
+		`{"provider":"openai","baseURL":"https://api.openai.com/v1","model":"gpt-4o-mini","apiKey":"secret-key","systemPrompt":"Always answer in Chinese","chatHistoryMode":"server"}`)
 	if status != http.StatusOK {
 		t.Fatalf("PUT /api/ai status = %d body %#v", status, env)
 	}
@@ -59,6 +59,9 @@ func TestAISettingsEndpoints(t *testing.T) {
 	if cfg.SystemPrompt != "Always answer in Chinese" || data["systemPrompt"] != "Always answer in Chinese" {
 		t.Fatalf("system prompt not stored/returned: cfg=%#v data=%#v", cfg, data)
 	}
+	if cfg.ChatHistoryMode != "server" || data["chatHistoryMode"] != "server" {
+		t.Fatalf("chat history mode not stored/returned: cfg=%#v data=%#v", cfg, data)
+	}
 
 	status, env = doJSON(t, handler, http.MethodPut, "/api/ai",
 		`{"provider":"openai","baseURL":"https://api.openai.com/v1","model":"gpt-4o-mini","apiMode":"responses"}`)
@@ -74,6 +77,9 @@ func TestAISettingsEndpoints(t *testing.T) {
 	}
 	if cfg.SystemPrompt != "Always answer in Chinese" {
 		t.Fatalf("omitted systemPrompt should preserve the existing prompt: %#v", cfg)
+	}
+	if cfg.ChatHistoryMode != "server" {
+		t.Fatalf("omitted chatHistoryMode should preserve the existing mode: %#v", cfg)
 	}
 
 	status, env = doJSON(t, handler, http.MethodPut, "/api/ai",

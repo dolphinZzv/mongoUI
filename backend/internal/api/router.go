@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"net/url"
 	"os"
+	"path/filepath"
 	"strings"
 	"sync"
 	"time"
@@ -59,7 +60,15 @@ func New(store *config.Store, mgr *mongoclient.Manager, uiEmbedded bool, version
 	if store != nil {
 		dataDir = store.Dir()
 	}
-	api := &API{store: store, mgr: mgr, uiEmbedded: uiEmbedded, version: version, mcpHandler: mcpHandler, auth: authManager, settings: s, audit: newAuditLog(dataDir), feedbackLast: map[string]time.Time{}, agentManager: agent.NewManager()}
+	agentManager := agent.NewManager()
+	if dataDir != "" {
+		var cipher *config.Cipher
+		if store != nil {
+			cipher = store.Cipher()
+		}
+		agentManager.ConfigureLocal(filepath.Join(dataDir, "agent_conversations.json"), cipher)
+	}
+	api := &API{store: store, mgr: mgr, uiEmbedded: uiEmbedded, version: version, mcpHandler: mcpHandler, auth: authManager, settings: s, audit: newAuditLog(dataDir), feedbackLast: map[string]time.Time{}, agentManager: agentManager}
 	api.automationStore = automation.NewStore(s, nil)
 	api.backups = newBackupManager(dataDir, api)
 	return api
@@ -171,6 +180,10 @@ func (a *API) Router(webHandler http.Handler) http.Handler {
 			r.Post("/ai/fix-mql", a.fixAIFilter)
 			r.Post("/ai/agent/chat", a.agentChat)
 			r.Post("/ai/agent/command-result", a.agentCommandResult)
+			r.Get("/ai/agent/conversations", a.listAgentConversations)
+			r.Get("/ai/agent/conversations/{id}", a.getAgentConversation)
+			r.Put("/ai/agent/conversations/{id}", a.saveAgentConversation)
+			r.Delete("/ai/agent/conversations/{id}", a.deleteAgentConversation)
 			r.Post("/feedback", a.submitFeedback)
 
 			r.Get("/backups", a.listBackups)

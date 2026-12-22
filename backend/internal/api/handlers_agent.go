@@ -11,6 +11,8 @@ import (
 	"time"
 	"unicode/utf8"
 
+	"github.com/go-chi/chi/v5"
+
 	"mongoui/internal/agent"
 	"mongoui/internal/ai"
 	"mongoui/internal/auth"
@@ -245,6 +247,9 @@ func (a *API) agentChat(w http.ResponseWriter, r *http.Request) {
 		},
 	})
 	session.SetHistory(newHistory)
+	if cfg.ChatHistoryMode == "server" {
+		a.agentManager.UpdateHistory(session.ID, owner, newHistory)
+	}
 	if runErr != nil {
 		writeAgentEvent(w, flusher, agent.Event{Type: "error", Error: runErr.Error()})
 	}
@@ -283,4 +288,84 @@ func (a *API) agentCommandResult(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	ok(w, map[string]any{"resolved": true})
+}
+
+type agentConversationInput struct {
+	Title    string          `json:"title"`
+	Messages json.RawMessage `json:"messages"`
+}
+
+func agentConversationView(conv agent.StoredConversation) map[string]any {
+	messages := conv.Messages
+	if len(messages) == 0 {
+		messages = json.RawMessage("[]")
+	}
+	return map[string]any{
+		"id":        conv.ID,
+		"title":     conv.Title,
+		"messages":  messages,
+		"createdAt": conv.CreatedAt,
+		"updatedAt": conv.UpdatedAt,
+	}
+}
+
+func (a *API) listAgentConversations(w http.ResponseWriter, r *http.Request) {
+	ok(w, map[string]any{"conversations": a.agentManager.ListConversations(a.aiUserKey(r))})
+}
+
+func (a *API) getAgentConversation(w http.ResponseWriter, r *http.Request) {
+	id := strings.TrimSpace(chi.URLParam(r, "id"))
+	conv, found := a.agentManager.GetConversation(id, a.aiUserKey(r))
+	if !found {
+		fail(w, http.StatusNotFound, errors.New("conversation not found"))
+		return
+	}
+	ok(w, agentConversationView(conv))
+}
+
+func (a *API) saveAgentConversation(w http.ResponseWriter, r *http.Request) {
+	id := strings.TrimSpace(chi.URLParam(r, "id"))
+	if id == "" {
+		badRequest(w, errors.New("conversation id is required"))
+		return
+	}
+	var in agentConversationInput
+	if err := decodeJSON(r, &in); err != nil {
+		badRequest(w, err)
+		return
+	}
+	if len(in.Messages) > 4<<20 {
+		badRequest(w, errors.New("conversation transcript is too large"))
+		return
+	}
+	if len(in.Messages) > 0 {
+		var messages []json.RawMessage
+		if err := json.Unmarshal(in.Messages, &messages); err != nil {
+			badRequest(w, errors.New("messages must be a JSON array"))
+			return
+		}
+	}
+	conv, err := a.agentManager.SaveConversation(id, a.aiUserKey(r), strings.TrimSpace(in.Title), in.Messages)
+	if err != nil {
+		if strings.Contains(err.Error(), "another account") {
+			fail(w, http.StatusForbidden, err)
+		} else {
+			badRequest(w, err)
+		}
+		return
+	}
+	ok(w, agentConversationView(conv))
+}
+
+func (a *API) deleteAgentConversation(w http.ResponseWriter, r *http.Request) {
+	id := strings.TrimSpace(chi.URLParam(r, "id"))
+	if err := a.agentManager.DeleteConversation(id, a.aiUserKey(r)); err != nil {
+		if strings.Contains(err.Error(), "another account") {
+			fail(w, http.StatusForbidden, err)
+		} else {
+			fail(w, http.StatusNotFound, err)
+		}
+		return
+	}
+	ok(w, map[string]any{"deleted": true})
 }

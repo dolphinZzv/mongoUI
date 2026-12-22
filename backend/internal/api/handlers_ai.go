@@ -25,31 +25,33 @@ const (
 )
 
 type aiSettingsView struct {
-	Provider     string `json:"provider"`
-	BaseURL      string `json:"baseURL"`
-	Model        string `json:"model"`
-	APIMode      string `json:"apiMode"`
-	ADKEndpoint  string `json:"adkEndpoint"`
-	ADKAppName   string `json:"adkAppName"`
-	ADKUserID    string `json:"adkUserID"`
-	SystemPrompt string `json:"systemPrompt"`
-	HasAPIKey    bool   `json:"hasAPIKey"`
-	HasADKToken  bool   `json:"hasADKToken"`
+	Provider        string `json:"provider"`
+	BaseURL         string `json:"baseURL"`
+	Model           string `json:"model"`
+	APIMode         string `json:"apiMode"`
+	ADKEndpoint     string `json:"adkEndpoint"`
+	ADKAppName      string `json:"adkAppName"`
+	ADKUserID       string `json:"adkUserID"`
+	SystemPrompt    string `json:"systemPrompt"`
+	ChatHistoryMode string `json:"chatHistoryMode"`
+	HasAPIKey       bool   `json:"hasAPIKey"`
+	HasADKToken     bool   `json:"hasADKToken"`
 }
 
 type aiSettingsInput struct {
-	Provider      string  `json:"provider"`
-	BaseURL       string  `json:"baseURL"`
-	Model         string  `json:"model"`
-	APIMode       string  `json:"apiMode"`
-	APIKey        *string `json:"apiKey"`
-	ClearAPIKey   bool    `json:"clearAPIKey"`
-	ADKEndpoint   string  `json:"adkEndpoint"`
-	ADKAppName    string  `json:"adkAppName"`
-	ADKUserID     string  `json:"adkUserID"`
-	ADKToken      *string `json:"adkToken"`
-	ClearADKToken bool    `json:"clearADKToken"`
-	SystemPrompt  *string `json:"systemPrompt"`
+	Provider        string  `json:"provider"`
+	BaseURL         string  `json:"baseURL"`
+	Model           string  `json:"model"`
+	APIMode         string  `json:"apiMode"`
+	APIKey          *string `json:"apiKey"`
+	ClearAPIKey     bool    `json:"clearAPIKey"`
+	ADKEndpoint     string  `json:"adkEndpoint"`
+	ADKAppName      string  `json:"adkAppName"`
+	ADKUserID       string  `json:"adkUserID"`
+	ADKToken        *string `json:"adkToken"`
+	ClearADKToken   bool    `json:"clearADKToken"`
+	SystemPrompt    *string `json:"systemPrompt"`
+	ChatHistoryMode *string `json:"chatHistoryMode"`
 }
 
 // aiUserKey scopes AI settings to the signed-in account. Auth-disabled
@@ -144,6 +146,9 @@ func mergeAIInput(current config.AISettings, in aiSettingsInput) (config.AISetti
 	current.ADKUserID = strings.TrimSpace(in.ADKUserID)
 	if in.SystemPrompt != nil {
 		current.SystemPrompt = strings.TrimSpace(*in.SystemPrompt)
+	}
+	if in.ChatHistoryMode != nil {
+		current.ChatHistoryMode = strings.TrimSpace(*in.ChatHistoryMode)
 	}
 
 	if in.ClearAPIKey {
@@ -359,16 +364,17 @@ func buildAIFixMQLPrompt(in aiFixMQLInput) string {
 
 func aiView(cfg config.AISettings) aiSettingsView {
 	return aiSettingsView{
-		Provider:     cfg.Provider,
-		BaseURL:      cfg.BaseURL,
-		Model:        cfg.Model,
-		APIMode:      cfg.APIMode,
-		ADKEndpoint:  cfg.ADKEndpoint,
-		ADKAppName:   cfg.ADKAppName,
-		ADKUserID:    cfg.ADKUserID,
-		SystemPrompt: cfg.SystemPrompt,
-		HasAPIKey:    cfg.APIKey != "",
-		HasADKToken:  cfg.ADKToken != "",
+		Provider:        cfg.Provider,
+		BaseURL:         cfg.BaseURL,
+		Model:           cfg.Model,
+		APIMode:         cfg.APIMode,
+		ADKEndpoint:     cfg.ADKEndpoint,
+		ADKAppName:      cfg.ADKAppName,
+		ADKUserID:       cfg.ADKUserID,
+		SystemPrompt:    cfg.SystemPrompt,
+		ChatHistoryMode: cfg.ChatHistoryMode,
+		HasAPIKey:       cfg.APIKey != "",
+		HasADKToken:     cfg.ADKToken != "",
 	}
 }
 
@@ -383,6 +389,13 @@ func normalizeAI(cfg config.AISettings) (config.AISettings, error) {
 	cfg.SystemPrompt = strings.TrimSpace(cfg.SystemPrompt)
 	if utf8.RuneCountInString(cfg.SystemPrompt) > aiMaxSystemPrompt {
 		return config.AISettings{}, fmt.Errorf("system prompt must be at most %d characters", aiMaxSystemPrompt)
+	}
+	cfg.ChatHistoryMode = strings.ToLower(strings.TrimSpace(cfg.ChatHistoryMode))
+	if cfg.ChatHistoryMode == "" {
+		cfg.ChatHistoryMode = "local"
+	}
+	if cfg.ChatHistoryMode != "local" && cfg.ChatHistoryMode != "server" {
+		return config.AISettings{}, errors.New("chatHistoryMode must be local or server")
 	}
 
 	switch cfg.Provider {

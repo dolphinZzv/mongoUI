@@ -8,6 +8,7 @@ import (
 	"github.com/google/uuid"
 
 	"mongoui/internal/ai"
+	"mongoui/internal/config"
 )
 
 const (
@@ -71,15 +72,19 @@ func (s *Session) SetContext(context map[string]any) {
 
 // Manager stores chat sessions and pending client-command channels in memory.
 type Manager struct {
-	mu       sync.Mutex
-	sessions map[string]*Session
-	pending  map[string]chan CommandResult
+	mu        sync.Mutex
+	sessions  map[string]*Session
+	pending   map[string]chan CommandResult
+	saved     map[string]*StoredConversation
+	storePath string
+	cipher    *config.Cipher
 }
 
 func NewManager() *Manager {
 	return &Manager{
 		sessions: map[string]*Session{},
 		pending:  map[string]chan CommandResult{},
+		saved:    map[string]*StoredConversation{},
 	}
 }
 
@@ -127,6 +132,12 @@ func (m *Manager) GetOrCreate(id, owner string) (*Session, error) {
 		return existing, nil
 	}
 	session := &Session{ID: id, Owner: owner, Updated: now}
+	if saved, ok := m.saved[id]; ok {
+		if saved.Owner != owner {
+			return nil, errors.New("conversation belongs to another account")
+		}
+		session.SetHistory(saved.History)
+	}
 	m.sessions[id] = session
 	return session, nil
 }

@@ -217,7 +217,8 @@ func main() {
 		mcpServer.SetProposalCollection(automationLease.Collection("ai_proposals"))
 		apiServer.SetAuditCollection(automationLease.Collection("audit"))
 		apiServer.SetAgentConversationCollection(automationLease.Collection("ai_conversations"))
-		log.Printf("warning: coordination store shares audit, AI proposals/conversations and automation, but connection profiles, settings and accounts remain local JSON files; keep each instance's data directory consistent or run a single instance")
+		apiServer.SetSharedSettingsCollection(automationLease.Collection("shared_settings"))
+		log.Printf("warning: coordination store shares audit, AI proposals/conversations, dashboards/chart views and automation, but connection profiles, general settings and accounts remain local JSON files; keep each instance's data directory consistent or run a single instance")
 	}
 	automationStore := automation.NewStore(settings, automationLease)
 	automationManager := automation.New(settings, store, mgr, automationLease, automationStore)

@@ -12,6 +12,7 @@ import {
 } from "@/components/ui/select"
 import { collectionLabel, databaseLabel, useAliases } from "@/lib/aliases"
 import { dashboardChartSpan, isDashboardChartHidden, type DashboardLayout } from "@/lib/dashboardLayout"
+import { useInView } from "@/hooks/useInView"
 import { mergeFilters, type DashboardChart } from "@/lib/dashboardViewHelpers"
 import { useI18n } from "@/lib/i18n"
 import { cn } from "@/lib/utils"
@@ -52,6 +53,7 @@ export function DashboardChartCard({
 }: DashboardChartCardProps) {
   const { t } = useI18n()
   const aliases = useAliases()
+  const { ref: chartRef, inView } = useInView<HTMLDivElement>()
   const { connection, scope, view } = chart
   const [, database, collection] = scope.split("::")
   if (!database || !collection) return null
@@ -139,20 +141,28 @@ export function DashboardChartCard({
           </Button>
         )}
       </div>
-      <ChartView
-        compact
-        documents={[]}
-        columns={[]}
-        connectionId={connection.id}
-        database={database}
-        collection={collection}
-        filter={mergeFilters(view.filter, parsedFilter)}
-        filterValid={filterValid}
-        initialConfig={view.config}
-        refreshSignal={refreshSignal}
-        liveWindowOverride={range}
-        height={220}
-      />
+      <div ref={chartRef} style={{ minHeight: 220 }}>
+        {inView ? (
+          <ChartView
+            compact
+            documents={[]}
+            columns={[]}
+            connectionId={connection.id}
+            database={database}
+            collection={collection}
+            filter={mergeFilters(view.filter, parsedFilter)}
+            filterValid={filterValid}
+            initialConfig={view.config}
+            refreshSignal={refreshSignal}
+            liveWindowOverride={range}
+            height={220}
+          />
+        ) : (
+          <div className="bg-muted/30 flex h-[220px] items-center justify-center rounded-md text-xs text-muted-foreground">
+            {t("common.loading")}
+          </div>
+        )}
+      </div>
     </div>
   )
 }

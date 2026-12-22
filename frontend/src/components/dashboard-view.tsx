@@ -103,7 +103,12 @@ export function DashboardView({
     useChartFilter(readInitialFilter())
   const [charts, setCharts] = React.useState<DashboardChart[]>([])
   const [connectionErrors, setConnectionErrors] = React.useState<ConnectionError[]>([])
-  const [loading, setLoading] = React.useState(false)
+  const [loadingCount, setLoadingCount] = React.useState(0)
+  const [initialLoaded, setInitialLoaded] = React.useState(false)
+  const [lastRefreshed, setLastRefreshed] = React.useState<number | null>(null)
+  const [saveState, setSaveState] = React.useState<"idle" | "saving" | "saved" | "error">("idle")
+  const [saveError, setSaveError] = React.useState<string | null>(null)
+  const loading = loadingCount > 0 || !initialLoaded
   const [refreshSeconds, setRefreshSeconds] = React.useState(readInitialRefresh)
   const [range, setRange] = React.useState<number | null>(readInitialRange)
   const [refreshSignal, setRefreshSignal] = React.useState(0)
@@ -129,11 +134,10 @@ export function DashboardView({
   activeIdRef.current = activeId
   const versionRef = React.useRef(0)
   const lastSavedFilterRef = React.useRef(readInitialFilter())
-  const saveInFlightRef = React.useRef(false)
   const bootstrapSaveRef = React.useRef<Promise<unknown> | null>(null)
-  const queuedSaveRef = React.useRef<DashboardConfig[] | null>(null)
   const pendingSaveRef = React.useRef<DashboardConfig[] | null>(null)
   const saveTimerRef = React.useRef<number | null>(null)
+  const saveChainRef = React.useRef<Promise<"saved" | "conflict" | "error">>(Promise.resolve("saved"))
 
   const activeDashboard = dashboards.find((dashboard) => dashboard.id === activeId)
 
@@ -200,12 +204,17 @@ export function DashboardView({
     setRange(nextRange)
   }
 
-  const persistDashboards = async (next: DashboardConfig[]): Promise<boolean> => {
-    if (!dashboardsReady) return false
+  type SaveResult = "saved" | "conflict" | "error"
+
+  const persistDashboards = async (next: DashboardConfig[]): Promise<SaveResult> => {
+    if (!dashboardsReady) return "error"
+    setSaveState("saving")
+    setSaveError(null)
     try {
       const saved = await api.saveDashboards(next, versionRef.current)
       versionRef.current = saved.version ?? 0
-      return true
+      setSaveState("saved")
+      return "saved"
     } catch (err) {
       if (err instanceof ApiError && err.status === 409) {
         toast.error(t("dashboard.conflict"))
@@ -214,7 +223,6 @@ export function DashboardView({
           saveTimerRef.current = null
         }
         pendingSaveRef.current = null
-        queuedSaveRef.current = null
         const latest = await api.getDashboards().catch(() => null)
         if (latest) {
           versionRef.current = latest.version ?? 0
@@ -236,39 +244,33 @@ export function DashboardView({
             applyDashboard(current, false)
           }
         }
-      } else {
-        toast.error(err instanceof Error ? err.message : t("dashboard.saveFailed"))
+        setSaveState("idle")
+        return "conflict"
       }
-      return false
+      const message = err instanceof Error ? err.message : t("dashboard.saveFailed")
+      setSaveState("error")
+      setSaveError(message)
+      toast.error(message)
+      return "error"
     }
   }
 
-  const flushSave = async (next: DashboardConfig[]): Promise<boolean> => {
+  const flushSave = (next: DashboardConfig[]): Promise<SaveResult> => {
     // A newer explicit save supersedes any queued/debounced one.
     if (saveTimerRef.current !== null) {
       window.clearTimeout(saveTimerRef.current)
       saveTimerRef.current = null
     }
     pendingSaveRef.current = null
-    if (bootstrapSaveRef.current) {
-      await bootstrapSaveRef.current
+    const run = async (): Promise<SaveResult> => {
+      if (bootstrapSaveRef.current) {
+        await bootstrapSaveRef.current.catch(() => undefined)
+      }
+      return persistDashboards(next)
     }
-    if (saveInFlightRef.current) {
-      queuedSaveRef.current = next
-      return false
-    }
-    saveInFlightRef.current = true
-    let saved = false
-    try {
-      saved = await persistDashboards(next)
-    } finally {
-      saveInFlightRef.current = false
-      const queued = queuedSaveRef.current
-      queuedSaveRef.current = null
-      if (saved && queued) void flushSave(queued)
-      if (!saved) queuedSaveRef.current = null
-    }
-    return saved
+    const nextResult = saveChainRef.current.then(run, run)
+    saveChainRef.current = nextResult
+    return nextResult
   }
 
   const scheduleSave = (next: DashboardConfig[]) => {
@@ -324,7 +326,10 @@ export function DashboardView({
             .then((saved) => {
               versionRef.current = saved.version ?? 0
             })
-            .catch(() => undefined)
+            .catch((err) => {
+              setSaveState("error")
+              setSaveError(err instanceof Error ? err.message : tRef.current("dashboard.saveFailed"))
+            })
             .finally(() => {
               bootstrapSaveRef.current = null
             })
@@ -348,41 +353,56 @@ export function DashboardView({
 
   const load = React.useCallback(async () => {
     const request = ++requestRef.current
-    setLoading(true)
-    try {
-      const results = await Promise.all(
-        connections.map(async (connection) => {
-          if (!connection.connected) {
-            return { charts: [] as DashboardChart[], error: null as ConnectionError | null }
+    const targets = connections.filter((connection) => connection.connected)
+    const connectedIds = new Set(targets.map((connection) => connection.id))
+    setCharts((prev) => prev.filter((chart) => connectedIds.has(chart.connection.id)))
+    setConnectionErrors((prev) => prev.filter((error) => connectedIds.has(error.connectionId)))
+    setLoadingCount(targets.length)
+    if (targets.length === 0) {
+      setLastRefreshed(Date.now())
+      setInitialLoaded(true)
+      return
+    }
+    await Promise.all(
+      targets.map(async (connection) => {
+        try {
+          const res = await api.getConnectionChartViews(connection.id)
+          if (request !== requestRef.current) return
+          const nextCharts = Object.entries(res.scopes ?? {}).flatMap(([scope, views]) =>
+            views
+              .filter((view) => view.pinned)
+              .map((view) => ({ connection, scope, view })),
+          )
+          setCharts((prev) => [
+            ...prev.filter((chart) => chart.connection.id !== connection.id),
+            ...nextCharts,
+          ])
+          setConnectionErrors((prev) =>
+            prev.filter((error) => error.connectionId !== connection.id),
+          )
+        } catch (err) {
+          if (request !== requestRef.current) return
+          setCharts((prev) =>
+            prev.filter((chart) => chart.connection.id !== connection.id),
+          )
+          setConnectionErrors((prev) => [
+            ...prev.filter((error) => error.connectionId !== connection.id),
+            {
+              connectionId: connection.id,
+              name: connection.name,
+              message: err instanceof Error ? err.message : t("dashboard.loadFailed"),
+            },
+          ])
+        } finally {
+          if (request === requestRef.current) {
+            setLoadingCount((prev) => Math.max(0, prev - 1))
           }
-          try {
-            const res = await api.getConnectionChartViews(connection.id)
-            const charts = Object.entries(res.scopes ?? {}).flatMap(([scope, views]) =>
-              views
-                .filter((view) => view.pinned)
-                .map((view) => ({ connection, scope, view })),
-            )
-            return { charts, error: null as ConnectionError | null }
-          } catch (err) {
-            return {
-              charts: [] as DashboardChart[],
-              error: {
-                connectionId: connection.id,
-                name: connection.name,
-                message: err instanceof Error ? err.message : t("dashboard.loadFailed"),
-              } as ConnectionError,
-            }
-          }
-        }),
-      )
-      if (request === requestRef.current) {
-        setCharts(results.flatMap((result) => result.charts))
-        setConnectionErrors(
-          results.flatMap((result) => (result.error ? [result.error] : [])),
-        )
-      }
-    } finally {
-      if (request === requestRef.current) setLoading(false)
+        }
+      }),
+    )
+    if (request === requestRef.current) {
+      setLastRefreshed(Date.now())
+      setInitialLoaded(true)
     }
   }, [connections, t])
 
@@ -401,10 +421,20 @@ export function DashboardView({
 
   React.useEffect(() => {
     if (refreshSeconds <= 0) return
-    const timer = window.setInterval(() => {
-      if (document.visibilityState === "visible") setRefreshSignal((value) => value + 1)
-    }, refreshSeconds * 1000)
-    return () => window.clearInterval(timer)
+    const tick = () => {
+      if (document.visibilityState !== "visible") return
+      setRefreshSignal((value) => value + 1)
+      setLastRefreshed(Date.now())
+    }
+    const timer = window.setInterval(tick, refreshSeconds * 1000)
+    const onVisibility = () => {
+      if (document.visibilityState === "visible") tick()
+    }
+    document.addEventListener("visibilitychange", onVisibility)
+    return () => {
+      window.clearInterval(timer)
+      document.removeEventListener("visibilitychange", onVisibility)
+    }
   }, [refreshSeconds])
 
   const dashboardUrl = (filterValue: string) => {
@@ -514,12 +544,45 @@ export function DashboardView({
     })
   }
 
-  const submitName = (event: React.FormEvent) => {
+  const snapshotState = () => ({
+    dashboards: dashboardsRef.current.map((dashboard) => ({
+      ...dashboard,
+      order: [...(dashboard.order ?? [])],
+      hidden: [...(dashboard.hidden ?? [])],
+      spans: { ...(dashboard.spans ?? {}) },
+    })),
+    activeId: activeIdRef.current,
+    layout: {
+      order: [...layoutRef.current.order],
+      hidden: [...layoutRef.current.hidden],
+      spans: { ...layoutRef.current.spans },
+    },
+    filter: filterText,
+    range,
+    refresh: refreshSeconds,
+  })
+
+  const restoreSnapshot = (snapshot: ReturnType<typeof snapshotState>) => {
+    dashboardsRef.current = snapshot.dashboards
+    setDashboards(snapshot.dashboards)
+    setActiveId(snapshot.activeId)
+    activeIdRef.current = snapshot.activeId
+    layoutRef.current = snapshot.layout
+    setLayout(snapshot.layout)
+    setFilterText(snapshot.filter)
+    setDebounced(snapshot.filter)
+    lastSavedFilterRef.current = snapshot.filter
+    setRange(snapshot.range)
+    setRefreshSeconds(snapshot.refresh)
+  }
+
+  const submitName = async (event: React.FormEvent) => {
     event.preventDefault()
     if (!nameDialog) return
     const name = nameDialog.value.trim()
     if (!name) return
     commitFilter()
+    const snapshot = snapshotState()
     if (nameDialog.mode === "create") {
       const base =
         dashboardsRef.current.find((dashboard) => dashboard.id === activeIdRef.current) ??
@@ -532,18 +595,21 @@ export function DashboardView({
       setActiveId(id)
       activeIdRef.current = id
       applyDashboard(created, false)
-      void flushSave(next)
-      toast.success(t("dashboard.created", { name }))
+      setNameDialog(null)
+      const result = await flushSave(next)
+      if (result === "error") restoreSnapshot(snapshot)
+      else if (result === "saved") toast.success(t("dashboard.created", { name }))
     } else {
       const next = dashboardsRef.current.map((dashboard) =>
         dashboard.id === activeIdRef.current ? { ...dashboard, name } : dashboard,
       )
       dashboardsRef.current = next
       setDashboards(next)
-      void flushSave(next)
-      toast.success(t("dashboard.renamed"))
+      setNameDialog(null)
+      const result = await flushSave(next)
+      if (result === "error") restoreSnapshot(snapshot)
+      else if (result === "saved") toast.success(t("dashboard.renamed"))
     }
-    setNameDialog(null)
   }
 
   const deleteActive = async () => {
@@ -552,6 +618,7 @@ export function DashboardView({
       (dashboard) => dashboard.id === activeIdRef.current,
     )
     if (!current) return
+    const snapshot = snapshotState()
     const remaining = dashboardsRef.current.filter(
       (dashboard) => dashboard.id !== current.id,
     )
@@ -567,9 +634,10 @@ export function DashboardView({
     setActiveId(fallback.id)
     activeIdRef.current = fallback.id
     applyDashboard(fallback, false)
-    const saved = await flushSave(next)
+    const result = await flushSave(next)
     setDeleting(false)
-    if (saved) toast.success(t("dashboard.deleted", { name: current.name }))
+    if (result === "error") restoreSnapshot(snapshot)
+    else if (result === "saved") toast.success(t("dashboard.deleted", { name: current.name }))
   }
 
   const share = async () => {
@@ -585,7 +653,8 @@ export function DashboardView({
   }
 
   const firstConnection = connections.find((connection) => connection.connected) ?? connections[0]
-  const noCharts = !loading && charts.length === 0
+  const showSkeleton = loading && charts.length === 0
+  const noCharts = initialLoaded && !loading && charts.length === 0
   const allHidden = !loading && charts.length > 0 && visibleEntries.length === 0
 
   return (
@@ -703,6 +772,35 @@ export function DashboardView({
         <Button variant="outline" size="sm" onClick={() => void share()}>
           <Link2 /> {t("dashboard.share")}
         </Button>
+        {saveState === "saving" ? (
+          <span className="text-muted-foreground flex items-center gap-1 text-[11px]">
+            <Loader2 className="size-3 animate-spin" />
+            {t("dashboard.saving")}
+          </span>
+        ) : null}
+        {saveState === "saved" ? (
+          <span className="text-muted-foreground flex items-center gap-1 text-[11px]">
+            <Check className="size-3" />
+            {t("dashboard.saved")}
+          </span>
+        ) : null}
+        {saveState === "error" ? (
+          <Button
+            variant="outline"
+            size="sm"
+            className="border-destructive/50 text-destructive h-7"
+            onClick={() => void flushSave(dashboardsRef.current)}
+            title={saveError ?? undefined}
+          >
+            <AlertTriangle className="size-3.5" />
+            {t("dashboard.saveRetry")}
+          </Button>
+        ) : null}
+        {lastRefreshed ? (
+          <span className="text-muted-foreground text-[11px]">
+            {t("dashboard.updatedAt", { time: new Date(lastRefreshed).toLocaleTimeString() })}
+          </span>
+        ) : null}
         <Button
           variant="outline"
           size="sm"
@@ -720,6 +818,12 @@ export function DashboardView({
         <div className="text-muted-foreground border-b px-4 py-2 text-xs">
           {t("dashboard.layoutHint")}
           {hiddenCount > 0 ? ` · ${t("dashboard.hiddenCount", { count: hiddenCount })}` : ""}
+        </div>
+      ) : null}
+
+      {!canEditDashboard ? (
+        <div className="border-b border-amber-500/30 bg-amber-500/10 px-4 py-2 text-xs text-amber-800 dark:text-amber-200">
+          {t("dashboard.readOnlyHint")}
         </div>
       ) : null}
 
@@ -814,7 +918,15 @@ export function DashboardView({
         </div>
       ) : null}
 
-      {!noCharts && !allHidden ? (
+      {showSkeleton ? (
+        <div className="grid gap-3 p-4 lg:grid-cols-2 2xl:grid-cols-3">
+          {[0, 1, 2, 3].map((index) => (
+            <div key={index} className="bg-muted/30 h-[300px] animate-pulse rounded-lg border" />
+          ))}
+        </div>
+      ) : null}
+
+      {!showSkeleton && !noCharts && !allHidden ? (
         <div className="grid gap-3 p-4 lg:grid-cols-2 2xl:grid-cols-3">
           {visibleEntries.map(({ chart, key }, index) => (
             <DashboardChartCard
@@ -868,7 +980,7 @@ export function DashboardView({
             </DialogTitle>
             <DialogDescription>{t("dashboard.nameDesc")}</DialogDescription>
           </DialogHeader>
-          <form onSubmit={submitName} className="space-y-4">
+          <form onSubmit={(event) => void submitName(event)} className="space-y-4">
             <div className="space-y-1">
               <Label htmlFor="dashboard-name">{t("dashboard.nameLabel")}</Label>
               <Input

@@ -55,6 +55,11 @@ const dict: Record<string, string> = {
   "dashboard.created": "已创建看板 {{name}}",
   "dashboard.renamed": "已重命名看板",
   "dashboard.deleted": "已删除看板 {{name}}",
+  "dashboard.saving": "保存中…",
+  "dashboard.saved": "已保存",
+  "dashboard.saveRetry": "保存失败 · 重试",
+  "dashboard.readOnlyHint": "只读账号：当前修改仅本地预览，不会保存到团队看板。",
+  "dashboard.updatedAt": "更新于 {{time}}",
 }
 
 export default dict

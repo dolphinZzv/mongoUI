@@ -5,6 +5,8 @@ import (
 	"os"
 	"path/filepath"
 	"sync"
+
+	"go.mongodb.org/mongo-driver/mongo"
 )
 
 type Settings struct {
@@ -12,6 +14,7 @@ type Settings struct {
 	persistMu sync.Mutex
 	path      string
 	cipher    *Cipher
+	coord     *mongo.Collection
 	MCP       MCPSettings    `json:"mcp"`
 	Update    UpdateSettings `json:"update"`
 	Aliases   AliasSettings  `json:"aliases"`

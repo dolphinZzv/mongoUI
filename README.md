@@ -473,8 +473,8 @@ curl -H "Authorization: Bearer moui_pat_xxx" -H "Content-Type: application/json"
 | — | `MONGOUI_REPO` | `dolphinZzv/mongoUI` | 自更新检查与反馈 Issue 的目标仓库 |
 | — | `MONGOUI_FEEDBACK_REPO` | 同 `MONGOUI_REPO` | 单独指定反馈 Issue 的目标仓库 |
 | — | `MONGOUI_DISABLE_AUTOUPDATE` | 关 | 设为真值时禁用内置自动更新 |
-| — | `MONGOUI_COORDINATION_URI` | 空 | 多实例协调用 MongoDB URI；设置后告警/Runbook/报表、AI 提案、AI 会话与审计存于此库，并通过租约选主 |
-| — | `MONGOUI_COORDINATION_DATABASE` | `mongoui` | 协调库名（存放 `locks`、`automation`、`ai_proposals`、`audit` 集合） |
+| — | `MONGOUI_COORDINATION_URI` | 空 | 多实例协调用 MongoDB URI；设置后告警/Runbook/报表、AI 提案、AI 会话、Dashboard、共享图表视图与审计存于此库，并通过租约选主 |
+| — | `MONGOUI_COORDINATION_DATABASE` | `mongoui` | 协调库名（存放 `locks`、`automation`、`ai_proposals`、`ai_conversations`、`shared_settings`、`audit` 集合） |
 | — | `MONGOUI_AUDIT_WEBHOOK_URL` | 空 | 把新审计事件 POST 到 SIEM / Webhook；可选 HMAC 签名 |
 | — | `MONGOUI_AUDIT_WEBHOOK_SECRET` | 空 | 审计 Webhook 的 HMAC-SHA256 密钥（`X-Mongoui-Signature`） |
 | — | `MONGOUI_ALLOW_PRIVATE_WEBHOOKS` | 关 | 允许 Webhook 指向内网/回环地址（默认拦截，防 SSRF） |

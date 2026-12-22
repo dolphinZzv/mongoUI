@@ -55,6 +55,11 @@ const dict: Record<string, string> = {
   "dashboard.created": "Created dashboard {{name}}",
   "dashboard.renamed": "Renamed dashboard",
   "dashboard.deleted": "Deleted dashboard {{name}}",
+  "dashboard.saving": "Saving…",
+  "dashboard.saved": "Saved",
+  "dashboard.saveRetry": "Save failed · Retry",
+  "dashboard.readOnlyHint": "Read-only account: changes are local preview only and will not be saved to the team dashboard.",
+  "dashboard.updatedAt": "Updated {{time}}",
 }
 
 export default dict

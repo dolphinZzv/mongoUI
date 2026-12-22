@@ -83,6 +83,14 @@ func (a *API) SetAutomation(m *automation.Manager, store *automation.Store) {
 	}
 }
 
+// SetSharedSettingsCollection switches team dashboards and chart views to the
+// coordination collection so multiple instances share them.
+func (a *API) SetSharedSettingsCollection(coll *mongo.Collection) {
+	if a.settings != nil {
+		a.settings.SetCoordinationCollection(coll)
+	}
+}
+
 // SetAgentConversationCollection switches AI conversation persistence to the
 // coordination collection so multiple instances share transcripts and revisions.
 func (a *API) SetAgentConversationCollection(coll *mongo.Collection) {

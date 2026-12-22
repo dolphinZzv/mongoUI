@@ -33,6 +33,8 @@ interface ChartDialogProps {
   /** Chart state restored from the URL. */
   initialConfig?: ChartConfig
   initialFilter?: string
+  /** External refresh signal (used by AI chart.refresh). */
+  refreshSignal?: number
   onConfigChange?: (config: ChartConfig) => void
   onFilterChange?: (filter: string) => void
   storageKey?: string
@@ -57,6 +59,7 @@ export function ChartDialog({
   filter,
   initialConfig,
   initialFilter,
+  refreshSignal = 0,
   onConfigChange,
   onFilterChange,
   storageKey,
@@ -68,12 +71,14 @@ export function ChartDialog({
   )
 
   // Start from the table's filter each time the dialog opens; edits made inside
-  // the dialog stay local until the user applies them.
+  // the dialog stay local until the user applies them. Also adopt an external
+  // filter update (e.g. AI chart.update) while the dialog is already open.
   React.useEffect(() => {
     if (!open) return
-    setFilterText(initialFilter ?? filter ?? "{}")
-    setDebounced(initialFilter ?? filter ?? "{}")
-  }, [open]) // eslint-disable-line react-hooks/exhaustive-deps
+    const next = initialFilter ?? filter ?? "{}"
+    setFilterText((prev) => (prev === next ? prev : next))
+    setDebounced((prev) => (prev === next ? prev : next))
+  }, [open, initialFilter, filter, setFilterText, setDebounced])
 
   React.useEffect(() => {
     onFilterChange?.(debounced)
@@ -155,6 +160,7 @@ export function ChartDialog({
           filter={parsed ?? {}}
           filterValid={parsed !== null}
           initialConfig={initialConfig}
+          refreshSignal={refreshSignal}
           onConfigChange={onConfigChange}
           scope={
             connectionId && database && collection

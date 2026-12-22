@@ -251,3 +251,12 @@ func TestAgentConversationEndpoints(t *testing.T) {
 		t.Fatalf("get deleted status = %d", status)
 	}
 }
+
+func TestBuildAgentSystemPromptIncludesChartOperations(t *testing.T) {
+	prompt := buildAgentSystemPrompt(nil, "")
+	for _, want := range []string{"chart.open", "chart.update", "chart.get", "chart.close", "chart.refresh", "chart.drilldown", "timeBucket"} {
+		if !strings.Contains(prompt, want) {
+			t.Fatalf("prompt missing %q", want)
+		}
+	}
+}

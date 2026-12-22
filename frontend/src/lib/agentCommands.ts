@@ -19,6 +19,11 @@ export const AGENT_CLIENT_COMMANDS = [
   "filter.append",
   "query.run",
   "chart.open",
+  "chart.update",
+  "chart.get",
+  "chart.close",
+  "chart.refresh",
+  "chart.drilldown",
   "view.save",
   "selection.get",
 ] as const

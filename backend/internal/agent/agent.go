@@ -127,13 +127,13 @@ func trimHistory(history []ai.ChatMessage) []ai.ChatMessage {
 func clientCommandDefinition() ai.ToolDefinition {
 	return ai.ToolDefinition{
 		Name:        clientCommandToolName,
-		Description: "Execute a semantic UI action in the user's browser and wait for its result. Commands: context.get, navigate.open, filter.apply, filter.append, query.run, chart.open, view.save, selection.get.",
+		Description: "Execute a semantic UI action in the user's browser and wait for its result. Commands: context.get, navigate.open, filter.apply, filter.append, query.run, chart.open, chart.update, chart.get, chart.close, chart.refresh, chart.drilldown, view.save, selection.get. Chart config fields: type (bar|hbar|line|area|pie|scatter|combo), x, y (string[]), aggregate (count|sum|avg|min|max|none), group, stacked, timeBucket (none|auto|day|week|month|quarter|year), sort (none|asc|desc), limit, title, showValues, others, percentStacked, numberFormat (auto|plain|percent|currency), unit, decimals, referenceLine, timeZone (utc|local), yAxisScale (none|k|m|b|bytes), xAxisFormat (auto|number|compact|percent|date|datetime|year|month), refreshInterval, liveWindowMinutes, alertOperator (off|above|below), alertThreshold. chart.update accepts a partial config object and merges it with the current chart.",
 		Parameters: map[string]any{
 			"type": "object",
 			"properties": map[string]any{
 				"command": map[string]any{
 					"type":        "string",
-					"description": "Client command name: context.get, navigate.open, filter.apply, filter.append, query.run, chart.open, view.save, selection.get",
+					"description": "Client command name: context.get, navigate.open, filter.apply, filter.append, query.run, chart.open, chart.update, chart.get, chart.close, chart.refresh, chart.drilldown, view.save, selection.get",
 				},
 				"args": map[string]any{
 					"type":        "object",

@@ -23,6 +23,7 @@ export interface DocumentsChartPaneProps {
   filter: unknown
   filterValid: boolean
   initialConfig?: ChartConfig
+  refreshSignal?: number
   onConfigChange: (config: ChartConfig) => void
   onResizeStart: (event: React.PointerEvent) => void
   onOpenChartDialog: () => void
@@ -44,6 +45,7 @@ export function DocumentsChartPane({
   filter,
   filterValid,
   initialConfig,
+  refreshSignal,
   onConfigChange,
   onResizeStart,
   onOpenChartDialog,
@@ -104,6 +106,7 @@ export function DocumentsChartPane({
               filter={filter}
               filterValid={filterValid}
               initialConfig={initialConfig}
+              refreshSignal={refreshSignal}
               onConfigChange={onConfigChange}
               scope={`${connectionId}::${database}::${collection}`}
               storageKey={`docs:${connectionId}:${database}:${collection}`}

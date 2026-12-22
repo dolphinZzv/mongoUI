@@ -57,6 +57,7 @@ import {
 import type { ChartShareState, DocsQueryState } from "@/lib/router"
 import {
   isTemporalColumn,
+  normalizeChartConfig,
   suggestChartConfig,
   toNumeric,
   type ChartConfig,
@@ -148,6 +149,7 @@ export function DocumentsTab({
   )
   const [visualizeOpen, setVisualizeOpen] = React.useState(false)
   const [visualizeConfig, setVisualizeConfig] = React.useState<ChartConfig | undefined>()
+  const [chartRefreshSignal, setChartRefreshSignal] = React.useState(0)
   const [selectedColumns, setSelectedColumns] = React.useState<Set<string>>(new Set())
   const [chartPaneWidth, setChartPaneWidth] = React.useState(600)
   const [livePaneWidth, setLivePaneWidth] = React.useState(460)
@@ -1131,19 +1133,85 @@ export function DocumentsTab({
         }
       }),
       registerAgentCommand("chart.open", (args) => {
-        const raw = args.filter
+        const rawFilter = args.filter
         const nextFilter =
-          typeof raw === "string"
-            ? raw
-            : raw && typeof raw === "object"
-              ? JSON.stringify(raw, null, 2)
-              : filter
-        setChartFilter(nextFilter)
-        if (args.config && typeof args.config === "object") {
-          setChartConfig(args.config as ChartConfig)
+          typeof rawFilter === "string"
+            ? rawFilter
+            : rawFilter && typeof rawFilter === "object"
+              ? JSON.stringify(rawFilter, null, 2)
+              : chartOpen
+                ? chartFilter
+                : filter
+        const base = chartConfig ?? suggestChartConfig(documents, allColumns)
+        let nextConfig = base
+        if (args.config !== undefined) {
+          if (!args.config || typeof args.config !== "object" || Array.isArray(args.config)) {
+            throw new Error("chart config must be an object")
+          }
+          nextConfig = normalizeChartConfig({
+            ...base,
+            ...(args.config as Partial<ChartConfig>),
+          })
         }
+        setChartFilter(nextFilter)
+        setChartConfig(nextConfig)
         setChartOpen(true)
-        return { opened: true }
+        return {
+          opened: true,
+          config: nextConfig,
+          filter: nextFilter,
+        }
+      }),
+      registerAgentCommand("chart.update", (args) => {
+        if (args.config !== undefined && (!args.config || typeof args.config !== "object" || Array.isArray(args.config))) {
+          throw new Error("chart config must be an object")
+        }
+        const base = chartConfig ?? suggestChartConfig(documents, allColumns)
+        const nextConfig =
+          args.config !== undefined
+            ? normalizeChartConfig({ ...base, ...(args.config as Partial<ChartConfig>) })
+            : base
+        let nextFilter = chartOpen ? chartFilter : filter
+        if (args.filter !== undefined) {
+          nextFilter =
+            typeof args.filter === "string"
+              ? args.filter
+              : JSON.stringify(args.filter ?? {}, null, 2)
+        }
+        setChartFilter(nextFilter)
+        setChartConfig(nextConfig)
+        setChartOpen(true)
+        return { updated: true, open: true, config: nextConfig, filter: nextFilter }
+      }),
+      registerAgentCommand("chart.get", () => ({
+        open: chartOpen || visualizeOpen,
+        dialogOpen: chartOpen,
+        panelOpen: visualizeOpen,
+        config: chartConfig ?? visualizeConfig ?? suggestChartConfig(documents, allColumns),
+        filter: chartOpen ? chartFilter : filter,
+        columns: allColumns,
+        selectedColumns: [...selectedColumns],
+      })),
+      registerAgentCommand("chart.close", () => {
+        setChartOpen(false)
+        setChartConfig(undefined)
+        setVisualizeOpen(false)
+        return { closed: true }
+      }),
+      registerAgentCommand("chart.refresh", () => {
+        setChartRefreshSignal((value) => value + 1)
+        return { refreshed: true, open: chartOpen || visualizeOpen }
+      }),
+      registerAgentCommand("chart.drilldown", (args) => {
+        const condition = args.filter ?? args.condition
+        if (!condition || typeof condition !== "object" || Array.isArray(condition)) {
+          throw new Error("condition must be a JSON object")
+        }
+        const base = chartOpen ? chartFilter : filter
+        const next = mergeFilterText(base, condition as Record<string, unknown>)
+        setChartFilter(next)
+        setChartOpen(true)
+        return { applied: true, filter: JSON.parse(next) }
       }),
       registerAgentCommand("view.save", (args) => {
         const requested = typeof args.name === "string" ? args.name.trim() : ""
@@ -1197,6 +1265,12 @@ export function DocumentsTab({
     setChartConfig,
     setChartOpen,
     setViews,
+    chartOpen,
+    chartFilter,
+    chartConfig,
+    visualizeOpen,
+    visualizeConfig,
+    selectedColumns,
     t,
   ])
 
@@ -1517,6 +1591,7 @@ export function DocumentsTab({
             filter={chartFilterValue ?? {}}
             filterValid={chartFilterValue !== null}
             initialConfig={visualizeConfig}
+            refreshSignal={chartRefreshSignal}
             onConfigChange={setVisualizeConfig}
             onResizeStart={startChartResize}
             onOpenChartDialog={openChartWithCurrent}
@@ -1651,6 +1726,7 @@ export function DocumentsTab({
         }}
         chartConfig={chartConfig}
         chartFilter={chartFilter}
+        chartRefreshSignal={chartRefreshSignal}
         onChartConfigChange={setChartConfig}
         onChartFilterChange={setChartFilter}
         documents={documents}

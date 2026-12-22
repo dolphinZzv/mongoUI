@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest"
 
 import {
+  AGENT_CLIENT_COMMANDS,
   executeAgentCommand,
   hasAgentCommand,
   registerAgentCommand,
@@ -20,6 +21,19 @@ describe("agent client commands", () => {
     cleanup()
     expect(hasAgentCommand("filter.apply")).toBe(false)
     await expect(executeAgentCommand("filter.apply")).rejects.toThrow("not available")
+  })
+
+  it("exposes the chart operation commands", () => {
+    expect(AGENT_CLIENT_COMMANDS).toEqual(
+      expect.arrayContaining([
+        "chart.open",
+        "chart.update",
+        "chart.get",
+        "chart.close",
+        "chart.refresh",
+        "chart.drilldown",
+      ]),
+    )
   })
 
   it("rejects unknown commands", async () => {

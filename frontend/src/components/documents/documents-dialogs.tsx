@@ -114,6 +114,7 @@ interface DocumentsDialogsProps {
   onChartOpenChange: (open: boolean) => void
   chartConfig?: ChartConfig
   chartFilter: string
+  chartRefreshSignal?: number
   onChartConfigChange: (config: ChartConfig) => void
   onChartFilterChange: (filter: string) => void
   documents: MongoDocument[]
@@ -184,6 +185,7 @@ export function DocumentsDialogs({
   onChartOpenChange,
   chartConfig,
   chartFilter,
+  chartRefreshSignal,
   onChartConfigChange,
   onChartFilterChange,
   documents,
@@ -413,6 +415,7 @@ export function DocumentsDialogs({
           storageKey={`docs:${connectionId}:${database}:${collection}`}
           initialConfig={chartConfig}
           initialFilter={chartFilter}
+          refreshSignal={chartRefreshSignal}
           onConfigChange={onChartConfigChange}
           onFilterChange={onChartFilterChange}
           onApplyFilter={onApplyChartFilter}

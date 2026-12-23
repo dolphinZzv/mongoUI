@@ -1,6 +1,8 @@
 import * as React from "react"
+import { QrCode } from "lucide-react"
 
 import { Checkbox } from "@/components/ui/checkbox"
+import { Popover, PopoverAnchor, PopoverContent } from "@/components/ui/popover"
 import { Input } from "@/components/ui/input"
 import { Switch } from "@/components/ui/switch"
 import { excludeValue, filterByField, filterByValue } from "@/lib/cellQuery"
@@ -86,6 +88,29 @@ export function CellValue({
     () => (renderer === "qrcode" ? qrCodeData(value) : null),
     [renderer, value],
   )
+  const [qrOpen, setQrOpen] = React.useState(false)
+  const qrCloseTimerRef = React.useRef<number | null>(null)
+  const cancelQrClose = React.useCallback(() => {
+    if (qrCloseTimerRef.current !== null) {
+      window.clearTimeout(qrCloseTimerRef.current)
+      qrCloseTimerRef.current = null
+    }
+  }, [])
+  const openQr = React.useCallback(() => {
+    cancelQrClose()
+    setQrOpen(true)
+  }, [cancelQrClose])
+  const scheduleQrClose = React.useCallback(() => {
+    cancelQrClose()
+    qrCloseTimerRef.current = window.setTimeout(() => {
+      qrCloseTimerRef.current = null
+      setQrOpen(false)
+    }, 120)
+  }, [cancelQrClose])
+  React.useEffect(() => () => cancelQrClose(), [cancelQrClose])
+  React.useEffect(() => {
+    setQrOpen(false)
+  }, [value, renderer])
   if (renderer === "date") {
     const formatted = formatDateValue(value, locale, timeZone)
     if (formatted) {
@@ -234,30 +259,77 @@ export function CellValue({
   if (renderer === "qrcode" && qr) {
     const quiet = 4
     const extent = qr.size + quiet * 2
-    return (
-      <span
-        data-cell-value
-        className="inline-flex max-w-full items-center"
-        style={colorStyle}
-        title={text}
-        onMouseDown={(event) => event.stopPropagation()}
-        onClick={(event) => {
-          event.stopPropagation()
-          onExpand?.()
-        }}
-        onDoubleClick={(event) => event.stopPropagation()}
+    const qrSvg = (className: string) => (
+      <svg
+        viewBox={`${-quiet} ${-quiet} ${extent} ${extent}`}
+        className={className}
+        role="img"
+        aria-label={t("docs.render.qrcode")}
+        shapeRendering="crispEdges"
       >
-        <svg
-          viewBox={`${-quiet} ${-quiet} ${extent} ${extent}`}
-          className="size-10 shrink-0 rounded bg-white"
-          role="img"
-          aria-label={t("docs.render.qrcode")}
-          shapeRendering="crispEdges"
+        <rect x={-quiet} y={-quiet} width={extent} height={extent} fill="#fff" />
+        <path d={qr.path} fill="#000" />
+      </svg>
+    )
+    return (
+      <Popover
+        open={qrOpen}
+        onOpenChange={(next) => {
+          if (!next) setQrOpen(false)
+        }}
+      >
+        <PopoverAnchor asChild>
+          <button
+            type="button"
+            data-cell-value
+            data-qr-trigger
+            className="text-primary border-border/70 bg-background hover:bg-accent focus-visible:ring-ring inline-flex size-8 items-center justify-center rounded border transition-colors focus-visible:ring-2 focus-visible:outline-none"
+            style={colorStyle}
+            title={text}
+            aria-label={t("docs.render.qrcode")}
+            onMouseEnter={openQr}
+            onMouseLeave={scheduleQrClose}
+            onFocus={openQr}
+            onBlur={scheduleQrClose}
+            onMouseDown={(event) => event.stopPropagation()}
+            onClick={(event) => {
+              event.stopPropagation()
+              setQrOpen(false)
+              onExpand?.()
+            }}
+            onDoubleClick={(event) => event.stopPropagation()}
+          >
+            <QrCode className="size-4" />
+          </button>
+        </PopoverAnchor>
+        <PopoverContent
+          align="start"
+          side="right"
+          sideOffset={8}
+          className="w-auto p-3"
+          onMouseEnter={cancelQrClose}
+          onMouseLeave={scheduleQrClose}
+          onOpenAutoFocus={(event) => event.preventDefault()}
+          onCloseAutoFocus={(event) => event.preventDefault()}
         >
-          <rect x={-quiet} y={-quiet} width={extent} height={extent} fill="#fff" />
-          <path d={qr.path} fill="#000" />
-        </svg>
-      </span>
+          <div className="flex flex-col items-center gap-2">
+            <button
+              type="button"
+              className="rounded bg-white focus-visible:ring-ring focus-visible:ring-2 focus-visible:outline-none"
+              onClick={() => {
+                setQrOpen(false)
+                onExpand?.()
+              }}
+              aria-label={t("docs.render.qrcode")}
+            >
+              {qrSvg("size-52 rounded bg-white")}
+            </button>
+            <span className="text-muted-foreground max-w-56 truncate font-mono text-[11px]">
+              {text}
+            </span>
+          </div>
+        </PopoverContent>
+      </Popover>
     )
   }
   const mapped = findDictionaryEntry(dictionary, value)

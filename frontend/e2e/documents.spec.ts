@@ -360,3 +360,37 @@ test("downloads a streaming JSON export", async ({ page }) => {
   expect(Array.isArray(docs)).toBe(true)
   expect(docs.length).toBe(60)
 })
+
+test("shows a large QR code on hover instead of a tiny inline code", async ({ page }) => {
+  const apiBase = `/api/connections/${state.connectionId}/databases/${state.database}/collections/qr_items`
+  await page.request.post(`${apiBase}/insert`, {
+    data: { documents: [{ code: "https://example.com/qr-hover" }] },
+  })
+  const key = `mongoui-columns:${state.connectionId}:${state.database}:qr_items`
+  await page.evaluate(
+    ({ key }) => {
+      localStorage.setItem(
+        key,
+        JSON.stringify({
+          order: [],
+          hidden: [],
+          widths: {},
+          pinned: ["_id"],
+          dictionaries: {},
+          renderers: { code: "qrcode" },
+          colors: {},
+        }),
+      )
+    },
+    { key },
+  )
+  await page.goto(collectionPath(state, "qr_items"))
+  await page.locator('th[data-column="code"]').waitFor({ timeout: 60_000 })
+  const trigger = page.locator('table [data-qr-trigger]').first()
+  await expect(trigger).toBeVisible()
+  await trigger.hover()
+  const popoverSvg = page.locator('[data-slot="popover-content"] svg[role="img"]')
+  await expect(popoverSvg).toBeVisible()
+  const box = await popoverSvg.boundingBox()
+  expect(box?.width ?? 0).toBeGreaterThanOrEqual(180)
+})

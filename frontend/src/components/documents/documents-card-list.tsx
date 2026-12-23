@@ -150,11 +150,21 @@ export function DocumentsCardList({
                 aria-label={t("docs.selectRow")}
                 className="mt-0.5"
               />
-              <button
-                type="button"
-                disabled={readOnly}
-                onClick={() => onEdit(doc)}
-                className="min-w-0 flex-1 text-left disabled:cursor-default"
+              <div
+                role="button"
+                tabIndex={readOnly ? -1 : 0}
+                aria-disabled={readOnly}
+                onClick={() => {
+                  if (!readOnly) onEdit(doc)
+                }}
+                onKeyDown={(event) => {
+                  if (readOnly) return
+                  if (event.key === "Enter" || event.key === " ") {
+                    event.preventDefault()
+                    onEdit(doc)
+                  }
+                }}
+                className="min-w-0 flex-1 text-left aria-disabled:cursor-default"
               >
                 <div className="flex items-center gap-1">
                   <span className="min-w-0 flex-1 truncate">
@@ -198,7 +208,7 @@ export function DocumentsCardList({
                     </div>
                   ))}
                 </dl>
-              </button>
+              </div>
             </div>
           </div>
         )

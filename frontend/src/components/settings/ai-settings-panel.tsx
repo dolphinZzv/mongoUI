@@ -93,7 +93,7 @@ function formFromSettings(settings: AISettings): AIFormState {
     handoffTokenThreshold: settings.handoffTokenThreshold || 20000,
     handoffCharThreshold: settings.handoffCharThreshold || 80000,
     handoffPrompt: settings.handoffPrompt ?? "",
-    agentMaxSteps: settings.agentMaxSteps || 12,
+    agentMaxSteps: settings.agentMaxSteps ?? 12,
   }
 }
 
@@ -501,7 +501,7 @@ export function AISettingsPanel() {
             <Input
               id="ai-agent-max-steps"
               type="number"
-              min={1}
+              min={0}
               max={100}
               value={form.agentMaxSteps}
               onChange={(event) =>

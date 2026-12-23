@@ -54,16 +54,19 @@ type AISettings struct {
 	HandoffTokenThreshold   int    `json:"handoffTokenThreshold,omitempty"`
 	HandoffCharThreshold    int    `json:"handoffCharThreshold,omitempty"`
 	HandoffPrompt           string `json:"handoffPrompt,omitempty"`
-	AgentMaxSteps           int    `json:"agentMaxSteps,omitempty"`
+	AgentMaxSteps           *int   `json:"agentMaxSteps,omitempty"`
 }
 
-// EffectiveAgentMaxSteps returns the configured per-turn tool-call limit,
-// falling back to the default for older settings files.
-func (a AISettings) EffectiveAgentMaxSteps() int {
-	if a.AgentMaxSteps <= 0 {
-		return DefaultAgentMaxSteps
+// AgentStepLimit returns the configured per-turn tool-call limit and whether
+// it is unlimited (explicit 0). Missing values use the default limit.
+func (a AISettings) AgentStepLimit() (limit int, unlimited bool) {
+	if a.AgentMaxSteps == nil {
+		return DefaultAgentMaxSteps, false
 	}
-	return a.AgentMaxSteps
+	if *a.AgentMaxSteps == 0 {
+		return 0, true
+	}
+	return *a.AgentMaxSteps, false
 }
 
 // HandoffConfig returns effective handoff settings, applying defaults for

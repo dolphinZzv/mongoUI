@@ -190,7 +190,8 @@ func mergeAIInput(current config.AISettings, in aiSettingsInput) (config.AISetti
 		current.HandoffPrompt = strings.TrimSpace(*in.HandoffPrompt)
 	}
 	if in.AgentMaxSteps != nil {
-		current.AgentMaxSteps = *in.AgentMaxSteps
+		value := *in.AgentMaxSteps
+		current.AgentMaxSteps = &value
 	}
 
 	if in.ClearAPIKey {
@@ -406,6 +407,7 @@ func buildAIFixMQLPrompt(in aiFixMQLInput) string {
 
 func aiView(cfg config.AISettings) aiSettingsView {
 	autoHandoff, messageThreshold, tokenThreshold, charThreshold := cfg.HandoffConfig()
+	agentMaxSteps, _ := cfg.AgentStepLimit()
 	handoffMode := "auto"
 	if !autoHandoff {
 		handoffMode = "manual"
@@ -427,7 +429,7 @@ func aiView(cfg config.AISettings) aiSettingsView {
 		HandoffTokenThreshold:   tokenThreshold,
 		HandoffCharThreshold:    charThreshold,
 		HandoffPrompt:           cfg.HandoffPrompt,
-		AgentMaxSteps:           cfg.EffectiveAgentMaxSteps(),
+		AgentMaxSteps:           agentMaxSteps,
 		AgentSupported:          cfg.Provider != "" && strings.ToLower(strings.TrimSpace(cfg.Provider)) != "adk",
 		HasAPIKey:               cfg.APIKey != "",
 		HasADKToken:             cfg.ADKToken != "",
@@ -482,11 +484,8 @@ func normalizeAI(cfg config.AISettings) (config.AISettings, error) {
 	if utf8.RuneCountInString(cfg.HandoffPrompt) > aiMaxHandoffPrompt {
 		return config.AISettings{}, fmt.Errorf("handoff prompt must be at most %d characters", aiMaxHandoffPrompt)
 	}
-	if cfg.AgentMaxSteps == 0 {
-		cfg.AgentMaxSteps = config.DefaultAgentMaxSteps
-	}
-	if cfg.AgentMaxSteps < config.MinAgentMaxSteps || cfg.AgentMaxSteps > config.MaxAgentMaxSteps {
-		return config.AISettings{}, fmt.Errorf("agentMaxSteps must be between %d and %d", config.MinAgentMaxSteps, config.MaxAgentMaxSteps)
+	if cfg.AgentMaxSteps != nil && (*cfg.AgentMaxSteps < 0 || *cfg.AgentMaxSteps > config.MaxAgentMaxSteps) {
+		return config.AISettings{}, fmt.Errorf("agentMaxSteps must be between 0 and %d (0 means unlimited)", config.MaxAgentMaxSteps)
 	}
 
 	switch cfg.Provider {

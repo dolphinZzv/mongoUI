@@ -83,7 +83,7 @@ func TestAISettingsEndpoints(t *testing.T) {
 	if cfg.HandoffPrompt != "Keep pending proposal IDs and next steps" || data["handoffPrompt"] != "Keep pending proposal IDs and next steps" {
 		t.Fatalf("handoff prompt not stored/returned: cfg=%#v data=%#v", cfg, data)
 	}
-	if cfg.AgentMaxSteps != 24 || data["agentMaxSteps"] != float64(24) {
+	if cfg.AgentMaxSteps == nil || *cfg.AgentMaxSteps != 24 || data["agentMaxSteps"] != float64(24) {
 		t.Fatalf("agentMaxSteps not stored/returned: cfg=%#v data=%#v", cfg, data)
 	}
 
@@ -108,7 +108,7 @@ func TestAISettingsEndpoints(t *testing.T) {
 	if !cfg.AllowAgentJS || !cfg.AllowAgentScript {
 		t.Fatalf("omitted allow flags should preserve existing values: %#v", cfg)
 	}
-	if cfg.HandoffMode != "manual" || cfg.HandoffMessageThreshold != 12 || cfg.HandoffTokenThreshold != 9000 || cfg.HandoffCharThreshold != 25000 || cfg.HandoffPrompt != "Keep pending proposal IDs and next steps" || cfg.AgentMaxSteps != 24 {
+	if cfg.HandoffMode != "manual" || cfg.HandoffMessageThreshold != 12 || cfg.HandoffTokenThreshold != 9000 || cfg.HandoffCharThreshold != 25000 || cfg.HandoffPrompt != "Keep pending proposal IDs and next steps" || cfg.AgentMaxSteps == nil || *cfg.AgentMaxSteps != 24 {
 		t.Fatalf("omitted handoff settings should preserve existing values: %#v", cfg)
 	}
 
@@ -277,7 +277,10 @@ func TestAISettingsHandoffValidation(t *testing.T) {
 		t.Fatalf("zero thresholds status = %d body %#v", status, env)
 	}
 	data := dataOf(t, env)
-	if data["handoffMessageThreshold"] != float64(config.DefaultHandoffMessageThreshold) || data["handoffTokenThreshold"] != float64(config.DefaultHandoffTokenThreshold) || data["handoffCharThreshold"] != float64(config.DefaultHandoffCharThreshold) || data["agentMaxSteps"] != float64(config.DefaultAgentMaxSteps) {
+	if data["handoffMessageThreshold"] != float64(config.DefaultHandoffMessageThreshold) || data["handoffTokenThreshold"] != float64(config.DefaultHandoffTokenThreshold) || data["handoffCharThreshold"] != float64(config.DefaultHandoffCharThreshold) {
 		t.Fatalf("zero thresholds should normalize to defaults: %#v", data)
+	}
+	if data["agentMaxSteps"] != float64(0) {
+		t.Fatalf("agentMaxSteps=0 should mean unlimited: %#v", data)
 	}
 }

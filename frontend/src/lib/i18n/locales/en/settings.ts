@@ -345,7 +345,7 @@ const dict: Record<string, string> = {
   "backups.noFiles": "No backup files yet",
   "backup.progress": "Running backup…",
   "ai.agentMaxSteps": "Max tool calls per turn",
-  "ai.agentMaxStepsHint": "Maximum tool calls the assistant may execute in one turn (1–100). When reached, it returns a continuation prompt instead of failing.",
+  "ai.agentMaxStepsHint": "Maximum tool calls the assistant may execute in one turn (1–100). Set 0 for unlimited (still bounded by the turn timeout). When reached, it returns a continuation prompt instead of failing.",
 }
 
 export default dict

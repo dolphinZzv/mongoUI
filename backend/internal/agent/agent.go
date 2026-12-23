@@ -63,6 +63,7 @@ type Options struct {
 	Emit           func(Event)
 	Chat           ChatFunc
 	MaxSteps       int
+	UnlimitedSteps bool
 }
 
 const (
@@ -161,7 +162,7 @@ func Run(ctx context.Context, opts Options) (string, []ai.ChatMessage, error) {
 		chat = ai.ChatWithTools
 	}
 	maxSteps := opts.MaxSteps
-	if maxSteps <= 0 {
+	if maxSteps <= 0 && !opts.UnlimitedSteps {
 		maxSteps = defaultMaxSteps
 	}
 	history := append([]ai.ChatMessage(nil), opts.History...)
@@ -179,7 +180,7 @@ func Run(ctx context.Context, opts Options) (string, []ai.ChatMessage, error) {
 		toolDefs = append(toolDefs, clientCommandDefinition())
 	}
 
-	for step := 0; step < maxSteps; step++ {
+	for step := 0; opts.UnlimitedSteps || step < maxSteps; step++ {
 		emit(opts, Event{Type: "status", Status: "thinking"})
 		response, err := chat(ctx, opts.Config, opts.System, history, toolDefs)
 		if err != nil {

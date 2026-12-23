@@ -325,3 +325,32 @@ func TestRunClientCommandGuardBlocksBeforeEmit(t *testing.T) {
 		t.Fatalf("events = %#v", events)
 	}
 }
+
+func TestRunUnlimitedSteps(t *testing.T) {
+	steps := 0
+	chat := func(
+		_ context.Context,
+		_ config.AISettings,
+		_ string,
+		_ []ai.ChatMessage,
+		_ []ai.ToolDefinition,
+	) (ai.ChatResponse, error) {
+		steps++
+		if steps < 15 {
+			return ai.ChatResponse{ToolCalls: []ai.ToolCall{{ID: "x", Name: "echo", Arguments: `{}`}}}, nil
+		}
+		return ai.ChatResponse{Content: "finished"}, nil
+	}
+	reply, _, err := Run(context.Background(), Options{
+		Config: config.AISettings{Provider: "openai"},
+		Tools: []Tool{{Name: "echo", Description: "echo", Parameters: map[string]any{}, Run: func(context.Context, map[string]any) (string, error) {
+			return "ok", nil
+		}}},
+		MaxSteps:       0,
+		UnlimitedSteps: true,
+		Chat:           chat,
+	})
+	if err != nil || reply != "finished" || steps != 15 {
+		t.Fatalf("reply=%q err=%v steps=%d", reply, err, steps)
+	}
+}

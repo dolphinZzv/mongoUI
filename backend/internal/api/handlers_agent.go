@@ -399,13 +399,15 @@ func (a *API) agentChat(w http.ResponseWriter, r *http.Request) {
 		return agent.HandoffMessages(summary), summary, fallback, true
 	}
 
+	agentMaxSteps, unlimitedSteps := cfg.AgentStepLimit()
 	_, newHistory, runErr := agent.Run(ctx, agent.Options{
-		Config:        cfg,
-		System:        buildAgentSystemPrompt(in.Context, cfg.SystemPrompt, cfg.AllowAgentJS, cfg.AllowAgentScript),
-		History:       history,
-		Tools:         tools,
-		MaxSteps:      cfg.EffectiveAgentMaxSteps(),
-		ClientCommand: clientCommand,
+		Config:         cfg,
+		System:         buildAgentSystemPrompt(in.Context, cfg.SystemPrompt, cfg.AllowAgentJS, cfg.AllowAgentScript),
+		History:        history,
+		Tools:          tools,
+		MaxSteps:       agentMaxSteps,
+		UnlimitedSteps: unlimitedSteps,
+		ClientCommand:  clientCommand,
 		ClientCommandGuard: func(command string, _ map[string]any) error {
 			if command == "js.eval" && !cfg.AllowAgentJS {
 				err := errors.New("browser JS execution is disabled for this account")

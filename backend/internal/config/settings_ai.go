@@ -21,6 +21,9 @@ const (
 	DefaultAgentMaxSteps           = 12
 	MinAgentMaxSteps               = 1
 	MaxAgentMaxSteps               = 100
+	DefaultAgentTurnTimeoutSeconds = 180
+	MinAgentTurnTimeoutSeconds     = 10
+	MaxAgentTurnTimeoutSeconds     = 3600
 )
 
 // aiUserKey normalizes an account ID for the per-user AI settings map. An empty
@@ -55,10 +58,20 @@ type AISettings struct {
 	HandoffCharThreshold    int    `json:"handoffCharThreshold,omitempty"`
 	HandoffPrompt           string `json:"handoffPrompt,omitempty"`
 	AgentMaxSteps           *int   `json:"agentMaxSteps,omitempty"`
+	AgentTurnTimeoutSeconds int    `json:"agentTurnTimeoutSeconds,omitempty"`
 }
 
 // AgentStepLimit returns the configured per-turn tool-call limit and whether
 // it is unlimited (explicit 0). Missing values use the default limit.
+// EffectiveAgentTurnTimeoutSeconds returns the configured per-turn timeout,
+// falling back to the default for older settings files.
+func (a AISettings) EffectiveAgentTurnTimeoutSeconds() int {
+	if a.AgentTurnTimeoutSeconds <= 0 {
+		return DefaultAgentTurnTimeoutSeconds
+	}
+	return a.AgentTurnTimeoutSeconds
+}
+
 func (a AISettings) AgentStepLimit() (limit int, unlimited bool) {
 	if a.AgentMaxSteps == nil {
 		return DefaultAgentMaxSteps, false

@@ -343,6 +343,8 @@ const dict: Record<string, string> = {
   "backup.progress": "正在执行备份…",
   "ai.agentMaxSteps": "单轮最大工具调用次数",
   "ai.agentMaxStepsHint": "AI 在一轮对话中最多执行的工具调用次数（1–100），0 表示不限制（仍受单轮超时限制）。达到上限后会提示回复“继续”而不是直接报错。",
+  "ai.agentTurnTimeoutSeconds": "单轮超时时间（秒）",
+  "ai.agentTurnTimeoutSecondsHint": "AI 单轮对话的总超时时间（10–3600 秒，默认 180）。达到超时时间后会取消本轮请求。",
 }
 
 export default dict

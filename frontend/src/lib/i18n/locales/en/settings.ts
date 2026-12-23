@@ -346,6 +346,8 @@ const dict: Record<string, string> = {
   "backup.progress": "Running backup…",
   "ai.agentMaxSteps": "Max tool calls per turn",
   "ai.agentMaxStepsHint": "Maximum tool calls the assistant may execute in one turn (1–100). Set 0 for unlimited (still bounded by the turn timeout). When reached, it returns a continuation prompt instead of failing.",
+  "ai.agentTurnTimeoutSeconds": "Turn timeout (seconds)",
+  "ai.agentTurnTimeoutSecondsHint": "Maximum duration of one assistant turn (10–3600 seconds, default 180). The turn is cancelled when the timeout is reached.",
 }
 
 export default dict

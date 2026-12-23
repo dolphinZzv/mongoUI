@@ -53,6 +53,7 @@ interface AIFormState {
   handoffCharThreshold: number
   handoffPrompt: string
   agentMaxSteps: number
+  agentTurnTimeoutSeconds: number
 }
 
 const EMPTY_FORM: AIFormState = {
@@ -73,6 +74,7 @@ const EMPTY_FORM: AIFormState = {
   handoffCharThreshold: 80000,
   handoffPrompt: "",
   agentMaxSteps: 12,
+  agentTurnTimeoutSeconds: 180,
 }
 
 function formFromSettings(settings: AISettings): AIFormState {
@@ -94,6 +96,7 @@ function formFromSettings(settings: AISettings): AIFormState {
     handoffCharThreshold: settings.handoffCharThreshold || 80000,
     handoffPrompt: settings.handoffPrompt ?? "",
     agentMaxSteps: settings.agentMaxSteps ?? 12,
+    agentTurnTimeoutSeconds: settings.agentTurnTimeoutSeconds || 180,
   }
 }
 
@@ -156,6 +159,7 @@ export function AISettingsPanel() {
     handoffCharThreshold: form.handoffCharThreshold,
     handoffPrompt: form.handoffPrompt,
     agentMaxSteps: form.agentMaxSteps,
+    agentTurnTimeoutSeconds: form.agentTurnTimeoutSeconds,
   })
 
   const test = async () => {
@@ -513,6 +517,27 @@ export function AISettingsPanel() {
               className="w-32"
             />
             <p className="text-muted-foreground text-xs">{t("ai.agentMaxStepsHint")}</p>
+          </div>
+
+          <div className="grid gap-1.5 rounded-lg border p-3">
+            <Label htmlFor="ai-agent-turn-timeout">{t("ai.agentTurnTimeoutSeconds")}</Label>
+            <Input
+              id="ai-agent-turn-timeout"
+              type="number"
+              min={10}
+              max={3600}
+              step={10}
+              value={form.agentTurnTimeoutSeconds}
+              onChange={(event) =>
+                setForm((prev) => ({
+                  ...prev,
+                  agentTurnTimeoutSeconds:
+                    event.target.value === "" ? 0 : Number(event.target.value),
+                }))
+              }
+              className="w-32"
+            />
+            <p className="text-muted-foreground text-xs">{t("ai.agentTurnTimeoutSecondsHint")}</p>
           </div>
 
           <div className="grid gap-2 rounded-lg border p-3">

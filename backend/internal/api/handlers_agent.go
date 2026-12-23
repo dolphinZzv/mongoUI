@@ -22,7 +22,6 @@ import (
 
 const (
 	agentMaxMessage     = 4000
-	agentTurnTimeout    = 180 * time.Second
 	agentCommandWait    = 45 * time.Second
 	agentHandoffTimeout = 60 * time.Second
 	agentHistoryWindow  = 48
@@ -325,7 +324,10 @@ func (a *API) agentChat(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(http.StatusOK)
 	writeAgentEvent(w, flusher, agent.Event{Type: "conversation", ID: session.ID})
 
-	ctx, cancel := context.WithTimeout(r.Context(), agentTurnTimeout)
+	ctx, cancel := context.WithTimeout(
+		r.Context(),
+		time.Duration(cfg.EffectiveAgentTurnTimeoutSeconds())*time.Second,
+	)
 	defer cancel()
 	history := session.History()
 	autoHandoff, handoffMessages, handoffTokens, handoffChars := cfg.HandoffConfig()

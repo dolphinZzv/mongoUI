@@ -43,6 +43,7 @@ type aiSettingsView struct {
 	HandoffCharThreshold    int    `json:"handoffCharThreshold"`
 	HandoffPrompt           string `json:"handoffPrompt"`
 	AgentMaxSteps           int    `json:"agentMaxSteps"`
+	AgentTurnTimeoutSeconds int    `json:"agentTurnTimeoutSeconds"`
 	AgentSupported          bool   `json:"agentSupported"`
 	HasAPIKey               bool   `json:"hasAPIKey"`
 	HasADKToken             bool   `json:"hasADKToken"`
@@ -70,6 +71,7 @@ type aiSettingsInput struct {
 	HandoffCharThreshold    *int    `json:"handoffCharThreshold"`
 	HandoffPrompt           *string `json:"handoffPrompt"`
 	AgentMaxSteps           *int    `json:"agentMaxSteps"`
+	AgentTurnTimeoutSeconds *int    `json:"agentTurnTimeoutSeconds"`
 }
 
 // aiUserKey scopes AI settings to the signed-in account. Auth-disabled
@@ -192,6 +194,9 @@ func mergeAIInput(current config.AISettings, in aiSettingsInput) (config.AISetti
 	if in.AgentMaxSteps != nil {
 		value := *in.AgentMaxSteps
 		current.AgentMaxSteps = &value
+	}
+	if in.AgentTurnTimeoutSeconds != nil {
+		current.AgentTurnTimeoutSeconds = *in.AgentTurnTimeoutSeconds
 	}
 
 	if in.ClearAPIKey {
@@ -430,6 +435,7 @@ func aiView(cfg config.AISettings) aiSettingsView {
 		HandoffCharThreshold:    charThreshold,
 		HandoffPrompt:           cfg.HandoffPrompt,
 		AgentMaxSteps:           agentMaxSteps,
+		AgentTurnTimeoutSeconds: cfg.EffectiveAgentTurnTimeoutSeconds(),
 		AgentSupported:          cfg.Provider != "" && strings.ToLower(strings.TrimSpace(cfg.Provider)) != "adk",
 		HasAPIKey:               cfg.APIKey != "",
 		HasADKToken:             cfg.ADKToken != "",
@@ -486,6 +492,12 @@ func normalizeAI(cfg config.AISettings) (config.AISettings, error) {
 	}
 	if cfg.AgentMaxSteps != nil && (*cfg.AgentMaxSteps < 0 || *cfg.AgentMaxSteps > config.MaxAgentMaxSteps) {
 		return config.AISettings{}, fmt.Errorf("agentMaxSteps must be between 0 and %d (0 means unlimited)", config.MaxAgentMaxSteps)
+	}
+	if cfg.AgentTurnTimeoutSeconds == 0 {
+		cfg.AgentTurnTimeoutSeconds = config.DefaultAgentTurnTimeoutSeconds
+	}
+	if cfg.AgentTurnTimeoutSeconds < config.MinAgentTurnTimeoutSeconds || cfg.AgentTurnTimeoutSeconds > config.MaxAgentTurnTimeoutSeconds {
+		return config.AISettings{}, fmt.Errorf("agentTurnTimeoutSeconds must be between %d and %d", config.MinAgentTurnTimeoutSeconds, config.MaxAgentTurnTimeoutSeconds)
 	}
 
 	switch cfg.Provider {

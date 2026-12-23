@@ -27,6 +27,7 @@ import {
 import { Switch } from "@/components/ui/switch"
 import { Textarea } from "@/components/ui/textarea"
 import { api } from "@/lib/api"
+import { AI_PROVIDER_PRESETS } from "@/lib/aiProviderPresets"
 import { useI18n } from "@/lib/i18n"
 import type {
   AIModel,
@@ -138,12 +139,14 @@ export function AISettingsPanel() {
   const [testing, setTesting] = React.useState(false)
   const [models, setModels] = React.useState<AIModel[]>([])
   const [loadingModels, setLoadingModels] = React.useState(false)
+  const [presetId, setPresetId] = React.useState("")
   const autoFetchedModels = React.useRef("")
   const [pendingDanger, setPendingDanger] = React.useState<"js" | "script" | null>(null)
 
   const apply = React.useCallback((settings: AISettings) => {
     setAI(settings)
     setForm(formFromSettings(settings))
+    setPresetId("")
     setAPIKey("")
     setADKToken("")
     setClearAPIKey(false)
@@ -262,6 +265,24 @@ export function AISettingsPanel() {
     }
   }
 
+  const applyPreset = (value: string) => {
+    const preset = AI_PROVIDER_PRESETS.find((item) => item.id === value)
+    if (!preset) {
+      setPresetId("")
+      return
+    }
+    setPresetId(preset.id)
+    setModels([])
+    autoFetchedModels.current = ""
+    setForm((prev) => ({
+      ...prev,
+      provider: preset.provider,
+      baseURL: preset.baseURL,
+      model: preset.model,
+      apiMode: preset.provider === "openai" ? "chat" : "",
+    }))
+  }
+
   return (
     <Panel title={t("settings.section.ai")} description={t("ai.desc")}>
       {ai === null ? (
@@ -271,11 +292,30 @@ export function AISettingsPanel() {
       ) : (
         <div className="space-y-4">
           <div className="grid gap-1.5">
+            <Label>{t("ai.providerPreset")}</Label>
+            <Select value={presetId || "custom"} onValueChange={applyPreset}>
+              <SelectTrigger className="w-full sm:w-96">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="custom">{t("ai.providerPreset.custom")}</SelectItem>
+                {AI_PROVIDER_PRESETS.map((preset) => (
+                  <SelectItem key={preset.id} value={preset.id}>
+                    {preset.label}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+            <p className="text-muted-foreground text-xs">{t("ai.providerPresetHint")}</p>
+          </div>
+
+          <div className="grid gap-1.5">
             <Label>{t("ai.provider")}</Label>
             <Select
               value={form.provider || undefined}
               onValueChange={(value) => {
                 setModels([])
+                setPresetId("")
                 autoFetchedModels.current = ""
                 setForm((prev) => ({
                   ...prev,
@@ -375,9 +415,10 @@ export function AISettingsPanel() {
                 <Input
                   id="ai-base-url"
                   value={form.baseURL}
-                  onChange={(event) =>
+                  onChange={(event) => {
+                    setPresetId("")
                     setForm((prev) => ({ ...prev, baseURL: event.target.value }))
-                  }
+                  }}
                   placeholder={
                     form.provider === "gemini"
                       ? "https://generativelanguage.googleapis.com/v1beta"
@@ -396,7 +437,10 @@ export function AISettingsPanel() {
                     id="ai-model"
                     list="ai-model-options"
                     value={form.model}
-                    onChange={(event) => setForm((prev) => ({ ...prev, model: event.target.value }))}
+                    onChange={(event) => {
+                      setPresetId("")
+                      setForm((prev) => ({ ...prev, model: event.target.value }))
+                    }}
                     placeholder={
                       form.provider === "gemini"
                         ? "gemini-2.5-flash"

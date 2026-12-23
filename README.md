@@ -128,7 +128,7 @@ brew services start mongoui
 
 ### 内置 AI 助手
 
-1. 打开 **设置 → AI / BYOK**，配置 OpenAI 兼容或 Gemini 模型。
+1. 打开 **设置 → AI / BYOK**，配置 OpenAI 兼容、Gemini 或 Anthropic Claude 模型；可一键从提供商的 models 接口加载模型列表，也支持手动填写模型 ID（如 LongCat 的 Anthropic 兼容端点）。
 2. 在任意页面底部聊天框直接提问，例如：
    - “找出最近 7 天金额大于 100 的订单，按地区汇总”
    - “把当前筛选改成 status=paid，并打开按天统计的折线图”

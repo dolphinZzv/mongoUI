@@ -121,6 +121,8 @@ func GenerateFilter(ctx context.Context, cfg config.AISettings, prompt string) (
 		return generateOpenAI(ctx, cfg, prompt)
 	case "gemini":
 		return generateGemini(ctx, cfg, prompt)
+	case "anthropic":
+		return generateAnthropic(ctx, cfg, prompt)
 	case "adk":
 		return generateADK(ctx, cfg, prompt)
 	case "":
@@ -350,6 +352,17 @@ func postJSON(ctx context.Context, endpoint string, headers map[string]string, b
 		return err
 	}
 	req.Header.Set("Content-Type", "application/json")
+	for key, value := range headers {
+		req.Header.Set(key, value)
+	}
+	return doRequest(req, out)
+}
+
+func getJSON(ctx context.Context, endpoint string, headers map[string]string, out any) error {
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, endpoint, nil)
+	if err != nil {
+		return err
+	}
 	for key, value := range headers {
 		req.Header.Set(key, value)
 	}

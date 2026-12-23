@@ -119,7 +119,7 @@ func (a *API) agentTools(r *http.Request, cfg config.AISettings) ([]agent.Tool, 
 
 func validateAgentProvider(cfg config.AISettings) error {
 	if strings.EqualFold(strings.TrimSpace(cfg.Provider), "adk") {
-		return errors.New("Google ADK provider does not support tool calling; the built-in assistant requires an OpenAI-compatible or Gemini provider. ADK remains available for natural-language filters and MQL fixes")
+		return errors.New("Google ADK provider does not support tool calling; the built-in assistant requires an OpenAI-compatible, Gemini or Anthropic provider. ADK remains available for natural-language filters and MQL fixes")
 	}
 	return nil
 }

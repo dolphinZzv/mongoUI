@@ -378,7 +378,12 @@ export interface AliasUpdate {
   alias: string
 }
 
-export type AIProvider = "openai" | "gemini" | "adk"
+export type AIProvider = "openai" | "gemini" | "anthropic" | "adk"
+
+export interface AIModel {
+  id: string
+  name?: string
+}
 
 export type OpenAIAPIMode = "chat" | "responses"
 

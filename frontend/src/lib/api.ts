@@ -16,6 +16,7 @@ import type {
   SavedQuery,
   SMTPSettings,
   AISettingsInput,
+  AIModel,
   AITestResult,
   AliasState,
   AliasUpdate,
@@ -589,6 +590,11 @@ export const api = {
     request<AISettings>("/ai", { method: "PUT", body: JSON.stringify(input) }),
   testAISettings: (input: AISettingsInput) =>
     request<AITestResult>("/ai/test", { method: "POST", body: JSON.stringify(input) }),
+  listAIModels: (input: AISettingsInput) =>
+    request<{ provider: string; models: AIModel[] }>("/ai/models", {
+      method: "POST",
+      body: JSON.stringify(input),
+    }),
   generateAIFilter: (input: AIFilterInput) =>
     request<AIFilterResult>("/ai/filter", { method: "POST", body: JSON.stringify(input) }),
   listAgentConversations: () =>

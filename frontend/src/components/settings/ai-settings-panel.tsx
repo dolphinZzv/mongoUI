@@ -1,5 +1,5 @@
 import * as React from "react"
-import { Loader2, TriangleAlert } from "lucide-react"
+import { Loader2, RefreshCw, TriangleAlert } from "lucide-react"
 import { toast } from "sonner"
 
 import { Panel } from "@/components/settings/panel"
@@ -29,6 +29,7 @@ import { Textarea } from "@/components/ui/textarea"
 import { api } from "@/lib/api"
 import { useI18n } from "@/lib/i18n"
 import type {
+  AIModel,
   AIProvider,
   AISettings,
   AISettingsInput,
@@ -135,6 +136,9 @@ export function AISettingsPanel() {
   const [clearADKToken, setClearADKToken] = React.useState(false)
   const [saving, setSaving] = React.useState(false)
   const [testing, setTesting] = React.useState(false)
+  const [models, setModels] = React.useState<AIModel[]>([])
+  const [loadingModels, setLoadingModels] = React.useState(false)
+  const autoFetchedModels = React.useRef("")
   const [pendingDanger, setPendingDanger] = React.useState<"js" | "script" | null>(null)
 
   const apply = React.useCallback((settings: AISettings) => {
@@ -190,6 +194,36 @@ export function AISettingsPanel() {
     aiRequestTimeoutSeconds: form.aiRequestTimeoutSeconds,
   })
 
+  const fetchModels = async () => {
+    if (!form.provider || form.provider === "adk" || loadingModels) return
+    setLoadingModels(true)
+    try {
+      const result = await api.listAIModels(input())
+      setModels(result.models)
+      if (result.models.length === 0) {
+        toast.info(t("ai.modelsEmpty"))
+      } else {
+        toast.success(t("ai.modelsLoaded", { count: result.models.length }))
+        setForm((prev) =>
+          prev.model ? prev : { ...prev, model: result.models[0].id },
+        )
+      }
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : t("ai.modelsFailed"))
+    } finally {
+      setLoadingModels(false)
+    }
+  }
+
+  React.useEffect(() => {
+    if (!ai?.hasAPIKey || !form.provider || form.provider === "adk") return
+    const key = `${ai.provider}|${ai.baseURL}|${ai.model}`
+    if (autoFetchedModels.current === key) return
+    autoFetchedModels.current = key
+    void fetchModels()
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [ai])
+
   const test = async () => {
     if (!form.provider || testing) return
     setTesting(true)
@@ -240,7 +274,9 @@ export function AISettingsPanel() {
             <Label>{t("ai.provider")}</Label>
             <Select
               value={form.provider || undefined}
-              onValueChange={(value) =>
+              onValueChange={(value) => {
+                setModels([])
+                autoFetchedModels.current = ""
                 setForm((prev) => ({
                   ...prev,
                   provider: value as AIProvider,
@@ -248,7 +284,7 @@ export function AISettingsPanel() {
                   model: "",
                   apiMode: value === "openai" ? "chat" : "",
                 }))
-              }
+              }}
             >
               <SelectTrigger className="w-full sm:w-72">
                 <SelectValue placeholder={t("ai.provider")} />
@@ -256,6 +292,7 @@ export function AISettingsPanel() {
               <SelectContent>
                 <SelectItem value="openai">{t("ai.provider.openai")}</SelectItem>
                 <SelectItem value="gemini">{t("ai.provider.gemini")}</SelectItem>
+                <SelectItem value="anthropic">{t("ai.provider.anthropic")}</SelectItem>
                 <SelectItem value="adk">{t("ai.provider.adk")}</SelectItem>
               </SelectContent>
             </Select>
@@ -344,7 +381,9 @@ export function AISettingsPanel() {
                   placeholder={
                     form.provider === "gemini"
                       ? "https://generativelanguage.googleapis.com/v1beta"
-                      : "https://api.openai.com/v1"
+                      : form.provider === "anthropic"
+                        ? "https://api.anthropic.com/v1"
+                        : "https://api.openai.com/v1"
                   }
                   className="font-mono text-xs"
                 />
@@ -352,13 +391,42 @@ export function AISettingsPanel() {
               </div>
               <div className="grid gap-1.5">
                 <Label htmlFor="ai-model">{t("ai.model")}</Label>
-                <Input
-                  id="ai-model"
-                  value={form.model}
-                  onChange={(event) => setForm((prev) => ({ ...prev, model: event.target.value }))}
-                  placeholder={form.provider === "gemini" ? "gemini-2.5-flash" : "gpt-4o-mini"}
-                  className="font-mono text-xs"
-                />
+                <div className="flex gap-2">
+                  <Input
+                    id="ai-model"
+                    list="ai-model-options"
+                    value={form.model}
+                    onChange={(event) => setForm((prev) => ({ ...prev, model: event.target.value }))}
+                    placeholder={
+                      form.provider === "gemini"
+                        ? "gemini-2.5-flash"
+                        : form.provider === "anthropic"
+                          ? "claude-sonnet-4-5"
+                          : "gpt-4o-mini"
+                    }
+                    className="font-mono text-xs"
+                  />
+                  <Button
+                    type="button"
+                    variant="outline"
+                    onClick={() => void fetchModels()}
+                    disabled={loadingModels}
+                  >
+                    {loadingModels ? (
+                      <Loader2 className="animate-spin" />
+                    ) : (
+                      <RefreshCw />
+                    )}
+                    {t("ai.fetchModels")}
+                  </Button>
+                </div>
+                <datalist id="ai-model-options">
+                  {models.map((model) => (
+                    <option key={model.id} value={model.id}>
+                      {model.name && model.name !== model.id ? model.name : undefined}
+                    </option>
+                  ))}
+                </datalist>
                 <p className="text-muted-foreground text-xs">{t("ai.modelHint")}</p>
               </div>
               {form.provider === "openai" ? (
@@ -396,7 +464,9 @@ export function AISettingsPanel() {
                   type="password"
                   value={apiKey}
                   onChange={(event) => setAPIKey(event.target.value)}
-                  placeholder={ai.hasAPIKey ? "••••••••" : "sk-..."}
+                  placeholder={
+                    ai.hasAPIKey ? "••••••••" : form.provider === "anthropic" ? "sk-ant-..." : "sk-..."
+                  }
                   autoComplete="off"
                 />
                 <p className="text-muted-foreground text-xs">{t("ai.apiKeyHint")}</p>

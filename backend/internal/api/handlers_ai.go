@@ -167,6 +167,38 @@ func (a *API) testAISettings(w http.ResponseWriter, r *http.Request) {
 	ok(w, map[string]string{"provider": cfg.Provider, "model": cfg.Model})
 }
 
+// listAIModels returns the configured provider's available models so the
+// settings form can offer a picker instead of requiring a hand-typed model ID.
+func (a *API) listAIModels(w http.ResponseWriter, r *http.Request) {
+	var in aiSettingsInput
+	if err := decodeJSON(r, &in); err != nil {
+		badRequest(w, err)
+		return
+	}
+	current, err := a.settings.GetAI(a.aiUserKey(r))
+	if err != nil {
+		serverError(w, err)
+		return
+	}
+	cfg, err := mergeAIInput(current, in)
+	if err != nil {
+		badRequest(w, err)
+		return
+	}
+	if err := validateAIConfig(cfg); err != nil {
+		fail(w, http.StatusServiceUnavailable, err)
+		return
+	}
+	ctx, cancel := context.WithTimeout(r.Context(), time.Duration(cfg.EffectiveAIRequestTimeoutSeconds())*time.Second)
+	defer cancel()
+	models, err := ai.ListModels(ctx, cfg)
+	if err != nil {
+		fail(w, http.StatusBadGateway, err)
+		return
+	}
+	ok(w, map[string]any{"provider": cfg.Provider, "models": models})
+}
+
 // mergeAIInput applies a partial settings update to current. Omitted fields keep
 // their stored value; empty credentials keep the stored secret unless a clear
 // flag is set.
@@ -254,7 +286,7 @@ func validateAIConfig(cfg config.AISettings) error {
 	switch strings.ToLower(strings.TrimSpace(cfg.Provider)) {
 	case "":
 		return errors.New("AI is not configured for your account; add a BYOK provider in Settings → AI")
-	case "openai", "gemini":
+	case "openai", "gemini", "anthropic":
 		if strings.TrimSpace(cfg.APIKey) == "" {
 			return errors.New("AI API key is not configured; add it in Settings → AI")
 		}
@@ -591,6 +623,17 @@ func normalizeAI(cfg config.AISettings) (config.AISettings, error) {
 		if err := validHTTPURL(cfg.BaseURL); err != nil {
 			return config.AISettings{}, fmt.Errorf("invalid Gemini base URL: %w", err)
 		}
+	case "anthropic":
+		cfg.APIMode = ""
+		if cfg.BaseURL == "" {
+			cfg.BaseURL = "https://api.anthropic.com/v1"
+		}
+		if cfg.Model == "" {
+			cfg.Model = "claude-sonnet-4-5"
+		}
+		if err := validHTTPURL(cfg.BaseURL); err != nil {
+			return config.AISettings{}, fmt.Errorf("invalid Anthropic base URL: %w", err)
+		}
 	case "adk":
 		cfg.APIMode = ""
 		if cfg.ADKEndpoint == "" {
@@ -606,7 +649,7 @@ func normalizeAI(cfg config.AISettings) (config.AISettings, error) {
 			cfg.ADKUserID = "mongoui"
 		}
 	default:
-		return config.AISettings{}, errors.New("provider must be openai, gemini or adk")
+		return config.AISettings{}, errors.New("provider must be openai, gemini, anthropic or adk")
 	}
 	return cfg, nil
 }

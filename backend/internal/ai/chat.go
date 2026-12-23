@@ -45,8 +45,8 @@ type ChatResponse struct {
 }
 
 // ChatWithTools performs one model step using the configured BYOK provider.
-// OpenAI-compatible and Gemini providers use native tool calling; ADK falls
-// back to its configured agent endpoint text response.
+// OpenAI-compatible, Gemini and Anthropic providers use native tool calling;
+// ADK falls back to its configured agent endpoint text response.
 func ChatWithTools(
 	ctx context.Context,
 	cfg config.AISettings,
@@ -62,6 +62,8 @@ func ChatWithTools(
 		return chatOpenAIChat(ctx, cfg, system, history, tools)
 	case "gemini":
 		return chatGemini(ctx, cfg, system, history, tools)
+	case "anthropic":
+		return chatAnthropic(ctx, cfg, system, history, tools)
 	case "adk":
 		return chatADK(ctx, cfg, system, history)
 	case "":

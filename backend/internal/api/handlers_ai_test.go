@@ -341,3 +341,82 @@ func TestAISettingsHandoffValidation(t *testing.T) {
 		}
 	}
 }
+
+func TestAISettingsAnthropicDefaults(t *testing.T) {
+	handler, settings := aiTestAPI(t)
+	status, env := doJSON(t, handler, http.MethodPut, "/api/ai",
+		`{"provider":"anthropic","baseURL":"","model":"","apiKey":"anthropic-key"}`)
+	if status != http.StatusOK {
+		t.Fatalf("PUT /api/ai status = %d body %#v", status, env)
+	}
+	data := dataOf(t, env)
+	if data["provider"] != "anthropic" || data["baseURL"] != "https://api.anthropic.com/v1" || data["model"] != "claude-sonnet-4-5" || data["apiMode"] != "" {
+		t.Fatalf("unexpected anthropic defaults: %#v", data)
+	}
+	if data["agentSupported"] != true || data["hasAPIKey"] != true || data["apiKey"] != nil {
+		t.Fatalf("unexpected anthropic view: %#v", data)
+	}
+	cfg, err := settings.GetAI(config.LocalAIUser)
+	if err != nil {
+		t.Fatalf("GetAI: %v", err)
+	}
+	if cfg.Provider != "anthropic" || cfg.APIKey != "anthropic-key" {
+		t.Fatalf("cfg = %#v", cfg)
+	}
+}
+
+func TestAIListModelsEndpoint(t *testing.T) {
+	t.Setenv("MONGOUI_ALLOW_PRIVATE_AI", "1")
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/models":
+			if r.Header.Get("Authorization") != "Bearer test-key" {
+				t.Fatalf("authorization = %q", r.Header.Get("Authorization"))
+			}
+			w.Header().Set("Content-Type", "application/json")
+			_, _ = w.Write([]byte(`{"data":[{"id":"model-b"},{"id":"model-a"}]}`))
+		case "/v1/models":
+			if r.Header.Get("x-api-key") != "test-key" {
+				t.Fatalf("x-api-key = %q", r.Header.Get("x-api-key"))
+			}
+			w.Header().Set("Content-Type", "application/json")
+			_, _ = w.Write([]byte(`{"data":[{"id":"claude-a","display_name":"Claude A"}]}`))
+		default:
+			t.Fatalf("unexpected path: %s", r.URL.Path)
+		}
+	}))
+	defer server.Close()
+
+	handler, _ := aiTestAPI(t)
+	status, env := doJSON(t, handler, http.MethodPut, "/api/ai",
+		`{"provider":"openai","baseURL":"`+server.URL+`","model":"test","apiKey":"test-key"}`)
+	if status != http.StatusOK {
+		t.Fatalf("setup openai status = %d body %#v", status, env)
+	}
+	status, env = doJSON(t, handler, http.MethodPost, "/api/ai/models",
+		`{"provider":"openai","baseURL":"`+server.URL+`","model":"test"}`)
+	if status != http.StatusOK {
+		t.Fatalf("openai models status = %d body %#v", status, env)
+	}
+	data := dataOf(t, env)
+	models, _ := data["models"].([]any)
+	if len(models) != 2 || models[0].(map[string]any)["id"] != "model-a" {
+		t.Fatalf("openai models = %#v", data)
+	}
+
+	status, env = doJSON(t, handler, http.MethodPut, "/api/ai",
+		`{"provider":"anthropic","baseURL":"`+server.URL+`","model":"claude-a","apiKey":"test-key"}`)
+	if status != http.StatusOK {
+		t.Fatalf("setup anthropic status = %d body %#v", status, env)
+	}
+	status, env = doJSON(t, handler, http.MethodPost, "/api/ai/models",
+		`{"provider":"anthropic","baseURL":"`+server.URL+`","model":"claude-a"}`)
+	if status != http.StatusOK {
+		t.Fatalf("anthropic models status = %d body %#v", status, env)
+	}
+	data = dataOf(t, env)
+	models, _ = data["models"].([]any)
+	if len(models) != 1 || models[0].(map[string]any)["id"] != "claude-a" || models[0].(map[string]any)["name"] != "Claude A" {
+		t.Fatalf("anthropic models = %#v", data)
+	}
+}

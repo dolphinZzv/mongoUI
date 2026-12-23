@@ -104,10 +104,10 @@ export const AI_PROVIDER_PRESETS: AIProviderPreset[] = [
     model: "",
   },
   {
-    id: "minimax-anthropic",
-    label: "MiniMax（Anthropic）",
+    id: "mimo-anthropic",
+    label: "小米 MiMo（Anthropic）",
     provider: "anthropic",
-    baseURL: "https://api.minimaxi.com/anthropic/v1",
+    baseURL: "https://api.xiaomimimo.com/anthropic/v1",
     model: "",
   },
   {
@@ -132,10 +132,10 @@ export const AI_PROVIDER_PRESETS: AIProviderPreset[] = [
     model: "deepseek-ai/DeepSeek-V3",
   },
   {
-    id: "modelscope-openai",
-    label: "魔搭社区 ModelScope（OpenAI）",
+    id: "mimo-openai",
+    label: "小米 MiMo（OpenAI）",
     provider: "openai",
-    baseURL: "https://api-inference.modelscope.cn/v1",
+    baseURL: "https://api.xiaomimimo.com/v1",
     model: "",
   },
   {

@@ -18,6 +18,9 @@ const (
 	MaxHandoffTokenThreshold       = 500_000
 	MinHandoffCharThreshold        = 4_000
 	MaxHandoffCharThreshold        = 2_000_000
+	DefaultAgentMaxSteps           = 12
+	MinAgentMaxSteps               = 1
+	MaxAgentMaxSteps               = 100
 )
 
 // aiUserKey normalizes an account ID for the per-user AI settings map. An empty
@@ -51,6 +54,16 @@ type AISettings struct {
 	HandoffTokenThreshold   int    `json:"handoffTokenThreshold,omitempty"`
 	HandoffCharThreshold    int    `json:"handoffCharThreshold,omitempty"`
 	HandoffPrompt           string `json:"handoffPrompt,omitempty"`
+	AgentMaxSteps           int    `json:"agentMaxSteps,omitempty"`
+}
+
+// EffectiveAgentMaxSteps returns the configured per-turn tool-call limit,
+// falling back to the default for older settings files.
+func (a AISettings) EffectiveAgentMaxSteps() int {
+	if a.AgentMaxSteps <= 0 {
+		return DefaultAgentMaxSteps
+	}
+	return a.AgentMaxSteps
 }
 
 // HandoffConfig returns effective handoff settings, applying defaults for

@@ -341,6 +341,8 @@ const dict: Record<string, string> = {
   "backups.restoreFailed": "恢复失败",
   "backups.noFiles": "暂无备份文件",
   "backup.progress": "正在执行备份…",
+  "ai.agentMaxSteps": "单轮最大工具调用次数",
+  "ai.agentMaxStepsHint": "AI 在一轮对话中最多执行的工具调用次数（1–100）。达到上限后会提示回复“继续”而不是直接报错。",
 }
 
 export default dict

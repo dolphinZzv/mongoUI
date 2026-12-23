@@ -42,9 +42,12 @@ func TestAISettingsEndpoints(t *testing.T) {
 	if data["handoffMode"] != "auto" || data["handoffMessageThreshold"] != float64(config.DefaultHandoffMessageThreshold) || data["handoffTokenThreshold"] != float64(config.DefaultHandoffTokenThreshold) || data["handoffCharThreshold"] != float64(config.DefaultHandoffCharThreshold) {
 		t.Fatalf("unexpected default handoff settings: %#v", data)
 	}
+	if data["agentMaxSteps"] != float64(config.DefaultAgentMaxSteps) {
+		t.Fatalf("unexpected default agentMaxSteps: %#v", data)
+	}
 
 	status, env = doJSON(t, handler, http.MethodPut, "/api/ai",
-		`{"provider":"openai","baseURL":"https://api.openai.com/v1","model":"gpt-4o-mini","apiKey":"secret-key","systemPrompt":"Always answer in Chinese","chatHistoryMode":"server","allowAgentJS":true,"allowAgentScript":true,"handoffMode":"manual","handoffMessageThreshold":12,"handoffTokenThreshold":9000,"handoffCharThreshold":25000,"handoffPrompt":"Keep pending proposal IDs and next steps"}`)
+		`{"provider":"openai","baseURL":"https://api.openai.com/v1","model":"gpt-4o-mini","apiKey":"secret-key","systemPrompt":"Always answer in Chinese","chatHistoryMode":"server","allowAgentJS":true,"allowAgentScript":true,"handoffMode":"manual","handoffMessageThreshold":12,"handoffTokenThreshold":9000,"handoffCharThreshold":25000,"handoffPrompt":"Keep pending proposal IDs and next steps","agentMaxSteps":24}`)
 	if status != http.StatusOK {
 		t.Fatalf("PUT /api/ai status = %d body %#v", status, env)
 	}
@@ -80,6 +83,9 @@ func TestAISettingsEndpoints(t *testing.T) {
 	if cfg.HandoffPrompt != "Keep pending proposal IDs and next steps" || data["handoffPrompt"] != "Keep pending proposal IDs and next steps" {
 		t.Fatalf("handoff prompt not stored/returned: cfg=%#v data=%#v", cfg, data)
 	}
+	if cfg.AgentMaxSteps != 24 || data["agentMaxSteps"] != float64(24) {
+		t.Fatalf("agentMaxSteps not stored/returned: cfg=%#v data=%#v", cfg, data)
+	}
 
 	status, env = doJSON(t, handler, http.MethodPut, "/api/ai",
 		`{"provider":"openai","baseURL":"https://api.openai.com/v1","model":"gpt-4o-mini","apiMode":"responses"}`)
@@ -102,7 +108,7 @@ func TestAISettingsEndpoints(t *testing.T) {
 	if !cfg.AllowAgentJS || !cfg.AllowAgentScript {
 		t.Fatalf("omitted allow flags should preserve existing values: %#v", cfg)
 	}
-	if cfg.HandoffMode != "manual" || cfg.HandoffMessageThreshold != 12 || cfg.HandoffTokenThreshold != 9000 || cfg.HandoffCharThreshold != 25000 || cfg.HandoffPrompt != "Keep pending proposal IDs and next steps" {
+	if cfg.HandoffMode != "manual" || cfg.HandoffMessageThreshold != 12 || cfg.HandoffTokenThreshold != 9000 || cfg.HandoffCharThreshold != 25000 || cfg.HandoffPrompt != "Keep pending proposal IDs and next steps" || cfg.AgentMaxSteps != 24 {
 		t.Fatalf("omitted handoff settings should preserve existing values: %#v", cfg)
 	}
 
@@ -257,6 +263,8 @@ func TestAISettingsHandoffValidation(t *testing.T) {
 		base + `,"handoffCharThreshold":100}`,
 		base + `,"handoffCharThreshold":9999999}`,
 		base + `,"handoffPrompt":"` + strings.Repeat("x", 8001) + `"}`,
+		base + `,"agentMaxSteps":-1}`,
+		base + `,"agentMaxSteps":101}`,
 	} {
 		status, _ := doJSON(t, handler, http.MethodPut, "/api/ai", body)
 		if status != http.StatusBadRequest {
@@ -264,12 +272,12 @@ func TestAISettingsHandoffValidation(t *testing.T) {
 		}
 	}
 	// Zero/omitted values fall back to defaults rather than rejecting.
-	status, env := doJSON(t, handler, http.MethodPut, "/api/ai", base+`,"handoffMessageThreshold":0,"handoffTokenThreshold":0,"handoffCharThreshold":0}`)
+	status, env := doJSON(t, handler, http.MethodPut, "/api/ai", base+`,"handoffMessageThreshold":0,"handoffTokenThreshold":0,"handoffCharThreshold":0,"agentMaxSteps":0}`)
 	if status != http.StatusOK {
 		t.Fatalf("zero thresholds status = %d body %#v", status, env)
 	}
 	data := dataOf(t, env)
-	if data["handoffMessageThreshold"] != float64(config.DefaultHandoffMessageThreshold) || data["handoffTokenThreshold"] != float64(config.DefaultHandoffTokenThreshold) || data["handoffCharThreshold"] != float64(config.DefaultHandoffCharThreshold) {
+	if data["handoffMessageThreshold"] != float64(config.DefaultHandoffMessageThreshold) || data["handoffTokenThreshold"] != float64(config.DefaultHandoffTokenThreshold) || data["handoffCharThreshold"] != float64(config.DefaultHandoffCharThreshold) || data["agentMaxSteps"] != float64(config.DefaultAgentMaxSteps) {
 		t.Fatalf("zero thresholds should normalize to defaults: %#v", data)
 	}
 }

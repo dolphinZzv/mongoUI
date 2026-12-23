@@ -404,6 +404,7 @@ func (a *API) agentChat(w http.ResponseWriter, r *http.Request) {
 		System:        buildAgentSystemPrompt(in.Context, cfg.SystemPrompt, cfg.AllowAgentJS, cfg.AllowAgentScript),
 		History:       history,
 		Tools:         tools,
+		MaxSteps:      cfg.EffectiveAgentMaxSteps(),
 		ClientCommand: clientCommand,
 		ClientCommandGuard: func(command string, _ map[string]any) error {
 			if command == "js.eval" && !cfg.AllowAgentJS {

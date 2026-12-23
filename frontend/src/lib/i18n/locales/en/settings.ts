@@ -344,6 +344,8 @@ const dict: Record<string, string> = {
   "backups.restoreFailed": "Restore failed",
   "backups.noFiles": "No backup files yet",
   "backup.progress": "Running backup…",
+  "ai.agentMaxSteps": "Max tool calls per turn",
+  "ai.agentMaxStepsHint": "Maximum tool calls the assistant may execute in one turn (1–100). When reached, it returns a continuation prompt instead of failing.",
 }
 
 export default dict

@@ -399,6 +399,7 @@ export interface AISettings {
   handoffTokenThreshold: number
   handoffCharThreshold: number
   handoffPrompt: string
+  agentMaxSteps: number
   agentSupported: boolean
   hasAPIKey: boolean
   hasADKToken: boolean
@@ -425,6 +426,7 @@ export interface AISettingsInput {
   handoffTokenThreshold?: number
   handoffCharThreshold?: number
   handoffPrompt?: string
+  agentMaxSteps?: number
 }
 
 export interface AgentConversationSummary {

@@ -42,6 +42,7 @@ type aiSettingsView struct {
 	HandoffTokenThreshold   int    `json:"handoffTokenThreshold"`
 	HandoffCharThreshold    int    `json:"handoffCharThreshold"`
 	HandoffPrompt           string `json:"handoffPrompt"`
+	AgentMaxSteps           int    `json:"agentMaxSteps"`
 	AgentSupported          bool   `json:"agentSupported"`
 	HasAPIKey               bool   `json:"hasAPIKey"`
 	HasADKToken             bool   `json:"hasADKToken"`
@@ -68,6 +69,7 @@ type aiSettingsInput struct {
 	HandoffTokenThreshold   *int    `json:"handoffTokenThreshold"`
 	HandoffCharThreshold    *int    `json:"handoffCharThreshold"`
 	HandoffPrompt           *string `json:"handoffPrompt"`
+	AgentMaxSteps           *int    `json:"agentMaxSteps"`
 }
 
 // aiUserKey scopes AI settings to the signed-in account. Auth-disabled
@@ -186,6 +188,9 @@ func mergeAIInput(current config.AISettings, in aiSettingsInput) (config.AISetti
 	}
 	if in.HandoffPrompt != nil {
 		current.HandoffPrompt = strings.TrimSpace(*in.HandoffPrompt)
+	}
+	if in.AgentMaxSteps != nil {
+		current.AgentMaxSteps = *in.AgentMaxSteps
 	}
 
 	if in.ClearAPIKey {
@@ -422,6 +427,7 @@ func aiView(cfg config.AISettings) aiSettingsView {
 		HandoffTokenThreshold:   tokenThreshold,
 		HandoffCharThreshold:    charThreshold,
 		HandoffPrompt:           cfg.HandoffPrompt,
+		AgentMaxSteps:           cfg.EffectiveAgentMaxSteps(),
 		AgentSupported:          cfg.Provider != "" && strings.ToLower(strings.TrimSpace(cfg.Provider)) != "adk",
 		HasAPIKey:               cfg.APIKey != "",
 		HasADKToken:             cfg.ADKToken != "",
@@ -475,6 +481,12 @@ func normalizeAI(cfg config.AISettings) (config.AISettings, error) {
 	cfg.HandoffPrompt = strings.TrimSpace(cfg.HandoffPrompt)
 	if utf8.RuneCountInString(cfg.HandoffPrompt) > aiMaxHandoffPrompt {
 		return config.AISettings{}, fmt.Errorf("handoff prompt must be at most %d characters", aiMaxHandoffPrompt)
+	}
+	if cfg.AgentMaxSteps == 0 {
+		cfg.AgentMaxSteps = config.DefaultAgentMaxSteps
+	}
+	if cfg.AgentMaxSteps < config.MinAgentMaxSteps || cfg.AgentMaxSteps > config.MaxAgentMaxSteps {
+		return config.AISettings{}, fmt.Errorf("agentMaxSteps must be between %d and %d", config.MinAgentMaxSteps, config.MaxAgentMaxSteps)
 	}
 
 	switch cfg.Provider {

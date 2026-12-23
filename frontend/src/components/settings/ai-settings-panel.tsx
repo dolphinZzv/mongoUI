@@ -52,6 +52,7 @@ interface AIFormState {
   handoffTokenThreshold: number
   handoffCharThreshold: number
   handoffPrompt: string
+  agentMaxSteps: number
 }
 
 const EMPTY_FORM: AIFormState = {
@@ -71,6 +72,7 @@ const EMPTY_FORM: AIFormState = {
   handoffTokenThreshold: 20000,
   handoffCharThreshold: 80000,
   handoffPrompt: "",
+  agentMaxSteps: 12,
 }
 
 function formFromSettings(settings: AISettings): AIFormState {
@@ -91,6 +93,7 @@ function formFromSettings(settings: AISettings): AIFormState {
     handoffTokenThreshold: settings.handoffTokenThreshold || 20000,
     handoffCharThreshold: settings.handoffCharThreshold || 80000,
     handoffPrompt: settings.handoffPrompt ?? "",
+    agentMaxSteps: settings.agentMaxSteps || 12,
   }
 }
 
@@ -152,6 +155,7 @@ export function AISettingsPanel() {
     handoffTokenThreshold: form.handoffTokenThreshold,
     handoffCharThreshold: form.handoffCharThreshold,
     handoffPrompt: form.handoffPrompt,
+    agentMaxSteps: form.agentMaxSteps,
   })
 
   const test = async () => {
@@ -490,6 +494,25 @@ export function AISettingsPanel() {
               />
               <p className="text-muted-foreground text-xs">{t("ai.handoffPromptHint")}</p>
             </div>
+          </div>
+
+          <div className="grid gap-1.5 rounded-lg border p-3">
+            <Label htmlFor="ai-agent-max-steps">{t("ai.agentMaxSteps")}</Label>
+            <Input
+              id="ai-agent-max-steps"
+              type="number"
+              min={1}
+              max={100}
+              value={form.agentMaxSteps}
+              onChange={(event) =>
+                setForm((prev) => ({
+                  ...prev,
+                  agentMaxSteps: event.target.value === "" ? 0 : Number(event.target.value),
+                }))
+              }
+              className="w-32"
+            />
+            <p className="text-muted-foreground text-xs">{t("ai.agentMaxStepsHint")}</p>
           </div>
 
           <div className="grid gap-2 rounded-lg border p-3">

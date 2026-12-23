@@ -29,8 +29,9 @@ const (
 	defaultGeminiModel   = "gemini-2.5-flash"
 )
 
+// Request timeouts are controlled by each caller's context (per-account agent
+// or filter timeout settings); do not cap the shared client globally here.
 var httpClient = &http.Client{
-	Timeout:   90 * time.Second,
 	Transport: safeTransport(),
 }
 

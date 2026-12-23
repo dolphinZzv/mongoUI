@@ -26,52 +26,66 @@ const (
 )
 
 type aiSettingsView struct {
-	Provider                string `json:"provider"`
-	BaseURL                 string `json:"baseURL"`
-	Model                   string `json:"model"`
-	APIMode                 string `json:"apiMode"`
-	ADKEndpoint             string `json:"adkEndpoint"`
-	ADKAppName              string `json:"adkAppName"`
-	ADKUserID               string `json:"adkUserID"`
-	SystemPrompt            string `json:"systemPrompt"`
-	ChatHistoryMode         string `json:"chatHistoryMode"`
-	AllowAgentJS            bool   `json:"allowAgentJS"`
-	AllowAgentScript        bool   `json:"allowAgentScript"`
-	HandoffMode             string `json:"handoffMode"`
-	HandoffMessageThreshold int    `json:"handoffMessageThreshold"`
-	HandoffTokenThreshold   int    `json:"handoffTokenThreshold"`
-	HandoffCharThreshold    int    `json:"handoffCharThreshold"`
-	HandoffPrompt           string `json:"handoffPrompt"`
-	AgentMaxSteps           int    `json:"agentMaxSteps"`
-	AgentTurnTimeoutSeconds int    `json:"agentTurnTimeoutSeconds"`
-	AgentSupported          bool   `json:"agentSupported"`
-	HasAPIKey               bool   `json:"hasAPIKey"`
-	HasADKToken             bool   `json:"hasADKToken"`
+	Provider                  string `json:"provider"`
+	BaseURL                   string `json:"baseURL"`
+	Model                     string `json:"model"`
+	APIMode                   string `json:"apiMode"`
+	ADKEndpoint               string `json:"adkEndpoint"`
+	ADKAppName                string `json:"adkAppName"`
+	ADKUserID                 string `json:"adkUserID"`
+	SystemPrompt              string `json:"systemPrompt"`
+	ChatHistoryMode           string `json:"chatHistoryMode"`
+	AllowAgentJS              bool   `json:"allowAgentJS"`
+	AllowAgentScript          bool   `json:"allowAgentScript"`
+	HandoffMode               string `json:"handoffMode"`
+	HandoffMessageThreshold   int    `json:"handoffMessageThreshold"`
+	HandoffTokenThreshold     int    `json:"handoffTokenThreshold"`
+	HandoffCharThreshold      int    `json:"handoffCharThreshold"`
+	HandoffPrompt             string `json:"handoffPrompt"`
+	AgentMaxSteps             int    `json:"agentMaxSteps"`
+	AgentTurnTimeoutSeconds   int    `json:"agentTurnTimeoutSeconds"`
+	AgentCommandWaitSeconds   int    `json:"agentCommandWaitSeconds"`
+	AgentScriptTimeoutSeconds int    `json:"agentScriptTimeoutSeconds"`
+	AgentToolResultMaxChars   int    `json:"agentToolResultMaxChars"`
+	HandoffTimeoutSeconds     int    `json:"handoffTimeoutSeconds"`
+	HandoffTranscriptMaxChars int    `json:"handoffTranscriptMaxChars"`
+	HandoffSummaryMaxChars    int    `json:"handoffSummaryMaxChars"`
+	AIRequestTimeoutSeconds   int    `json:"aiRequestTimeoutSeconds"`
+	AgentSupported            bool   `json:"agentSupported"`
+	HasAPIKey                 bool   `json:"hasAPIKey"`
+	HasADKToken               bool   `json:"hasADKToken"`
 }
 
 type aiSettingsInput struct {
-	Provider                string  `json:"provider"`
-	BaseURL                 string  `json:"baseURL"`
-	Model                   string  `json:"model"`
-	APIMode                 string  `json:"apiMode"`
-	APIKey                  *string `json:"apiKey"`
-	ClearAPIKey             bool    `json:"clearAPIKey"`
-	ADKEndpoint             string  `json:"adkEndpoint"`
-	ADKAppName              string  `json:"adkAppName"`
-	ADKUserID               string  `json:"adkUserID"`
-	ADKToken                *string `json:"adkToken"`
-	ClearADKToken           bool    `json:"clearADKToken"`
-	SystemPrompt            *string `json:"systemPrompt"`
-	ChatHistoryMode         *string `json:"chatHistoryMode"`
-	AllowAgentJS            *bool   `json:"allowAgentJS"`
-	AllowAgentScript        *bool   `json:"allowAgentScript"`
-	HandoffMode             *string `json:"handoffMode"`
-	HandoffMessageThreshold *int    `json:"handoffMessageThreshold"`
-	HandoffTokenThreshold   *int    `json:"handoffTokenThreshold"`
-	HandoffCharThreshold    *int    `json:"handoffCharThreshold"`
-	HandoffPrompt           *string `json:"handoffPrompt"`
-	AgentMaxSteps           *int    `json:"agentMaxSteps"`
-	AgentTurnTimeoutSeconds *int    `json:"agentTurnTimeoutSeconds"`
+	Provider                  string  `json:"provider"`
+	BaseURL                   string  `json:"baseURL"`
+	Model                     string  `json:"model"`
+	APIMode                   string  `json:"apiMode"`
+	APIKey                    *string `json:"apiKey"`
+	ClearAPIKey               bool    `json:"clearAPIKey"`
+	ADKEndpoint               string  `json:"adkEndpoint"`
+	ADKAppName                string  `json:"adkAppName"`
+	ADKUserID                 string  `json:"adkUserID"`
+	ADKToken                  *string `json:"adkToken"`
+	ClearADKToken             bool    `json:"clearADKToken"`
+	SystemPrompt              *string `json:"systemPrompt"`
+	ChatHistoryMode           *string `json:"chatHistoryMode"`
+	AllowAgentJS              *bool   `json:"allowAgentJS"`
+	AllowAgentScript          *bool   `json:"allowAgentScript"`
+	HandoffMode               *string `json:"handoffMode"`
+	HandoffMessageThreshold   *int    `json:"handoffMessageThreshold"`
+	HandoffTokenThreshold     *int    `json:"handoffTokenThreshold"`
+	HandoffCharThreshold      *int    `json:"handoffCharThreshold"`
+	HandoffPrompt             *string `json:"handoffPrompt"`
+	AgentMaxSteps             *int    `json:"agentMaxSteps"`
+	AgentTurnTimeoutSeconds   *int    `json:"agentTurnTimeoutSeconds"`
+	AgentCommandWaitSeconds   *int    `json:"agentCommandWaitSeconds"`
+	AgentScriptTimeoutSeconds *int    `json:"agentScriptTimeoutSeconds"`
+	AgentToolResultMaxChars   *int    `json:"agentToolResultMaxChars"`
+	HandoffTimeoutSeconds     *int    `json:"handoffTimeoutSeconds"`
+	HandoffTranscriptMaxChars *int    `json:"handoffTranscriptMaxChars"`
+	HandoffSummaryMaxChars    *int    `json:"handoffSummaryMaxChars"`
+	AIRequestTimeoutSeconds   *int    `json:"aiRequestTimeoutSeconds"`
 }
 
 // aiUserKey scopes AI settings to the signed-in account. Auth-disabled
@@ -144,7 +158,7 @@ func (a *API) testAISettings(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	ctx, cancel := context.WithTimeout(r.Context(), aiTestTimeout)
+	ctx, cancel := context.WithTimeout(r.Context(), time.Duration(cfg.EffectiveAIRequestTimeoutSeconds())*time.Second)
 	defer cancel()
 	if _, err := ai.GenerateFilter(ctx, cfg, "Reply with the JSON object {} and nothing else."); err != nil {
 		fail(w, http.StatusBadGateway, err)
@@ -197,6 +211,27 @@ func mergeAIInput(current config.AISettings, in aiSettingsInput) (config.AISetti
 	}
 	if in.AgentTurnTimeoutSeconds != nil {
 		current.AgentTurnTimeoutSeconds = *in.AgentTurnTimeoutSeconds
+	}
+	if in.AgentCommandWaitSeconds != nil {
+		current.AgentCommandWaitSeconds = *in.AgentCommandWaitSeconds
+	}
+	if in.AgentScriptTimeoutSeconds != nil {
+		current.AgentScriptTimeoutSeconds = *in.AgentScriptTimeoutSeconds
+	}
+	if in.AgentToolResultMaxChars != nil {
+		current.AgentToolResultMaxChars = *in.AgentToolResultMaxChars
+	}
+	if in.HandoffTimeoutSeconds != nil {
+		current.HandoffTimeoutSeconds = *in.HandoffTimeoutSeconds
+	}
+	if in.HandoffTranscriptMaxChars != nil {
+		current.HandoffTranscriptMaxChars = *in.HandoffTranscriptMaxChars
+	}
+	if in.HandoffSummaryMaxChars != nil {
+		current.HandoffSummaryMaxChars = *in.HandoffSummaryMaxChars
+	}
+	if in.AIRequestTimeoutSeconds != nil {
+		current.AIRequestTimeoutSeconds = *in.AIRequestTimeoutSeconds
 	}
 
 	if in.ClearAPIKey {
@@ -291,7 +326,7 @@ func (a *API) generateAIFilter(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	ctx, cancel := context.WithTimeout(r.Context(), aiFilterTimeout)
+	ctx, cancel := context.WithTimeout(r.Context(), time.Duration(cfg.EffectiveAIRequestTimeoutSeconds())*time.Second)
 	defer cancel()
 	raw, err := ai.GenerateFilter(ctx, cfg, buildAIFilterPrompt(in))
 	if err != nil {
@@ -354,7 +389,7 @@ func (a *API) fixAIFilter(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	ctx, cancel := context.WithTimeout(r.Context(), aiFilterTimeout)
+	ctx, cancel := context.WithTimeout(r.Context(), time.Duration(cfg.EffectiveAIRequestTimeoutSeconds())*time.Second)
 	defer cancel()
 	raw, err := ai.GenerateFilter(ctx, cfg, buildAIFixMQLPrompt(in))
 	if err != nil {
@@ -418,27 +453,34 @@ func aiView(cfg config.AISettings) aiSettingsView {
 		handoffMode = "manual"
 	}
 	return aiSettingsView{
-		Provider:                cfg.Provider,
-		BaseURL:                 cfg.BaseURL,
-		Model:                   cfg.Model,
-		APIMode:                 cfg.APIMode,
-		ADKEndpoint:             cfg.ADKEndpoint,
-		ADKAppName:              cfg.ADKAppName,
-		ADKUserID:               cfg.ADKUserID,
-		SystemPrompt:            cfg.SystemPrompt,
-		ChatHistoryMode:         cfg.ChatHistoryMode,
-		AllowAgentJS:            cfg.AllowAgentJS,
-		AllowAgentScript:        cfg.AllowAgentScript,
-		HandoffMode:             handoffMode,
-		HandoffMessageThreshold: messageThreshold,
-		HandoffTokenThreshold:   tokenThreshold,
-		HandoffCharThreshold:    charThreshold,
-		HandoffPrompt:           cfg.HandoffPrompt,
-		AgentMaxSteps:           agentMaxSteps,
-		AgentTurnTimeoutSeconds: cfg.EffectiveAgentTurnTimeoutSeconds(),
-		AgentSupported:          cfg.Provider != "" && strings.ToLower(strings.TrimSpace(cfg.Provider)) != "adk",
-		HasAPIKey:               cfg.APIKey != "",
-		HasADKToken:             cfg.ADKToken != "",
+		Provider:                  cfg.Provider,
+		BaseURL:                   cfg.BaseURL,
+		Model:                     cfg.Model,
+		APIMode:                   cfg.APIMode,
+		ADKEndpoint:               cfg.ADKEndpoint,
+		ADKAppName:                cfg.ADKAppName,
+		ADKUserID:                 cfg.ADKUserID,
+		SystemPrompt:              cfg.SystemPrompt,
+		ChatHistoryMode:           cfg.ChatHistoryMode,
+		AllowAgentJS:              cfg.AllowAgentJS,
+		AllowAgentScript:          cfg.AllowAgentScript,
+		HandoffMode:               handoffMode,
+		HandoffMessageThreshold:   messageThreshold,
+		HandoffTokenThreshold:     tokenThreshold,
+		HandoffCharThreshold:      charThreshold,
+		HandoffPrompt:             cfg.HandoffPrompt,
+		AgentMaxSteps:             agentMaxSteps,
+		AgentTurnTimeoutSeconds:   cfg.EffectiveAgentTurnTimeoutSeconds(),
+		AgentCommandWaitSeconds:   cfg.EffectiveAgentCommandWaitSeconds(),
+		AgentScriptTimeoutSeconds: cfg.EffectiveAgentScriptTimeoutSeconds(),
+		AgentToolResultMaxChars:   cfg.EffectiveAgentToolResultMaxChars(),
+		HandoffTimeoutSeconds:     cfg.EffectiveHandoffTimeoutSeconds(),
+		HandoffTranscriptMaxChars: cfg.EffectiveHandoffTranscriptMaxChars(),
+		HandoffSummaryMaxChars:    cfg.EffectiveHandoffSummaryMaxChars(),
+		AIRequestTimeoutSeconds:   cfg.EffectiveAIRequestTimeoutSeconds(),
+		AgentSupported:            cfg.Provider != "" && strings.ToLower(strings.TrimSpace(cfg.Provider)) != "adk",
+		HasAPIKey:                 cfg.APIKey != "",
+		HasADKToken:               cfg.ADKToken != "",
 	}
 }
 
@@ -493,11 +535,32 @@ func normalizeAI(cfg config.AISettings) (config.AISettings, error) {
 	if cfg.AgentMaxSteps != nil && (*cfg.AgentMaxSteps < 0 || *cfg.AgentMaxSteps > config.MaxAgentMaxSteps) {
 		return config.AISettings{}, fmt.Errorf("agentMaxSteps must be between 0 and %d (0 means unlimited)", config.MaxAgentMaxSteps)
 	}
-	if cfg.AgentTurnTimeoutSeconds == 0 {
-		cfg.AgentTurnTimeoutSeconds = config.DefaultAgentTurnTimeoutSeconds
+	normalizeBounded := func(name string, value *int, def, min, max int) error {
+		if *value == 0 {
+			*value = def
+		}
+		if *value < min || *value > max {
+			return fmt.Errorf("%s must be between %d and %d", name, min, max)
+		}
+		return nil
 	}
-	if cfg.AgentTurnTimeoutSeconds < config.MinAgentTurnTimeoutSeconds || cfg.AgentTurnTimeoutSeconds > config.MaxAgentTurnTimeoutSeconds {
-		return config.AISettings{}, fmt.Errorf("agentTurnTimeoutSeconds must be between %d and %d", config.MinAgentTurnTimeoutSeconds, config.MaxAgentTurnTimeoutSeconds)
+	for _, item := range []struct {
+		name        string
+		value       *int
+		def, lo, hi int
+	}{
+		{"agentTurnTimeoutSeconds", &cfg.AgentTurnTimeoutSeconds, config.DefaultAgentTurnTimeoutSeconds, config.MinAgentTurnTimeoutSeconds, config.MaxAgentTurnTimeoutSeconds},
+		{"agentCommandWaitSeconds", &cfg.AgentCommandWaitSeconds, config.DefaultAgentCommandWaitSeconds, config.MinAgentCommandWaitSeconds, config.MaxAgentCommandWaitSeconds},
+		{"agentScriptTimeoutSeconds", &cfg.AgentScriptTimeoutSeconds, config.DefaultAgentScriptTimeoutSeconds, config.MinAgentScriptTimeoutSeconds, config.MaxAgentScriptTimeoutSeconds},
+		{"agentToolResultMaxChars", &cfg.AgentToolResultMaxChars, config.DefaultAgentToolResultMaxChars, config.MinAgentToolResultMaxChars, config.MaxAgentToolResultMaxChars},
+		{"handoffTimeoutSeconds", &cfg.HandoffTimeoutSeconds, config.DefaultHandoffTimeoutSeconds, config.MinHandoffTimeoutSeconds, config.MaxHandoffTimeoutSeconds},
+		{"handoffTranscriptMaxChars", &cfg.HandoffTranscriptMaxChars, config.DefaultHandoffTranscriptMaxChars, config.MinHandoffTranscriptMaxChars, config.MaxHandoffTranscriptMaxChars},
+		{"handoffSummaryMaxChars", &cfg.HandoffSummaryMaxChars, config.DefaultHandoffSummaryMaxChars, config.MinHandoffSummaryMaxChars, config.MaxHandoffSummaryMaxChars},
+		{"aiRequestTimeoutSeconds", &cfg.AIRequestTimeoutSeconds, config.DefaultAIRequestTimeoutSeconds, config.MinAIRequestTimeoutSeconds, config.MaxAIRequestTimeoutSeconds},
+	} {
+		if err := normalizeBounded(item.name, item.value, item.def, item.lo, item.hi); err != nil {
+			return config.AISettings{}, err
+		}
 	}
 
 	switch cfg.Provider {

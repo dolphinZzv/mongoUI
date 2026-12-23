@@ -59,11 +59,12 @@ type Options struct {
 	ClientCommandGuard func(command string, args map[string]any) error
 	// MidTurnHandoff optionally compacts history between tool steps when it
 	// grows too large. It returns compacted history, summary, fallback and ok.
-	MidTurnHandoff func(ctx context.Context, history []ai.ChatMessage) ([]ai.ChatMessage, string, bool, bool)
-	Emit           func(Event)
-	Chat           ChatFunc
-	MaxSteps       int
-	UnlimitedSteps bool
+	MidTurnHandoff     func(ctx context.Context, history []ai.ChatMessage) ([]ai.ChatMessage, string, bool, bool)
+	Emit               func(Event)
+	Chat               ChatFunc
+	MaxSteps           int
+	UnlimitedSteps     bool
+	MaxToolResultChars int
 }
 
 const (
@@ -165,6 +166,10 @@ func Run(ctx context.Context, opts Options) (string, []ai.ChatMessage, error) {
 	if maxSteps <= 0 && !opts.UnlimitedSteps {
 		maxSteps = defaultMaxSteps
 	}
+	resultLimit := opts.MaxToolResultChars
+	if resultLimit <= 0 {
+		resultLimit = maxToolResultChars
+	}
 	history := append([]ai.ChatMessage(nil), opts.History...)
 	toolDefs := make([]ai.ToolDefinition, 0, len(opts.Tools)+1)
 	toolByName := make(map[string]Tool, len(opts.Tools))
@@ -245,7 +250,7 @@ func Run(ctx context.Context, opts Options) (string, []ai.ChatMessage, error) {
 								Type:   "client_command_result",
 								ID:     call.ID,
 								OK:     true,
-								Result: truncateText(resultText, maxToolResultChars),
+								Result: truncateText(resultText, resultLimit),
 							})
 						}
 					}
@@ -263,7 +268,7 @@ func Run(ctx context.Context, opts Options) (string, []ai.ChatMessage, error) {
 				if toolErr != nil {
 					emit(opts, Event{Type: "tool_result", ID: call.ID, Name: call.Name, IsError: true, Result: toolErr.Error()})
 				} else {
-					emit(opts, Event{Type: "tool_result", ID: call.ID, Name: call.Name, Result: truncateText(resultText, maxToolResultChars)})
+					emit(opts, Event{Type: "tool_result", ID: call.ID, Name: call.Name, Result: truncateText(resultText, resultLimit)})
 					if proposal := extractProposal(resultText); proposal != nil {
 						emit(opts, Event{Type: "proposal", ID: call.ID, Proposal: proposal})
 					}
@@ -279,7 +284,7 @@ func Run(ctx context.Context, opts Options) (string, []ai.ChatMessage, error) {
 				Role:       "tool",
 				ToolCallID: call.ID,
 				Name:       call.Name,
-				Content:    truncateText(content, maxToolResultChars),
+				Content:    truncateText(content, resultLimit),
 			})
 		}
 		if opts.MidTurnHandoff != nil {

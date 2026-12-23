@@ -11,11 +11,10 @@ import (
 )
 
 const (
-	// Safety caps for the summarization prompt/summary itself; trigger
-	// thresholds are configured per account in AISettings.
-	handoffTranscriptMax     = 60_000
-	handoffSummaryMax        = 12_000
-	handoffToolResultPreview = 1_500
+	// Default fallbacks for direct callers; runtime uses AISettings limits.
+	defaultHandoffTranscriptMax = 60_000
+	defaultHandoffSummaryMax    = 12_000
+	handoffToolResultPreview    = 1_500
 )
 
 // EstimateTokens approximates the model token count of history. It is a
@@ -68,7 +67,10 @@ func ShouldHandoff(history []ai.ChatMessage, messageLimit, tokenLimit, charLimit
 	return false
 }
 
-func buildHandoffTranscript(history []ai.ChatMessage) string {
+func buildHandoffTranscript(history []ai.ChatMessage, maxChars int) string {
+	if maxChars <= 0 {
+		maxChars = defaultHandoffTranscriptMax
+	}
 	var b strings.Builder
 	for _, msg := range history {
 		role := strings.TrimSpace(msg.Role)
@@ -99,14 +101,14 @@ func buildHandoffTranscript(history []ai.ChatMessage) string {
 		}
 	}
 	full := strings.TrimSpace(b.String())
-	if len(full) <= handoffTranscriptMax {
+	if len(full) <= maxChars {
 		return full
 	}
 	// Keep both the earliest goal/context and the most recent work; drop the
 	// middle when the transcript is very large.
-	headLen := handoffTranscriptMax / 5
+	headLen := maxChars / 5
 	head := full[:headLen]
-	tail := full[len(full)-(handoffTranscriptMax-headLen):]
+	tail := full[len(full)-(maxChars-headLen):]
 	return head + "\n...[middle of transcript truncated]...\n" + tail
 }
 
@@ -274,7 +276,7 @@ func SummarizeHandoff(
 	if chat == nil {
 		chat = ai.ChatWithTools
 	}
-	transcript := buildHandoffTranscript(history)
+	transcript := buildHandoffTranscript(history, cfg.EffectiveHandoffTranscriptMaxChars())
 	system := buildHandoffSystemPrompt(context, customPrompt, cfg.HandoffPrompt)
 	response, err := chat(ctx, cfg, system, []ai.ChatMessage{
 		{Role: "user", Content: transcript + "\n\nWrite the handoff brief now."},
@@ -283,8 +285,9 @@ func SummarizeHandoff(
 		return FallbackHandoffSummary(history), true
 	}
 	summary := strings.TrimSpace(response.Content)
-	if len(summary) > handoffSummaryMax {
-		summary = truncateText(summary, handoffSummaryMax)
+	summaryMax := cfg.EffectiveHandoffSummaryMaxChars()
+	if len(summary) > summaryMax {
+		summary = truncateText(summary, summaryMax)
 	}
 	return summary, false
 }

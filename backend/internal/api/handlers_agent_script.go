@@ -14,10 +14,7 @@ import (
 	"mongoui/internal/mongoscript"
 )
 
-const (
-	agentScriptMaxBytes = 64 << 10
-	agentScriptTimeout  = 60 * time.Second
-)
+const agentScriptMaxBytes = 64 << 10
 
 func agentConnectionAllowed(access mcp.AgentAccess, id string) bool {
 	if len(access.Connections) == 0 {
@@ -80,7 +77,10 @@ func (a *API) recordAgentScriptAudit(access mcp.AgentAccess, connectionID, datab
 // only when the account explicitly enables the dangerous direct-script setting.
 // It reuses the script console parser/runner and enforces the same connection,
 // read-only, role and PAT-scope checks before executing anything.
-func (a *API) agentScriptTool(access mcp.AgentAccess) agent.Tool {
+func (a *API) agentScriptTool(access mcp.AgentAccess, timeout time.Duration) agent.Tool {
+	if timeout <= 0 {
+		timeout = 60 * time.Second
+	}
 	return agent.Tool{
 		Name: "mongoui_run_script",
 		Description: "Execute a mongosh-style MongoDB JavaScript script directly against a database. " +
@@ -155,7 +155,7 @@ func (a *API) agentScriptTool(access mcp.AgentAccess) agent.Tool {
 			if limit > maxLimit {
 				limit = maxLimit
 			}
-			execCtx, cancel := context.WithTimeout(ctx, agentScriptTimeout)
+			execCtx, cancel := context.WithTimeout(ctx, timeout)
 			defer cancel()
 			payload, err := executeScriptStatements(execCtx, client, database, stmts, limit)
 			if err != nil {

@@ -48,9 +48,22 @@ func TestAISettingsEndpoints(t *testing.T) {
 	if data["agentTurnTimeoutSeconds"] != float64(config.DefaultAgentTurnTimeoutSeconds) {
 		t.Fatalf("unexpected default agentTurnTimeoutSeconds: %#v", data)
 	}
+	for key, want := range map[string]int{
+		"agentCommandWaitSeconds":   config.DefaultAgentCommandWaitSeconds,
+		"agentScriptTimeoutSeconds": config.DefaultAgentScriptTimeoutSeconds,
+		"agentToolResultMaxChars":   config.DefaultAgentToolResultMaxChars,
+		"handoffTimeoutSeconds":     config.DefaultHandoffTimeoutSeconds,
+		"handoffTranscriptMaxChars": config.DefaultHandoffTranscriptMaxChars,
+		"handoffSummaryMaxChars":    config.DefaultHandoffSummaryMaxChars,
+		"aiRequestTimeoutSeconds":   config.DefaultAIRequestTimeoutSeconds,
+	} {
+		if data[key] != float64(want) {
+			t.Fatalf("unexpected default %s: %#v (want %d)", key, data[key], want)
+		}
+	}
 
 	status, env = doJSON(t, handler, http.MethodPut, "/api/ai",
-		`{"provider":"openai","baseURL":"https://api.openai.com/v1","model":"gpt-4o-mini","apiKey":"secret-key","systemPrompt":"Always answer in Chinese","chatHistoryMode":"server","allowAgentJS":true,"allowAgentScript":true,"handoffMode":"manual","handoffMessageThreshold":12,"handoffTokenThreshold":9000,"handoffCharThreshold":25000,"handoffPrompt":"Keep pending proposal IDs and next steps","agentMaxSteps":24,"agentTurnTimeoutSeconds":240}`)
+		`{"provider":"openai","baseURL":"https://api.openai.com/v1","model":"gpt-4o-mini","apiKey":"secret-key","systemPrompt":"Always answer in Chinese","chatHistoryMode":"server","allowAgentJS":true,"allowAgentScript":true,"handoffMode":"manual","handoffMessageThreshold":12,"handoffTokenThreshold":9000,"handoffCharThreshold":25000,"handoffPrompt":"Keep pending proposal IDs and next steps","agentMaxSteps":24,"agentTurnTimeoutSeconds":240,"agentCommandWaitSeconds":33,"agentScriptTimeoutSeconds":77,"agentToolResultMaxChars":18000,"handoffTimeoutSeconds":45,"handoffTranscriptMaxChars":70000,"handoffSummaryMaxChars":15000,"aiRequestTimeoutSeconds":120}`)
 	if status != http.StatusOK {
 		t.Fatalf("PUT /api/ai status = %d body %#v", status, env)
 	}
@@ -92,6 +105,19 @@ func TestAISettingsEndpoints(t *testing.T) {
 	if cfg.AgentTurnTimeoutSeconds != 240 || data["agentTurnTimeoutSeconds"] != float64(240) {
 		t.Fatalf("agentTurnTimeoutSeconds not stored/returned: cfg=%#v data=%#v", cfg, data)
 	}
+	for key, want := range map[string]int{
+		"agentCommandWaitSeconds":   33,
+		"agentScriptTimeoutSeconds": 77,
+		"agentToolResultMaxChars":   18000,
+		"handoffTimeoutSeconds":     45,
+		"handoffTranscriptMaxChars": 70000,
+		"handoffSummaryMaxChars":    15000,
+		"aiRequestTimeoutSeconds":   120,
+	} {
+		if data[key] != float64(want) {
+			t.Fatalf("%s not stored/returned: %#v (want %d)", key, data[key], want)
+		}
+	}
 
 	status, env = doJSON(t, handler, http.MethodPut, "/api/ai",
 		`{"provider":"openai","baseURL":"https://api.openai.com/v1","model":"gpt-4o-mini","apiMode":"responses"}`)
@@ -114,7 +140,7 @@ func TestAISettingsEndpoints(t *testing.T) {
 	if !cfg.AllowAgentJS || !cfg.AllowAgentScript {
 		t.Fatalf("omitted allow flags should preserve existing values: %#v", cfg)
 	}
-	if cfg.HandoffMode != "manual" || cfg.HandoffMessageThreshold != 12 || cfg.HandoffTokenThreshold != 9000 || cfg.HandoffCharThreshold != 25000 || cfg.HandoffPrompt != "Keep pending proposal IDs and next steps" || cfg.AgentMaxSteps == nil || *cfg.AgentMaxSteps != 24 || cfg.AgentTurnTimeoutSeconds != 240 {
+	if cfg.HandoffMode != "manual" || cfg.HandoffMessageThreshold != 12 || cfg.HandoffTokenThreshold != 9000 || cfg.HandoffCharThreshold != 25000 || cfg.HandoffPrompt != "Keep pending proposal IDs and next steps" || cfg.AgentMaxSteps == nil || *cfg.AgentMaxSteps != 24 || cfg.AgentTurnTimeoutSeconds != 240 || cfg.AgentCommandWaitSeconds != 33 || cfg.AgentScriptTimeoutSeconds != 77 || cfg.AgentToolResultMaxChars != 18000 || cfg.HandoffTimeoutSeconds != 45 || cfg.HandoffTranscriptMaxChars != 70000 || cfg.HandoffSummaryMaxChars != 15000 || cfg.AIRequestTimeoutSeconds != 120 {
 		t.Fatalf("omitted handoff settings should preserve existing values: %#v", cfg)
 	}
 
@@ -273,6 +299,13 @@ func TestAISettingsHandoffValidation(t *testing.T) {
 		base + `,"agentMaxSteps":101}`,
 		base + `,"agentTurnTimeoutSeconds":5}`,
 		base + `,"agentTurnTimeoutSeconds":3601}`,
+		base + `,"agentCommandWaitSeconds":1}`,
+		base + `,"agentScriptTimeoutSeconds":1}`,
+		base + `,"agentToolResultMaxChars":100}`,
+		base + `,"handoffTimeoutSeconds":1}`,
+		base + `,"handoffTranscriptMaxChars":100}`,
+		base + `,"handoffSummaryMaxChars":100}`,
+		base + `,"aiRequestTimeoutSeconds":1}`,
 	} {
 		status, _ := doJSON(t, handler, http.MethodPut, "/api/ai", body)
 		if status != http.StatusBadRequest {
@@ -293,5 +326,18 @@ func TestAISettingsHandoffValidation(t *testing.T) {
 	}
 	if data["agentTurnTimeoutSeconds"] != float64(config.DefaultAgentTurnTimeoutSeconds) {
 		t.Fatalf("agentTurnTimeoutSeconds=0 should normalize to default: %#v", data)
+	}
+	for key, want := range map[string]int{
+		"agentCommandWaitSeconds":   config.DefaultAgentCommandWaitSeconds,
+		"agentScriptTimeoutSeconds": config.DefaultAgentScriptTimeoutSeconds,
+		"agentToolResultMaxChars":   config.DefaultAgentToolResultMaxChars,
+		"handoffTimeoutSeconds":     config.DefaultHandoffTimeoutSeconds,
+		"handoffTranscriptMaxChars": config.DefaultHandoffTranscriptMaxChars,
+		"handoffSummaryMaxChars":    config.DefaultHandoffSummaryMaxChars,
+		"aiRequestTimeoutSeconds":   config.DefaultAIRequestTimeoutSeconds,
+	} {
+		if data[key] != float64(want) {
+			t.Fatalf("%s=0 should normalize to default: %#v", key, data[key])
+		}
 	}
 }

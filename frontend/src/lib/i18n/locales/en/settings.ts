@@ -348,6 +348,15 @@ const dict: Record<string, string> = {
   "ai.agentMaxStepsHint": "Maximum tool calls the assistant may execute in one turn (1–100). Set 0 for unlimited (still bounded by the turn timeout). When reached, it returns a continuation prompt instead of failing.",
   "ai.agentTurnTimeoutSeconds": "Turn timeout (seconds)",
   "ai.agentTurnTimeoutSecondsHint": "Maximum duration of one assistant turn (10–3600 seconds, default 180). The turn is cancelled when the timeout is reached.",
+  "ai.limitsTitle": "Tool & timeout limits",
+  "ai.limitsHint": "agentMaxSteps=0 means unlimited; leave other fields empty or 0 to use defaults.",
+  "ai.agentCommandWaitSeconds": "UI command wait (seconds)",
+  "ai.aiRequestTimeoutSeconds": "AI request timeout (seconds)",
+  "ai.agentScriptTimeoutSeconds": "Script timeout (seconds)",
+  "ai.agentToolResultMaxChars": "Tool result max chars",
+  "ai.handoffTimeoutSeconds": "Handoff timeout (seconds)",
+  "ai.handoffTranscriptMaxChars": "Handoff transcript max chars",
+  "ai.handoffSummaryMaxChars": "Handoff summary max chars",
 }
 
 export default dict

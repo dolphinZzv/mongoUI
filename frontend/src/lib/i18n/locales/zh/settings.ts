@@ -345,6 +345,15 @@ const dict: Record<string, string> = {
   "ai.agentMaxStepsHint": "AI 在一轮对话中最多执行的工具调用次数（1–100），0 表示不限制（仍受单轮超时限制）。达到上限后会提示回复“继续”而不是直接报错。",
   "ai.agentTurnTimeoutSeconds": "单轮超时时间（秒）",
   "ai.agentTurnTimeoutSecondsHint": "AI 单轮对话的总超时时间（10–3600 秒，默认 180）。达到超时时间后会取消本轮请求。",
+  "ai.limitsTitle": "工具与超时限制",
+  "ai.limitsHint": "单轮最大工具调用次数为 0 表示不限制；其余字段留空或 0 使用默认值。",
+  "ai.agentCommandWaitSeconds": "UI 命令等待（秒）",
+  "ai.aiRequestTimeoutSeconds": "AI 请求超时（秒）",
+  "ai.agentScriptTimeoutSeconds": "脚本执行超时（秒）",
+  "ai.agentToolResultMaxChars": "工具结果最大字符",
+  "ai.handoffTimeoutSeconds": "交接超时（秒）",
+  "ai.handoffTranscriptMaxChars": "交接输入上限（字符）",
+  "ai.handoffSummaryMaxChars": "交接摘要上限（字符）",
 }
 
 export default dict

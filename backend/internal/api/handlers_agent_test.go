@@ -526,7 +526,7 @@ func TestAgentScriptToolRejectsReadOnlyWrite(t *testing.T) {
 	if len(conns) != 1 {
 		t.Fatalf("connections = %d", len(conns))
 	}
-	tool := api.agentScriptTool(access)
+	tool := api.agentScriptTool(access, 0)
 	_, err = tool.Run(req.Context(), map[string]any{
 		"connectionId": conns[0].ID,
 		"database":     "db",
@@ -811,7 +811,7 @@ func TestAgentScriptToolAuditsFailedReadScripts(t *testing.T) {
 	api := New(store, mongoclient.NewManager(), true, "test", nil, nil, settings)
 	req := httptest.NewRequest(http.MethodPost, "/api/ai/agent/chat", nil)
 	access := api.agentAccess(req)
-	tool := api.agentScriptTool(access)
+	tool := api.agentScriptTool(access, 0)
 	if _, err := tool.Run(req.Context(), map[string]any{
 		"connectionId": conn.ID,
 		"database":     "db",

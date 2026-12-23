@@ -56,7 +56,7 @@ func TestHandoffMessagesAndTranscript(t *testing.T) {
 		{Role: "assistant", ToolCalls: []ai.ToolCall{{ID: "1", Name: "mongoui_find", Arguments: `{"limit":5}`}}},
 		{Role: "tool", Name: "mongoui_find", ToolCallID: "1", Content: `{"documents":[]}`},
 	}
-	transcript := buildHandoffTranscript(history)
+	transcript := buildHandoffTranscript(history, 0)
 	for _, want := range []string{"find active users", "mongoui_find", `{"limit":5}`, "documents"} {
 		if !strings.Contains(transcript, want) {
 			t.Fatalf("transcript missing %q: %s", want, transcript)
@@ -80,8 +80,8 @@ func TestBuildHandoffTranscriptTruncatesHugeHistory(t *testing.T) {
 	for i := 0; i < 20; i++ {
 		history = append(history, ai.ChatMessage{Role: "user", Content: strings.Repeat("a", 5000)})
 	}
-	transcript := buildHandoffTranscript(history)
-	if len(transcript) > handoffTranscriptMax+100 {
+	transcript := buildHandoffTranscript(history, 0)
+	if len(transcript) > config.DefaultHandoffTranscriptMaxChars+100 {
 		t.Fatalf("transcript too long: %d", len(transcript))
 	}
 	if !strings.Contains(transcript, "middle of transcript truncated") {

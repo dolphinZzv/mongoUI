@@ -401,6 +401,13 @@ export interface AISettings {
   handoffPrompt: string
   agentMaxSteps: number
   agentTurnTimeoutSeconds: number
+  agentCommandWaitSeconds: number
+  agentScriptTimeoutSeconds: number
+  agentToolResultMaxChars: number
+  handoffTimeoutSeconds: number
+  handoffTranscriptMaxChars: number
+  handoffSummaryMaxChars: number
+  aiRequestTimeoutSeconds: number
   agentSupported: boolean
   hasAPIKey: boolean
   hasADKToken: boolean
@@ -429,6 +436,13 @@ export interface AISettingsInput {
   handoffPrompt?: string
   agentMaxSteps?: number
   agentTurnTimeoutSeconds?: number
+  agentCommandWaitSeconds?: number
+  agentScriptTimeoutSeconds?: number
+  agentToolResultMaxChars?: number
+  handoffTimeoutSeconds?: number
+  handoffTranscriptMaxChars?: number
+  handoffSummaryMaxChars?: number
+  aiRequestTimeoutSeconds?: number
 }
 
 export interface AgentConversationSummary {

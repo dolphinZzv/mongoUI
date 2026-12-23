@@ -21,10 +21,7 @@ import (
 )
 
 const (
-	agentMaxMessage     = 4000
-	agentCommandWait    = 45 * time.Second
-	agentHandoffTimeout = 60 * time.Second
-	agentHistoryWindow  = 48
+	agentMaxMessage = 4000
 )
 
 type agentChatInput struct {
@@ -115,7 +112,7 @@ func (a *API) agentTools(r *http.Request, cfg config.AISettings) ([]agent.Tool, 
 		})
 	}
 	if cfg.AllowAgentScript {
-		tools = append(tools, a.agentScriptTool(access))
+		tools = append(tools, a.agentScriptTool(access, time.Duration(cfg.EffectiveAgentScriptTimeoutSeconds())*time.Second))
 	}
 	return tools, nil
 }
@@ -340,7 +337,10 @@ func (a *API) agentChat(w http.ResponseWriter, r *http.Request) {
 	}
 	if autoHandoff && agent.ShouldHandoff(history, handoffMessages, handoffTokens, handoffChars) {
 		writeAgentEvent(w, flusher, agent.Event{Type: "status", Status: "handoff"})
-		summaryCtx, summaryCancel := context.WithTimeout(ctx, agentHandoffTimeout)
+		summaryCtx, summaryCancel := context.WithTimeout(
+			ctx,
+			time.Duration(cfg.EffectiveHandoffTimeoutSeconds())*time.Second,
+		)
 		summary, fallback := agent.SummarizeHandoff(summaryCtx, cfg, history, in.Context, cfg.SystemPrompt, nil)
 		summaryCancel()
 		compacted := agent.HandoffMessages(summary)
@@ -372,7 +372,10 @@ func (a *API) agentChat(w http.ResponseWriter, r *http.Request) {
 		}
 		ch := a.agentManager.RegisterCommand(session.ID, id)
 		defer a.agentManager.CancelCommand(session.ID, id)
-		waitCtx, waitCancel := context.WithTimeout(ctx, agentCommandWait)
+		waitCtx, waitCancel := context.WithTimeout(
+			ctx,
+			time.Duration(cfg.EffectiveAgentCommandWaitSeconds())*time.Second,
+		)
 		defer waitCancel()
 		select {
 		case <-waitCtx.Done():
@@ -395,7 +398,10 @@ func (a *API) agentChat(w http.ResponseWriter, r *http.Request) {
 		if !autoHandoff || !agent.ShouldHandoff(history, handoffMessages, handoffTokens, handoffChars) {
 			return nil, "", false, false
 		}
-		summaryCtx, summaryCancel := context.WithTimeout(ctx, agentHandoffTimeout)
+		summaryCtx, summaryCancel := context.WithTimeout(
+			ctx,
+			time.Duration(cfg.EffectiveHandoffTimeoutSeconds())*time.Second,
+		)
 		defer summaryCancel()
 		summary, fallback := agent.SummarizeHandoff(summaryCtx, cfg, history, in.Context, cfg.SystemPrompt, nil)
 		return agent.HandoffMessages(summary), summary, fallback, true
@@ -477,7 +483,10 @@ func (a *API) agentHandoff(w http.ResponseWriter, r *http.Request) {
 		badRequest(w, errors.New("conversation has no history to hand off"))
 		return
 	}
-	ctx, cancel := context.WithTimeout(r.Context(), agentHandoffTimeout)
+	ctx, cancel := context.WithTimeout(
+		r.Context(),
+		time.Duration(cfg.EffectiveHandoffTimeoutSeconds())*time.Second,
+	)
 	defer cancel()
 	summary, fallback := agent.SummarizeHandoff(ctx, cfg, history, session.Context(), cfg.SystemPrompt, nil)
 	compacted := agent.HandoffMessages(summary)

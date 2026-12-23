@@ -54,6 +54,13 @@ interface AIFormState {
   handoffPrompt: string
   agentMaxSteps: number
   agentTurnTimeoutSeconds: number
+  agentCommandWaitSeconds: number
+  agentScriptTimeoutSeconds: number
+  agentToolResultMaxChars: number
+  handoffTimeoutSeconds: number
+  handoffTranscriptMaxChars: number
+  handoffSummaryMaxChars: number
+  aiRequestTimeoutSeconds: number
 }
 
 const EMPTY_FORM: AIFormState = {
@@ -75,6 +82,13 @@ const EMPTY_FORM: AIFormState = {
   handoffPrompt: "",
   agentMaxSteps: 12,
   agentTurnTimeoutSeconds: 180,
+  agentCommandWaitSeconds: 45,
+  agentScriptTimeoutSeconds: 60,
+  agentToolResultMaxChars: 24000,
+  handoffTimeoutSeconds: 60,
+  handoffTranscriptMaxChars: 60000,
+  handoffSummaryMaxChars: 12000,
+  aiRequestTimeoutSeconds: 90,
 }
 
 function formFromSettings(settings: AISettings): AIFormState {
@@ -97,6 +111,13 @@ function formFromSettings(settings: AISettings): AIFormState {
     handoffPrompt: settings.handoffPrompt ?? "",
     agentMaxSteps: settings.agentMaxSteps ?? 12,
     agentTurnTimeoutSeconds: settings.agentTurnTimeoutSeconds || 180,
+    agentCommandWaitSeconds: settings.agentCommandWaitSeconds || 45,
+    agentScriptTimeoutSeconds: settings.agentScriptTimeoutSeconds || 60,
+    agentToolResultMaxChars: settings.agentToolResultMaxChars || 24000,
+    handoffTimeoutSeconds: settings.handoffTimeoutSeconds || 60,
+    handoffTranscriptMaxChars: settings.handoffTranscriptMaxChars || 60000,
+    handoffSummaryMaxChars: settings.handoffSummaryMaxChars || 12000,
+    aiRequestTimeoutSeconds: settings.aiRequestTimeoutSeconds || 90,
   }
 }
 
@@ -160,6 +181,13 @@ export function AISettingsPanel() {
     handoffPrompt: form.handoffPrompt,
     agentMaxSteps: form.agentMaxSteps,
     agentTurnTimeoutSeconds: form.agentTurnTimeoutSeconds,
+    agentCommandWaitSeconds: form.agentCommandWaitSeconds,
+    agentScriptTimeoutSeconds: form.agentScriptTimeoutSeconds,
+    agentToolResultMaxChars: form.agentToolResultMaxChars,
+    handoffTimeoutSeconds: form.handoffTimeoutSeconds,
+    handoffTranscriptMaxChars: form.handoffTranscriptMaxChars,
+    handoffSummaryMaxChars: form.handoffSummaryMaxChars,
+    aiRequestTimeoutSeconds: form.aiRequestTimeoutSeconds,
   })
 
   const test = async () => {
@@ -500,44 +528,42 @@ export function AISettingsPanel() {
             </div>
           </div>
 
-          <div className="grid gap-1.5 rounded-lg border p-3">
-            <Label htmlFor="ai-agent-max-steps">{t("ai.agentMaxSteps")}</Label>
-            <Input
-              id="ai-agent-max-steps"
-              type="number"
-              min={0}
-              max={100}
-              value={form.agentMaxSteps}
-              onChange={(event) =>
-                setForm((prev) => ({
-                  ...prev,
-                  agentMaxSteps: event.target.value === "" ? 0 : Number(event.target.value),
-                }))
-              }
-              className="w-32"
-            />
-            <p className="text-muted-foreground text-xs">{t("ai.agentMaxStepsHint")}</p>
-          </div>
-
-          <div className="grid gap-1.5 rounded-lg border p-3">
-            <Label htmlFor="ai-agent-turn-timeout">{t("ai.agentTurnTimeoutSeconds")}</Label>
-            <Input
-              id="ai-agent-turn-timeout"
-              type="number"
-              min={10}
-              max={3600}
-              step={10}
-              value={form.agentTurnTimeoutSeconds}
-              onChange={(event) =>
-                setForm((prev) => ({
-                  ...prev,
-                  agentTurnTimeoutSeconds:
-                    event.target.value === "" ? 0 : Number(event.target.value),
-                }))
-              }
-              className="w-32"
-            />
-            <p className="text-muted-foreground text-xs">{t("ai.agentTurnTimeoutSecondsHint")}</p>
+          <div className="grid gap-3 rounded-lg border p-3">
+            <div className="space-y-1">
+              <Label>{t("ai.limitsTitle")}</Label>
+              <p className="text-muted-foreground text-xs">{t("ai.limitsHint")}</p>
+            </div>
+            <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+              {[
+                { key: "agentMaxSteps", label: t("ai.agentMaxSteps"), min: 0, max: 100, step: 1 },
+                { key: "agentTurnTimeoutSeconds", label: t("ai.agentTurnTimeoutSeconds"), min: 10, max: 3600, step: 10 },
+                { key: "agentCommandWaitSeconds", label: t("ai.agentCommandWaitSeconds"), min: 5, max: 300, step: 5 },
+                { key: "aiRequestTimeoutSeconds", label: t("ai.aiRequestTimeoutSeconds"), min: 10, max: 600, step: 10 },
+                { key: "agentScriptTimeoutSeconds", label: t("ai.agentScriptTimeoutSeconds"), min: 5, max: 3600, step: 10 },
+                { key: "agentToolResultMaxChars", label: t("ai.agentToolResultMaxChars"), min: 1000, max: 200000, step: 1000 },
+                { key: "handoffTimeoutSeconds", label: t("ai.handoffTimeoutSeconds"), min: 10, max: 3600, step: 10 },
+                { key: "handoffTranscriptMaxChars", label: t("ai.handoffTranscriptMaxChars"), min: 2000, max: 500000, step: 1000 },
+                { key: "handoffSummaryMaxChars", label: t("ai.handoffSummaryMaxChars"), min: 500, max: 100000, step: 500 },
+              ].map((field) => (
+                <div key={field.key} className="grid gap-1.5">
+                  <Label htmlFor={`ai-${field.key}`}>{field.label}</Label>
+                  <Input
+                    id={`ai-${field.key}`}
+                    type="number"
+                    min={field.min}
+                    max={field.max}
+                    step={field.step}
+                    value={form[field.key as keyof typeof form] as number}
+                    onChange={(event) =>
+                      setForm((prev) => ({
+                        ...prev,
+                        [field.key]: event.target.value === "" ? 0 : Number(event.target.value),
+                      }))
+                    }
+                  />
+                </div>
+              ))}
+            </div>
           </div>
 
           <div className="grid gap-2 rounded-lg border p-3">

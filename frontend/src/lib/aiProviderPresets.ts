@@ -125,11 +125,11 @@ export const AI_PROVIDER_PRESETS: AIProviderPreset[] = [
     model: "step-2-16k",
   },
   {
-    id: "siliconflow-openai",
-    label: "硅基流动 SiliconFlow（OpenAI）",
+    id: "sensenova-openai",
+    label: "商汤日日新 SenseNova（OpenAI）",
     provider: "openai",
-    baseURL: "https://api.siliconflow.cn/v1",
-    model: "deepseek-ai/DeepSeek-V3",
+    baseURL: "https://api.sensenova.cn/compatible-mode/v1",
+    model: "",
   },
   {
     id: "mimo-openai",

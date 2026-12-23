@@ -125,13 +125,6 @@ export const AI_PROVIDER_PRESETS: AIProviderPreset[] = [
     model: "step-2-16k",
   },
   {
-    id: "sensenova-openai",
-    label: "商汤日日新 SenseNova（OpenAI）",
-    provider: "openai",
-    baseURL: "https://api.sensenova.cn/compatible-mode/v1",
-    model: "",
-  },
-  {
     id: "mimo-openai",
     label: "小米 MiMo（OpenAI）",
     provider: "openai",

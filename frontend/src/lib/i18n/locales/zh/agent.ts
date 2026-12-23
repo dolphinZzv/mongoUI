@@ -73,7 +73,7 @@ const dict: Record<string, string> = {
   "ai.desc": "配置用于自然语言生成过滤条件的模型。配置与 API Key 按账号保存并加密存储，不会返回给浏览器。",
   "ai.providerPreset": "国内常用提供商预设",
   "ai.providerPreset.custom": "自定义 / 不套用预设",
-  "ai.providerPresetHint": "内置 20 个国内常用提供商接入预设（非官方排名）。选择后自动填入协议、Base URL 和建议模型，仍可手动修改；建议点击「获取模型」确认当前可用模型。",
+  "ai.providerPresetHint": "内置常用国内提供商接入预设（非官方排名）。选择后自动填入协议、Base URL 和建议模型，仍可手动修改；建议点击「获取模型」确认当前可用模型。",
   "ai.provider": "提供商",
   "ai.provider.openai": "OpenAI 兼容",
   "ai.provider.gemini": "Google Gemini",

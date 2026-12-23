@@ -46,10 +46,10 @@ func anthropicEndpoint(base string) string {
 }
 
 func anthropicHeaders(cfg config.AISettings) map[string]string {
-	return map[string]string{
+	return withOpenCodeHeaders(cfg, map[string]string{
 		"x-api-key":         strings.TrimSpace(cfg.APIKey),
 		"anthropic-version": anthropicVersion,
-	}
+	})
 }
 
 func anthropicToolInput(raw string) map[string]any {

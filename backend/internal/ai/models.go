@@ -48,6 +48,8 @@ func ListModels(ctx context.Context, cfg config.AISettings) ([]ModelInfo, error)
 		return listGeminiModels(ctx, cfg)
 	case "anthropic":
 		return listAnthropicModels(ctx, cfg)
+	case "opencode":
+		return listOpenAIModels(ctx, cfg)
 	case "adk":
 		return nil, errors.New("Google ADK does not expose a model list; configure the model in your ADK server")
 	case "":
@@ -68,9 +70,7 @@ func listOpenAIModels(ctx context.Context, cfg config.AISettings) ([]ModelInfo, 
 			Name string `json:"name"`
 		} `json:"data"`
 	}
-	if err := getJSON(ctx, base+"/models", map[string]string{
-		"Authorization": "Bearer " + strings.TrimSpace(cfg.APIKey),
-	}, &out); err != nil {
+	if err := getJSON(ctx, base+"/models", openAIHeaders(cfg), &out); err != nil {
 		return nil, err
 	}
 	models := make([]ModelInfo, 0, len(out.Data))

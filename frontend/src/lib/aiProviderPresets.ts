@@ -3,7 +3,7 @@ import type { AIProvider } from "@/lib/types"
 export interface AIProviderPreset {
   id: string
   label: string
-  provider: Extract<AIProvider, "openai" | "anthropic">
+  provider: Extract<AIProvider, "openai" | "anthropic" | "opencode">
   baseURL: string
   model: string
 }
@@ -11,7 +11,29 @@ export interface AIProviderPreset {
 // Common mainland-China providers and compatible endpoints. This is a curated
 // convenience list, not an official ranking; endpoints and model names remain
 // editable and can be refreshed with the Load models button.
+export function newOpenCodeSessionId(): string {
+  const random =
+    typeof crypto !== "undefined" && typeof crypto.randomUUID === "function"
+      ? crypto.randomUUID()
+      : `${Date.now()}-${Math.random().toString(36).slice(2)}`
+  return `ses_${random.replace(/-/g, "")}`
+}
+
 export const AI_PROVIDER_PRESETS: AIProviderPreset[] = [
+  {
+    id: "opencode-openai",
+    label: "OpenCode（OpenAI 兼容）",
+    provider: "opencode",
+    baseURL: "https://opencode.ai/inference/openai/v1",
+    model: "big-pickle",
+  },
+  {
+    id: "opencode-anthropic",
+    label: "OpenCode（Anthropic 兼容）",
+    provider: "anthropic",
+    baseURL: "https://opencode.ai/inference/anthropic/v1",
+    model: "big-pickle",
+  },
   {
     id: "deepseek-openai",
     label: "DeepSeek 深度求索（OpenAI）",

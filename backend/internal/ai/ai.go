@@ -123,6 +123,8 @@ func GenerateFilter(ctx context.Context, cfg config.AISettings, prompt string) (
 		return generateGemini(ctx, cfg, prompt)
 	case "anthropic":
 		return generateAnthropic(ctx, cfg, prompt)
+	case "opencode":
+		return generateOpenAI(ctx, cfg, prompt)
 	case "adk":
 		return generateADK(ctx, cfg, prompt)
 	case "":
@@ -137,14 +139,7 @@ func generateOpenAI(ctx context.Context, cfg config.AISettings, prompt string) (
 		return generateOpenAIResponses(ctx, cfg, prompt)
 	}
 
-	base := strings.TrimRight(strings.TrimSpace(cfg.BaseURL), "/")
-	if base == "" {
-		base = defaultOpenAIBaseURL
-	}
-	model := strings.TrimSpace(cfg.Model)
-	if model == "" {
-		model = defaultOpenAIModel
-	}
+	base, model := openAIBase(cfg)
 	if strings.TrimSpace(cfg.APIKey) == "" {
 		return "", errors.New("OpenAI API key is not configured")
 	}
@@ -164,9 +159,7 @@ func generateOpenAI(ctx context.Context, cfg config.AISettings, prompt string) (
 			} `json:"message"`
 		} `json:"choices"`
 	}
-	if err := postJSON(ctx, base+"/chat/completions", map[string]string{
-		"Authorization": "Bearer " + strings.TrimSpace(cfg.APIKey),
-	}, body, &out); err != nil {
+	if err := postJSON(ctx, base+"/chat/completions", openAIHeaders(cfg), body, &out); err != nil {
 		return "", err
 	}
 	if len(out.Choices) == 0 {
@@ -176,14 +169,7 @@ func generateOpenAI(ctx context.Context, cfg config.AISettings, prompt string) (
 }
 
 func generateOpenAIResponses(ctx context.Context, cfg config.AISettings, prompt string) (string, error) {
-	base := strings.TrimRight(strings.TrimSpace(cfg.BaseURL), "/")
-	if base == "" {
-		base = defaultOpenAIBaseURL
-	}
-	model := strings.TrimSpace(cfg.Model)
-	if model == "" {
-		model = defaultOpenAIModel
-	}
+	base, model := openAIBase(cfg)
 	if strings.TrimSpace(cfg.APIKey) == "" {
 		return "", errors.New("OpenAI API key is not configured")
 	}
@@ -204,9 +190,7 @@ func generateOpenAIResponses(ctx context.Context, cfg config.AISettings, prompt 
 			} `json:"content"`
 		} `json:"output"`
 	}
-	if err := postJSON(ctx, base+"/responses", map[string]string{
-		"Authorization": "Bearer " + strings.TrimSpace(cfg.APIKey),
-	}, body, &out); err != nil {
+	if err := postJSON(ctx, base+"/responses", openAIHeaders(cfg), body, &out); err != nil {
 		return "", err
 	}
 	if strings.TrimSpace(out.OutputText) != "" {

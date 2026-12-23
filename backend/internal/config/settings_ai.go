@@ -60,7 +60,7 @@ func aiUserKey(userID string) string {
 // generation. Settings are stored per account; APIKey and ADKToken are
 // encrypted at rest by Settings.
 type AISettings struct {
-	Provider                  string `json:"provider"` // openai | gemini | anthropic | adk
+	Provider                  string `json:"provider"` // openai | gemini | anthropic | opencode | adk
 	BaseURL                   string `json:"baseURL"`
 	Model                     string `json:"model"`
 	APIMode                   string `json:"apiMode"` // chat | responses (OpenAI only)
@@ -69,6 +69,7 @@ type AISettings struct {
 	ADKAppName                string `json:"adkAppName"`
 	ADKUserID                 string `json:"adkUserID"`
 	ADKToken                  string `json:"adkToken"`
+	OpenCodeSessionID         string `json:"openCodeSessionID,omitempty"`
 	SystemPrompt              string `json:"systemPrompt,omitempty"`
 	ChatHistoryMode           string `json:"chatHistoryMode,omitempty"`
 	AllowAgentJS              bool   `json:"allowAgentJS,omitempty"`

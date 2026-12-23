@@ -27,7 +27,7 @@ import {
 import { Switch } from "@/components/ui/switch"
 import { Textarea } from "@/components/ui/textarea"
 import { api } from "@/lib/api"
-import { AI_PROVIDER_PRESETS } from "@/lib/aiProviderPresets"
+import { AI_PROVIDER_PRESETS, newOpenCodeSessionId } from "@/lib/aiProviderPresets"
 import { useI18n } from "@/lib/i18n"
 import type {
   AIModel,
@@ -45,6 +45,7 @@ interface AIFormState {
   adkEndpoint: string
   adkAppName: string
   adkUserID: string
+  openCodeSessionID: string
   systemPrompt: string
   chatHistoryMode: "local" | "server"
   allowAgentJS: boolean
@@ -73,6 +74,7 @@ const EMPTY_FORM: AIFormState = {
   adkEndpoint: "",
   adkAppName: "",
   adkUserID: "",
+  openCodeSessionID: "",
   systemPrompt: "",
   chatHistoryMode: "local",
   allowAgentJS: false,
@@ -102,6 +104,7 @@ function formFromSettings(settings: AISettings): AIFormState {
     adkEndpoint: settings.adkEndpoint,
     adkAppName: settings.adkAppName,
     adkUserID: settings.adkUserID,
+    openCodeSessionID: settings.openCodeSessionID ?? "",
     systemPrompt: settings.systemPrompt ?? "",
     chatHistoryMode: settings.chatHistoryMode === "server" ? "server" : "local",
     allowAgentJS: Boolean(settings.allowAgentJS),
@@ -177,6 +180,7 @@ export function AISettingsPanel() {
     adkUserID: form.adkUserID,
     adkToken: adkToken.trim() || undefined,
     clearADKToken,
+    openCodeSessionID: form.openCodeSessionID,
     systemPrompt: form.systemPrompt,
     chatHistoryMode: form.chatHistoryMode,
     allowAgentJS: form.allowAgentJS,
@@ -274,12 +278,14 @@ export function AISettingsPanel() {
     setPresetId(preset.id)
     setModels([])
     autoFetchedModels.current = ""
+    const openCode = preset.baseURL.includes("opencode.ai")
     setForm((prev) => ({
       ...prev,
       provider: preset.provider,
       baseURL: preset.baseURL,
       model: preset.model,
-      apiMode: preset.provider === "openai" ? "chat" : "",
+      apiMode: preset.provider === "openai" || preset.provider === "opencode" ? "chat" : "",
+      openCodeSessionID: openCode ? prev.openCodeSessionID || newOpenCodeSessionId() : "",
     }))
   }
 
@@ -322,7 +328,8 @@ export function AISettingsPanel() {
                   provider: value as AIProvider,
                   baseURL: "",
                   model: "",
-                  apiMode: value === "openai" ? "chat" : "",
+                  apiMode: value === "openai" || value === "opencode" ? "chat" : "",
+                  openCodeSessionID: "",
                 }))
               }}
             >
@@ -333,6 +340,7 @@ export function AISettingsPanel() {
                 <SelectItem value="openai">{t("ai.provider.openai")}</SelectItem>
                 <SelectItem value="gemini">{t("ai.provider.gemini")}</SelectItem>
                 <SelectItem value="anthropic">{t("ai.provider.anthropic")}</SelectItem>
+                <SelectItem value="opencode">{t("ai.provider.opencode")}</SelectItem>
                 <SelectItem value="adk">{t("ai.provider.adk")}</SelectItem>
               </SelectContent>
             </Select>
@@ -424,7 +432,9 @@ export function AISettingsPanel() {
                       ? "https://generativelanguage.googleapis.com/v1beta"
                       : form.provider === "anthropic"
                         ? "https://api.anthropic.com/v1"
-                        : "https://api.openai.com/v1"
+                        : form.provider === "opencode"
+                          ? "https://opencode.ai/inference/openai/v1"
+                          : "https://api.openai.com/v1"
                   }
                   className="font-mono text-xs"
                 />
@@ -446,7 +456,9 @@ export function AISettingsPanel() {
                         ? "gemini-2.5-flash"
                         : form.provider === "anthropic"
                           ? "claude-sonnet-4-5"
-                          : "gpt-4o-mini"
+                          : form.provider === "opencode"
+                            ? "big-pickle"
+                            : "gpt-4o-mini"
                     }
                     className="font-mono text-xs"
                   />
@@ -509,7 +521,13 @@ export function AISettingsPanel() {
                   value={apiKey}
                   onChange={(event) => setAPIKey(event.target.value)}
                   placeholder={
-                    ai.hasAPIKey ? "••••••••" : form.provider === "anthropic" ? "sk-ant-..." : "sk-..."
+                    ai.hasAPIKey
+                      ? "••••••••"
+                      : form.provider === "anthropic"
+                        ? "sk-ant-..."
+                        : form.provider === "opencode"
+                          ? "OPENCODE_API_KEY"
+                          : "sk-..."
                   }
                   autoComplete="off"
                 />
@@ -521,6 +539,41 @@ export function AISettingsPanel() {
                   </label>
                 ) : null}
               </div>
+              {form.provider === "opencode" || form.baseURL.includes("opencode.ai") ? (
+                <div className="grid gap-1.5">
+                  <Label htmlFor="ai-opencode-session">{t("ai.openCodeSessionID")}</Label>
+                  <div className="flex gap-2">
+                    <Input
+                      id="ai-opencode-session"
+                      value={form.openCodeSessionID}
+                      onChange={(event) => {
+                        setPresetId("")
+                        setForm((prev) => ({
+                          ...prev,
+                          openCodeSessionID: event.target.value,
+                        }))
+                      }}
+                      placeholder="ses_..."
+                      className="font-mono text-xs"
+                    />
+                    <Button
+                      type="button"
+                      variant="outline"
+                      onClick={() =>
+                        setForm((prev) => ({
+                          ...prev,
+                          openCodeSessionID: newOpenCodeSessionId(),
+                        }))
+                      }
+                    >
+                      {t("ai.generateSessionID")}
+                    </Button>
+                  </div>
+                  <p className="text-muted-foreground text-xs">
+                    {t("ai.openCodeSessionIDHint")}
+                  </p>
+                </div>
+              ) : null}
             </>
           )}
 

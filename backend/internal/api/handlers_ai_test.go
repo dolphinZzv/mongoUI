@@ -420,3 +420,26 @@ func TestAIListModelsEndpoint(t *testing.T) {
 		t.Fatalf("anthropic models = %#v", data)
 	}
 }
+
+func TestAISettingsOpenCodeDefaults(t *testing.T) {
+	handler, settings := aiTestAPI(t)
+	status, env := doJSON(t, handler, http.MethodPut, "/api/ai",
+		`{"provider":"opencode","baseURL":"","model":"","apiKey":"opencode-key","openCodeSessionID":"ses_ui_test"}`)
+	if status != http.StatusOK {
+		t.Fatalf("PUT /api/ai status = %d body %#v", status, env)
+	}
+	data := dataOf(t, env)
+	if data["provider"] != "opencode" || data["baseURL"] != "https://opencode.ai/inference/openai/v1" || data["model"] != "big-pickle" || data["apiMode"] != "chat" {
+		t.Fatalf("unexpected opencode defaults: %#v", data)
+	}
+	if data["openCodeSessionID"] != "ses_ui_test" || data["agentSupported"] != true || data["hasAPIKey"] != true {
+		t.Fatalf("unexpected opencode view: %#v", data)
+	}
+	cfg, err := settings.GetAI(config.LocalAIUser)
+	if err != nil {
+		t.Fatalf("GetAI: %v", err)
+	}
+	if cfg.Provider != "opencode" || cfg.OpenCodeSessionID != "ses_ui_test" || cfg.APIKey != "opencode-key" {
+		t.Fatalf("cfg = %#v", cfg)
+	}
+}

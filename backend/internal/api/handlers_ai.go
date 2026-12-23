@@ -33,6 +33,7 @@ type aiSettingsView struct {
 	ADKEndpoint               string `json:"adkEndpoint"`
 	ADKAppName                string `json:"adkAppName"`
 	ADKUserID                 string `json:"adkUserID"`
+	OpenCodeSessionID         string `json:"openCodeSessionID"`
 	SystemPrompt              string `json:"systemPrompt"`
 	ChatHistoryMode           string `json:"chatHistoryMode"`
 	AllowAgentJS              bool   `json:"allowAgentJS"`
@@ -68,6 +69,7 @@ type aiSettingsInput struct {
 	ADKUserID                 string  `json:"adkUserID"`
 	ADKToken                  *string `json:"adkToken"`
 	ClearADKToken             bool    `json:"clearADKToken"`
+	OpenCodeSessionID         *string `json:"openCodeSessionID"`
 	SystemPrompt              *string `json:"systemPrompt"`
 	ChatHistoryMode           *string `json:"chatHistoryMode"`
 	AllowAgentJS              *bool   `json:"allowAgentJS"`
@@ -210,6 +212,9 @@ func mergeAIInput(current config.AISettings, in aiSettingsInput) (config.AISetti
 	current.ADKEndpoint = strings.TrimSpace(in.ADKEndpoint)
 	current.ADKAppName = strings.TrimSpace(in.ADKAppName)
 	current.ADKUserID = strings.TrimSpace(in.ADKUserID)
+	if in.OpenCodeSessionID != nil {
+		current.OpenCodeSessionID = strings.TrimSpace(*in.OpenCodeSessionID)
+	}
 	if in.SystemPrompt != nil {
 		current.SystemPrompt = strings.TrimSpace(*in.SystemPrompt)
 	}
@@ -286,7 +291,7 @@ func validateAIConfig(cfg config.AISettings) error {
 	switch strings.ToLower(strings.TrimSpace(cfg.Provider)) {
 	case "":
 		return errors.New("AI is not configured for your account; add a BYOK provider in Settings → AI")
-	case "openai", "gemini", "anthropic":
+	case "openai", "gemini", "anthropic", "opencode":
 		if strings.TrimSpace(cfg.APIKey) == "" {
 			return errors.New("AI API key is not configured; add it in Settings → AI")
 		}
@@ -492,6 +497,7 @@ func aiView(cfg config.AISettings) aiSettingsView {
 		ADKEndpoint:               cfg.ADKEndpoint,
 		ADKAppName:                cfg.ADKAppName,
 		ADKUserID:                 cfg.ADKUserID,
+		OpenCodeSessionID:         cfg.OpenCodeSessionID,
 		SystemPrompt:              cfg.SystemPrompt,
 		ChatHistoryMode:           cfg.ChatHistoryMode,
 		AllowAgentJS:              cfg.AllowAgentJS,
@@ -524,6 +530,10 @@ func normalizeAI(cfg config.AISettings) (config.AISettings, error) {
 	cfg.ADKEndpoint = strings.TrimRight(strings.TrimSpace(cfg.ADKEndpoint), "/")
 	cfg.ADKAppName = strings.TrimSpace(cfg.ADKAppName)
 	cfg.ADKUserID = strings.TrimSpace(cfg.ADKUserID)
+	cfg.OpenCodeSessionID = strings.TrimSpace(cfg.OpenCodeSessionID)
+	if utf8.RuneCountInString(cfg.OpenCodeSessionID) > 200 {
+		return config.AISettings{}, errors.New("openCodeSessionID must be at most 200 characters")
+	}
 	cfg.SystemPrompt = strings.TrimSpace(cfg.SystemPrompt)
 	if utf8.RuneCountInString(cfg.SystemPrompt) > aiMaxSystemPrompt {
 		return config.AISettings{}, fmt.Errorf("system prompt must be at most %d characters", aiMaxSystemPrompt)
@@ -634,6 +644,17 @@ func normalizeAI(cfg config.AISettings) (config.AISettings, error) {
 		if err := validHTTPURL(cfg.BaseURL); err != nil {
 			return config.AISettings{}, fmt.Errorf("invalid Anthropic base URL: %w", err)
 		}
+	case "opencode":
+		cfg.APIMode = "chat"
+		if cfg.BaseURL == "" {
+			cfg.BaseURL = "https://opencode.ai/inference/openai/v1"
+		}
+		if cfg.Model == "" {
+			cfg.Model = "big-pickle"
+		}
+		if err := validHTTPURL(cfg.BaseURL); err != nil {
+			return config.AISettings{}, fmt.Errorf("invalid OpenCode base URL: %w", err)
+		}
 	case "adk":
 		cfg.APIMode = ""
 		if cfg.ADKEndpoint == "" {
@@ -649,7 +670,7 @@ func normalizeAI(cfg config.AISettings) (config.AISettings, error) {
 			cfg.ADKUserID = "mongoui"
 		}
 	default:
-		return config.AISettings{}, errors.New("provider must be openai, gemini, anthropic or adk")
+		return config.AISettings{}, errors.New("provider must be openai, gemini, anthropic, opencode or adk")
 	}
 	return cfg, nil
 }

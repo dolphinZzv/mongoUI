@@ -64,6 +64,8 @@ func ChatWithTools(
 		return chatGemini(ctx, cfg, system, history, tools)
 	case "anthropic":
 		return chatAnthropic(ctx, cfg, system, history, tools)
+	case "opencode":
+		return chatOpenAIChat(ctx, cfg, system, history, tools)
 	case "adk":
 		return chatADK(ctx, cfg, system, history)
 	case "":
@@ -75,12 +77,16 @@ func ChatWithTools(
 
 func openAIBase(cfg config.AISettings) (string, string) {
 	base := strings.TrimRight(strings.TrimSpace(cfg.BaseURL), "/")
-	if base == "" {
-		base = defaultOpenAIBaseURL
-	}
 	model := strings.TrimSpace(cfg.Model)
+	defaultBase, defaultModel := defaultOpenAIBaseURL, defaultOpenAIModel
+	if strings.EqualFold(strings.TrimSpace(cfg.Provider), "opencode") {
+		defaultBase, defaultModel = defaultOpenCodeBaseURL, defaultOpenCodeModel
+	}
+	if base == "" {
+		base = defaultBase
+	}
 	if model == "" {
-		model = defaultOpenAIModel
+		model = defaultModel
 	}
 	return base, model
 }
@@ -177,9 +183,7 @@ func chatOpenAIChat(
 			} `json:"message"`
 		} `json:"choices"`
 	}
-	if err := postJSON(ctx, base+"/chat/completions", map[string]string{
-		"Authorization": "Bearer " + strings.TrimSpace(cfg.APIKey),
-	}, body, &out); err != nil {
+	if err := postJSON(ctx, base+"/chat/completions", openAIHeaders(cfg), body, &out); err != nil {
 		return ChatResponse{}, err
 	}
 	if len(out.Choices) == 0 {
@@ -264,9 +268,7 @@ func chatOpenAIResponses(
 			} `json:"content"`
 		} `json:"output"`
 	}
-	if err := postJSON(ctx, base+"/responses", map[string]string{
-		"Authorization": "Bearer " + strings.TrimSpace(cfg.APIKey),
-	}, body, &out); err != nil {
+	if err := postJSON(ctx, base+"/responses", openAIHeaders(cfg), body, &out); err != nil {
 		return ChatResponse{}, err
 	}
 	resp := ChatResponse{}

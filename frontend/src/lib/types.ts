@@ -378,7 +378,7 @@ export interface AliasUpdate {
   alias: string
 }
 
-export type AIProvider = "openai" | "gemini" | "anthropic" | "adk"
+export type AIProvider = "openai" | "gemini" | "anthropic" | "opencode" | "adk"
 
 export interface AIModel {
   id: string
@@ -395,6 +395,7 @@ export interface AISettings {
   adkEndpoint: string
   adkAppName: string
   adkUserID: string
+  openCodeSessionID: string
   systemPrompt: string
   chatHistoryMode: "local" | "server"
   allowAgentJS: boolean
@@ -430,6 +431,7 @@ export interface AISettingsInput {
   adkUserID: string
   adkToken?: string
   clearADKToken?: boolean
+  openCodeSessionID?: string
   systemPrompt?: string
   chatHistoryMode?: "local" | "server"
   allowAgentJS?: boolean

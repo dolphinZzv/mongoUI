@@ -12,6 +12,7 @@ import {
 import { Button } from "@/components/ui/button"
 import { useI18n } from "@/lib/i18n"
 import { renderMarkdown } from "@/lib/markdown"
+import { groupAgentSteps } from "@/lib/agentChatSteps"
 import type { AgentStep, StepStatus } from "@/lib/agentChatTypes"
 import type { AIProposal } from "@/lib/types"
 
@@ -186,6 +187,99 @@ export function AgentStepView({
           ) : null}
         </div>
       ) : null}
+    </div>
+  )
+}
+
+function AgentStepGroup({
+  steps,
+  onProposalAction,
+  busyProposal,
+}: {
+  steps: AgentStep[]
+  onProposalAction: (proposal: AIProposal, action: "approve" | "reject" | "apply" | "rollback") => void
+  busyProposal: string | null
+}) {
+  const { t } = useI18n()
+  const [open, setOpen] = React.useState(false)
+  const status: StepStatus = steps.some((step) => step.status === "running")
+    ? "running"
+    : steps.some((step) => step.status === "error")
+      ? "error"
+      : "ok"
+  return (
+    <div className="bg-muted/20 rounded-md border text-xs">
+      <button
+        type="button"
+        onClick={() => setOpen((value) => !value)}
+        className="flex w-full items-center gap-2 px-2 py-1.5 text-left"
+      >
+        {open ? <ChevronDown className="size-3.5 shrink-0" /> : <ChevronRight className="size-3.5 shrink-0" />}
+        <Wrench className="text-muted-foreground size-3.5 shrink-0" />
+        <span className="min-w-0 flex-1 truncate font-mono text-[11px]">
+          {t("agentDock.toolCallsCount", { count: steps.length })}
+        </span>
+        <StepIcon status={status} />
+      </button>
+      {open ? (
+        <div className="space-y-1.5 border-t px-2 py-2">
+          {steps.map((step) => (
+            <AgentStepView
+              key={step.id}
+              step={step}
+              onProposalAction={onProposalAction}
+              busyProposal={busyProposal}
+            />
+          ))}
+        </div>
+      ) : null}
+    </div>
+  )
+}
+
+export function AgentStepsView({
+  steps,
+  onProposalAction,
+  busyProposal,
+}: {
+  steps: AgentStep[]
+  onProposalAction: (proposal: AIProposal, action: "approve" | "reject" | "apply" | "rollback") => void
+  busyProposal: string | null
+}) {
+  const segments = React.useMemo(() => groupAgentSteps(steps), [steps])
+  return (
+    <div className="space-y-1.5">
+      {segments.map((segment) => {
+        if (segment.type === "single") {
+          return (
+            <AgentStepView
+              key={segment.step.id}
+              step={segment.step}
+              onProposalAction={onProposalAction}
+              busyProposal={busyProposal}
+            />
+          )
+        }
+        if (segment.steps.length === 1) {
+          const step = segment.steps[0]
+          return (
+            <AgentStepView
+              key={step.id}
+              step={step}
+              onProposalAction={onProposalAction}
+              busyProposal={busyProposal}
+            />
+          )
+        }
+        return (
+          <AgentStepGroup
+            key={segment.id}
+            steps={segment.steps}
+            onProposalAction={onProposalAction}
+            busyProposal={busyProposal}
+          />
+        )
+      })}
     </div>
   )
 }

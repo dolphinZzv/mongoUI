@@ -28,7 +28,7 @@ import { executeAgentCommand, registerAgentCommand } from "@/lib/agentCommands"
 import { ApiError, api, isAbortError } from "@/lib/api"
 import { executeBrowserJS } from "@/lib/browserEval"
 import { AgentContextPicker } from "@/components/agent-context-picker"
-import { AgentStepView } from "@/components/agent-chat-parts"
+import { AgentStepsView } from "@/components/agent-chat-parts"
 import { useAgentDockDrag } from "@/hooks/useAgentDockDrag"
 import type { AgentStep, ChatMessage } from "@/lib/agentChatTypes"
 import {
@@ -917,16 +917,11 @@ export function AgentChatDock({ contextLabel, routeContext }: AgentChatDockProps
                     )}
                   >
                     {message.role === "assistant" && message.steps && message.steps.length > 0 ? (
-                      <div className="space-y-1.5">
-                        {message.steps.map((step) => (
-                          <AgentStepView
-                            key={step.id}
-                            step={step}
-                            onProposalAction={(proposal, action) => void onProposalAction(proposal, action)}
-                            busyProposal={busyProposal}
-                          />
-                        ))}
-                      </div>
+                      <AgentStepsView
+                        steps={message.steps}
+                        onProposalAction={(proposal, action) => void onProposalAction(proposal, action)}
+                        busyProposal={busyProposal}
+                      />
                     ) : null}
                     {message.content ? (
                       message.role === "assistant" ? (

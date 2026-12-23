@@ -146,6 +146,7 @@ const dict: Record<string, string> = {
   "mcp.writeHint": "Insert, update, delete, collections and indexes.",
   "mcp.disabledHint": "Turn MCP on to choose tool groups.",
   "mcp.updateFailed": "Failed to update MCP settings",
+  "agentDock.toolCallsCount": "Tool calls ({{count}})",
 }
 
 export default dict

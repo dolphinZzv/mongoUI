@@ -19,14 +19,54 @@ test.beforeAll(async () => {
     })
     req.on("end", () => {
       let system = ""
+      let messages: { role?: string; content?: string }[] = []
       try {
         const parsed = JSON.parse(body) as { messages?: { role?: string; content?: string }[] }
-        system = parsed.messages?.[0]?.content ?? ""
+        messages = parsed.messages ?? []
+        system = messages[0]?.content ?? ""
       } catch {
         /* ignore */
       }
-      const content = system.includes("handoff brief")
-        ? "# Handoff\nE2E summary"
+      if (system.includes("handoff brief")) {
+        res.writeHead(200, { "Content-Type": "application/json" })
+        res.end(
+          JSON.stringify({
+            choices: [{ message: { role: "assistant", content: "# Handoff\nE2E summary" } }],
+          }),
+        )
+        return
+      }
+      const lastUser = [...messages].reverse().find((message) => message.role === "user")
+      if (lastUser?.content?.includes("run two tools") && !messages.some((m) => m.role === "tool")) {
+        res.writeHead(200, { "Content-Type": "application/json" })
+        res.end(
+          JSON.stringify({
+            choices: [
+              {
+                message: {
+                  role: "assistant",
+                  content: null,
+                  tool_calls: [
+                    {
+                      id: "call_1",
+                      type: "function",
+                      function: { name: "mongoui_list_connections", arguments: "{}" },
+                    },
+                    {
+                      id: "call_2",
+                      type: "function",
+                      function: { name: "mongoui_list_connections", arguments: "{}" },
+                    },
+                  ],
+                },
+              },
+            ],
+          }),
+        )
+        return
+      }
+      const content = lastUser?.content?.includes("run two tools")
+        ? "Tools finished"
         : "Hello from E2E AI"
       res.writeHead(200, { "Content-Type": "application/json" })
       res.end(
@@ -106,4 +146,18 @@ test("shows a clear warning for the ADK provider", async ({ page }) => {
       "The current Google ADK configuration does not support tool calling for the built-in assistant. Switch to an OpenAI-compatible or Gemini model; ADK remains available for natural-language filters and MQL fixes.",
     ),
   ).toBeVisible()
+})
+
+test("collapses consecutive tool calls into a count", async ({ page }) => {
+  await configureAI(page)
+  await page.goto("/")
+  const dock = page.locator("[data-agent-dock]")
+  await dock.getByRole("button", { name: "Expand" }).click()
+  await dock.locator("textarea").fill("run two tools")
+  await dock.getByRole("button", { name: "Send" }).click()
+  await expect(dock.getByText("Tools finished")).toBeVisible({ timeout: 20_000 })
+  const group = dock.getByRole("button", { name: "Tool calls (2)" })
+  await expect(group).toBeVisible()
+  await group.click()
+  await expect(dock.getByText("Tool: mongoui_list_connections")).toHaveCount(2)
 })

@@ -146,6 +146,7 @@ const dict: Record<string, string> = {
   "mcp.writeHint": "插入、更新、删除、集合与索引管理。",
   "mcp.disabledHint": "开启 MCP 后可选择工具分组。",
   "mcp.updateFailed": "更新 MCP 设置失败",
+  "agentDock.toolCallsCount": "工具调用 ({{count}})",
 }
 
 export default dict

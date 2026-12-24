@@ -21,6 +21,7 @@ import {
   TableRow,
 } from "@/components/ui/table"
 import { useFrozenColumns } from "@/hooks/useFrozenColumns"
+import { useProgressiveRows } from "@/hooks/useProgressiveRows"
 import { useColumnDrag } from "@/hooks/useColumnDrag"
 import { columnColorRule, columnColorStyle } from "@/lib/columnColors"
 import { useI18n } from "@/lib/i18n"
@@ -105,6 +106,7 @@ export function ResultTable({
   colors,
 }: ResultTableProps) {
   const { t } = useI18n()
+  const progressive = useProgressiveRows(documents.length)
   const prefsKey = resultTablePrefsKey(storageKey)
   const [prefs, setPrefs] = React.useState<ResultTablePrefs>(() =>
     readResultTablePrefs(prefsKey),
@@ -324,7 +326,7 @@ export function ResultTable({
             </TableRow>
           </TableHeader>
           <TableBody>
-            {documents.map((doc, index) => (
+            {documents.slice(0, progressive.visibleCount).map((doc, index) => (
               <TableRow
                 key={index}
                 data-selected={selectable && selected.has(index) ? "true" : undefined}
@@ -379,6 +381,16 @@ export function ResultTable({
                 })}
               </TableRow>
             ))}
+            {progressive.hasMore ? (
+              <tr ref={progressive.sentinelRef as React.RefObject<HTMLTableRowElement>} aria-hidden>
+                <td
+                  colSpan={displayColumns.length + (selectable ? 1 : 0)}
+                  className="text-muted-foreground h-8 text-center text-xs"
+                >
+                  {t("common.loading")}
+                </td>
+              </tr>
+            ) : null}
           </TableBody>
           </Table>
         </div>

@@ -13,6 +13,27 @@ import {
 import { useI18n } from "@/lib/i18n"
 import type { MongoDocument } from "@/lib/types"
 
+interface ChartDataSnapshot {
+  rows: MongoDocument[] | null
+  rawDocs: MongoDocument[] | null
+  rawTotal: number | null
+  at: number
+}
+
+// Keep recently rendered charts so switching tabs/pages shows the old graph
+// immediately while the fresh query runs in the background.
+const chartDataCache = new Map<string, ChartDataSnapshot>()
+const CHART_CACHE_FRESH_MS = 30_000
+const CHART_CACHE_MAX = 60
+
+function cacheChartData(key: string, snapshot: ChartDataSnapshot) {
+  chartDataCache.set(key, snapshot)
+  if (chartDataCache.size > CHART_CACHE_MAX) {
+    const oldest = chartDataCache.keys().next().value
+    if (oldest !== undefined) chartDataCache.delete(oldest)
+  }
+}
+
 interface UseChartDataOptions {
   documents: MongoDocument[]
   fieldTypes?: Record<string, string>
@@ -24,6 +45,7 @@ interface UseChartDataOptions {
   config: ChartConfig
   refreshSignal: number
   liveWindowOverride?: number | null
+  active?: boolean
 }
 
 export function useChartData({
@@ -37,6 +59,7 @@ export function useChartData({
   config,
   refreshSignal,
   liveWindowOverride,
+  active = true,
 }: UseChartDataOptions) {
   const { t } = useI18n()
   const [refreshToken, setRefreshToken] = React.useState(0)
@@ -138,7 +161,20 @@ export function useChartData({
   })
 
   React.useEffect(() => {
+    if (!active) return
     if (!serverMode || !config.x || !filterValid || !probeReady) return
+    const cached = chartDataCache.get(fetchKey)
+    if (cached) {
+      setRows(cached.rows)
+      setRawDocs(cached.rawDocs)
+      setRawTotal(cached.rawTotal)
+      setLastUpdated(cached.at)
+      setError(null)
+      if (Date.now() - cached.at < CHART_CACHE_FRESH_MS) {
+        setLoading(false)
+        return
+      }
+    }
     const controller = new AbortController()
     setLoading(true)
     setError(null)
@@ -156,7 +192,14 @@ export function useChartData({
           setRawDocs(res.documents)
           setRawTotal(res.total ?? res.documents.length)
           setRows(null)
-          setLastUpdated(Date.now())
+          const at = Date.now()
+          setLastUpdated(at)
+          cacheChartData(fetchKey, {
+            rows: null,
+            rawDocs: res.documents,
+            rawTotal: res.total ?? res.documents.length,
+            at,
+          })
         } else {
           const pipeline = buildChartPipeline(effectiveConfig, liveFilter, temporalX, {
             legacyDates,
@@ -172,7 +215,14 @@ export function useChartData({
           if (controller.signal.aborted) return
           setRows(res.documents)
           setRawDocs(null)
-          setLastUpdated(Date.now())
+          const at = Date.now()
+          setLastUpdated(at)
+          cacheChartData(fetchKey, {
+            rows: res.documents,
+            rawDocs: null,
+            rawTotal: null,
+            at,
+          })
         }
       } catch (err) {
         if (isAbortError(err) || controller.signal.aborted) return
@@ -189,10 +239,10 @@ export function useChartData({
     })()
     return () => controller.abort()
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [fetchKey, serverMode, probeReady])
+  }, [fetchKey, serverMode, probeReady, active])
 
   React.useEffect(() => {
-    if (!serverMode || config.refreshInterval <= 0) return
+    if (!active || !serverMode || config.refreshInterval <= 0) return
     const tick = () => {
       if (document.visibilityState === "visible") {
         setRefreshToken((value) => value + 1)
@@ -207,7 +257,7 @@ export function useChartData({
       window.clearInterval(timer)
       document.removeEventListener("visibilitychange", onVisibility)
     }
-  }, [serverMode, config.refreshInterval])
+  }, [active, serverMode, config.refreshInterval])
 
   return {
     serverMode,

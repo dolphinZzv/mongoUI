@@ -44,6 +44,11 @@ type API struct {
 
 	feedbackMu   sync.Mutex
 	feedbackLast map[string]time.Time
+
+	schemaCacheMu sync.Mutex
+	schemaCache   map[string]apiCacheEntry
+	statsCacheMu  sync.Mutex
+	statsCache    map[string]apiCacheEntry
 }
 
 // New builds an API instance. mcpHandler, when non-nil, is mounted at /mcp;
@@ -68,7 +73,7 @@ func New(store *config.Store, mgr *mongoclient.Manager, uiEmbedded bool, version
 		}
 		agentManager.ConfigureLocal(filepath.Join(dataDir, "agent_conversations.json"), cipher)
 	}
-	api := &API{store: store, mgr: mgr, uiEmbedded: uiEmbedded, version: version, mcpHandler: mcpHandler, auth: authManager, settings: s, audit: newAuditLog(dataDir), feedbackLast: map[string]time.Time{}, agentManager: agentManager}
+	api := &API{store: store, mgr: mgr, uiEmbedded: uiEmbedded, version: version, mcpHandler: mcpHandler, auth: authManager, settings: s, audit: newAuditLog(dataDir), feedbackLast: map[string]time.Time{}, agentManager: agentManager, schemaCache: map[string]apiCacheEntry{}, statsCache: map[string]apiCacheEntry{}}
 	api.automationStore = automation.NewStore(s, nil)
 	api.backups = newBackupManager(dataDir, api)
 	return api
@@ -119,6 +124,7 @@ func (a *API) Router(webHandler http.Handler) http.Handler {
 	r.Use(middleware.Logger)
 	r.Use(middleware.Recoverer)
 	r.Use(securityHeaders)
+	r.Use(gzipMiddleware)
 	// Reject cross-site state-changing requests. CORS only controls which
 	// responses a browser may read; it does not stop a malicious page from
 	// sending a simple text/plain POST to a local, auth-disabled instance.

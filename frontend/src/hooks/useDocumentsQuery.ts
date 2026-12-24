@@ -4,6 +4,7 @@ import { toast } from "sonner"
 import { api, isAbortError } from "@/lib/api"
 import { useI18n } from "@/lib/i18n"
 import { appliedQueryKey, docsQuerySignature, normalizedJSON } from "@/lib/docsQuery"
+import { createQueryCache } from "@/lib/queryCache"
 import { DOCS_QUERY_DEFAULTS, type ChartShareState, type DocsQueryState } from "@/lib/router"
 import type { FindResult } from "@/lib/types"
 import { jsonObjectError } from "@/lib/jsonText"
@@ -30,6 +31,35 @@ export interface DocumentsQueryOptions {
   onBeforeLoad?: () => void
   /** Called after a successful query, e.g. to clear the row selection. */
   onLoaded?: () => void
+}
+
+const documentsPageCache = createQueryCache<FindResult>(20_000, 60)
+const documentsPageInflight = new Map<string, Promise<FindResult>>()
+
+function documentsCacheKey(
+  connectionId: string,
+  database: string,
+  collection: string,
+  filter: string,
+  sort: string,
+  projection: string,
+  skip: number,
+  limit: number,
+  after?: unknown,
+  before?: unknown,
+) {
+  return JSON.stringify([
+    connectionId,
+    database,
+    collection,
+    filter,
+    sort,
+    projection,
+    skip,
+    limit,
+    after ?? null,
+    before ?? null,
+  ])
 }
 
 export interface DocumentsQuery {
@@ -66,6 +96,8 @@ export interface DocumentsQuery {
     before?: unknown
   }) => Promise<FindResult | null>
   cancelLoad: () => void
+  /** Warm the next page while the cursor hovers/focuses the next button. */
+  prefetchNext: () => void
   clearFilter: () => void
   clearSort: () => void
   clearProjection: () => void
@@ -133,6 +165,19 @@ export function useDocumentsQuery({
         opts?.includeTotal ??
         (opts === undefined || nextSkip === 0 || totalRef.current?.key !== queryKey)
 
+      const cacheKey = documentsCacheKey(
+        connectionId,
+        database,
+        collection,
+        filterText,
+        sortText,
+        projectionText,
+        nextSkip,
+        nextLimit,
+        opts?.after,
+        opts?.before,
+      )
+
       let filterObj: unknown
       let sortObj: unknown
       let projectionObj: unknown
@@ -145,6 +190,12 @@ export function useDocumentsQuery({
         return null
       }
 
+      const cachedPreview = documentsPageCache.peek(cacheKey)
+      if (cachedPreview) {
+        setResult(cachedPreview)
+        setAppliedQuery(queryKey)
+        setSkip(cachedPreview.skip)
+      }
       setLoading(true)
       setError(null)
       onBeforeLoad?.()
@@ -155,23 +206,26 @@ export function useDocumentsQuery({
       abortRef.current = controller
       const seq = ++requestSeqRef.current
       try {
-        const res = await api.find(
-          connectionId,
-          database,
-          collection,
-          {
-            filter: filterObj,
-            sort: sortObj,
-            projection: projectionObj,
-            skip: nextSkip,
-            limit: nextLimit,
-            includeTotal,
-            after: opts?.after,
-            before: opts?.before,
-          },
-          controller.signal,
-        )
-        if (seq !== requestSeqRef.current) return null
+        const pending = documentsPageInflight.get(cacheKey)
+        const res = pending
+          ? await pending
+          : await api.find(
+              connectionId,
+              database,
+              collection,
+              {
+                filter: filterObj,
+                sort: sortObj,
+                projection: projectionObj,
+                skip: nextSkip,
+                limit: nextLimit,
+                includeTotal,
+                after: opts?.after,
+                before: opts?.before,
+              },
+              controller.signal,
+            )
+        if (controller.signal.aborted || seq !== requestSeqRef.current) return null
         let total = res.total
         if (typeof total === "number") {
           totalRef.current = { key: queryKey, total }
@@ -179,6 +233,12 @@ export function useDocumentsQuery({
           total = totalRef.current.total
         }
         const nextResult = total === undefined ? res : { ...res, total }
+        documentsPageCache.set(cacheKey, {
+          ...nextResult,
+          total:
+            nextResult.total ??
+            (totalRef.current?.key === queryKey ? totalRef.current.total : undefined),
+        })
         setResult(nextResult)
         setAppliedQuery(queryKey)
         setSkip(res.skip)
@@ -220,6 +280,61 @@ export function useDocumentsQuery({
 
   // Abort any in-flight request when the tab unmounts.
   React.useEffect(() => () => abortRef.current?.abort(), [])
+
+  const prefetchNext = React.useCallback(() => {
+    if (loading || !result?.hasMore) return
+    const nextSkip = skip + limit
+    const cacheKey = documentsCacheKey(
+      connectionId,
+      database,
+      collection,
+      filter,
+      sort,
+      projection,
+      nextSkip,
+      limit,
+      result.nextCursor,
+      undefined,
+    )
+    if (documentsPageCache.peek(cacheKey)) return
+    let filterObj: unknown
+    let sortObj: unknown
+    let projectionObj: unknown
+    try {
+      filterObj = JSON.parse(filter.trim() || "{}")
+      sortObj = sort.trim() ? JSON.parse(sort) : undefined
+      projectionObj = projection.trim() ? JSON.parse(projection) : undefined
+    } catch {
+      return
+    }
+    if (documentsPageInflight.has(cacheKey)) return
+    const pending = api
+      .find(
+        connectionId,
+        database,
+        collection,
+        {
+          filter: filterObj,
+          sort: sortObj,
+          projection: projectionObj,
+          skip: nextSkip,
+          limit,
+          includeTotal: false,
+          after: result.nextCursor,
+        },
+        undefined,
+      )
+      .then((res) => {
+        const nextResult = { ...res, total: res.total ?? result.total }
+        documentsPageCache.set(cacheKey, nextResult)
+        return nextResult
+      })
+      .finally(() => {
+        documentsPageInflight.delete(cacheKey)
+      })
+    documentsPageInflight.set(cacheKey, pending)
+    void pending.catch(() => undefined)
+  }, [loading, result, skip, limit, connectionId, database, collection, filter, sort, projection])
 
   const cancelLoad = React.useCallback(() => {
     abortRef.current?.abort()
@@ -340,6 +455,7 @@ export function useDocumentsQuery({
     queryDirty,
     load,
     cancelLoad,
+    prefetchNext,
     clearFilter,
     clearSort,
     clearProjection,

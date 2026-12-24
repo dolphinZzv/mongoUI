@@ -121,7 +121,7 @@ export function QueryResultPanel({
   }
 
   return (
-    <>
+    <div className="flex min-h-0 flex-1 flex-col">
       <div className="flex shrink-0 items-center gap-2 border-b px-3 py-2">
         <Button
           variant={view === "table" ? "secondary" : "ghost"}
@@ -240,7 +240,11 @@ export function QueryResultPanel({
         </span>
       </div>
 
-      {ran && view === "chart" ? (
+      <div className="relative flex min-h-0 flex-1 flex-col" aria-busy={loading}>
+        {loading && documents.length > 0 ? (
+          <div className="bg-primary/60 pointer-events-none absolute inset-x-0 top-0 z-30 h-0.5 animate-pulse" />
+        ) : null}
+        {ran && view === "chart" ? (
         <ChartView
           className="min-h-0 flex-1"
           documents={documents}
@@ -274,7 +278,8 @@ export function QueryResultPanel({
             </div>
           )}
         </div>
-      )}
-    </>
+        )}
+      </div>
+    </div>
   )
 }

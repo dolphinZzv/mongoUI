@@ -15,6 +15,7 @@ import { HeaderSearch } from "@/components/header-search"
 import { SettingsDialog } from "@/components/settings-dialog"
 import { Button } from "@/components/ui/button"
 import { useI18n } from "@/lib/i18n"
+import { prefetchSettingsChunks } from "@/lib/prefetch"
 import type { CollectionTab } from "@/lib/collectionTabs"
 import type { Connection, Selection } from "@/lib/types"
 
@@ -114,6 +115,8 @@ export function AppHeader({
           variant="ghost"
           size="icon-sm"
           onClick={() => onOpenGlobalSearch()}
+          onMouseEnter={prefetchSettingsChunks}
+          onFocus={prefetchSettingsChunks}
           title={t("search.globalTitle")}
           aria-label={t("search.globalTitle")}
         >
@@ -123,6 +126,8 @@ export function AppHeader({
           variant="outline"
           size="sm"
           onClick={onOpenPalette}
+          onMouseEnter={prefetchSettingsChunks}
+          onFocus={prefetchSettingsChunks}
           title={t("palette.open")}
           className="text-muted-foreground gap-2 lg:hidden"
         >

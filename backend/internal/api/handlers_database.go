@@ -4,6 +4,7 @@ import (
 	"errors"
 	"net/http"
 	"strings"
+	"time"
 
 	"github.com/go-chi/chi/v5"
 	"go.mongodb.org/mongo-driver/bson"
@@ -97,6 +98,16 @@ func (a *API) dropDatabase(w http.ResponseWriter, r *http.Request) {
 }
 
 func (a *API) databaseStats(w http.ResponseWriter, r *http.Request) {
+	cacheKey := chi.URLParam(r, "id") + "::" + chi.URLParam(r, "db") + "::__dbstats__"
+	if r.URL.Query().Get("fresh") != "1" {
+		a.statsCacheMu.Lock()
+		if cached, found := cacheGet[any](a.statsCache, cacheKey); found {
+			a.statsCacheMu.Unlock()
+			ok(w, cached)
+			return
+		}
+		a.statsCacheMu.Unlock()
+	}
 	client, err := a.client(r)
 	if err != nil {
 		a.dbErr(w, err)
@@ -116,6 +127,9 @@ func (a *API) databaseStats(w http.ResponseWriter, r *http.Request) {
 		serverError(w, err)
 		return
 	}
+	a.statsCacheMu.Lock()
+	cacheSet[any](a.statsCache, cacheKey, raw, 15*time.Second)
+	a.statsCacheMu.Unlock()
 	ok(w, raw)
 }
 
@@ -209,10 +223,22 @@ func (a *API) dropCollection(w http.ResponseWriter, r *http.Request) {
 		a.dbErr(w, err)
 		return
 	}
+	a.invalidateCollectionCache(r)
 	ok(w, map[string]any{"dropped": coll.Name()})
 }
 
 func (a *API) collectionStats(w http.ResponseWriter, r *http.Request) {
+	collectionID := chi.URLParam(r, "id")
+	cacheKey := collectionID + "::" + chi.URLParam(r, "db") + "::" + chi.URLParam(r, "col")
+	if r.URL.Query().Get("fresh") != "1" {
+		a.statsCacheMu.Lock()
+		if cached, found := cacheGet[any](a.statsCache, cacheKey); found {
+			a.statsCacheMu.Unlock()
+			ok(w, cached)
+			return
+		}
+		a.statsCacheMu.Unlock()
+	}
 	coll, err := a.dbCollection(r)
 	if err != nil {
 		a.dbErr(w, err)
@@ -232,5 +258,8 @@ func (a *API) collectionStats(w http.ResponseWriter, r *http.Request) {
 		serverError(w, err)
 		return
 	}
+	a.statsCacheMu.Lock()
+	cacheSet[any](a.statsCache, cacheKey, raw, 15*time.Second)
+	a.statsCacheMu.Unlock()
 	ok(w, raw)
 }

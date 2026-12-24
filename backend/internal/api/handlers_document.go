@@ -9,6 +9,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/go-chi/chi/v5"
 	"go.mongodb.org/mongo-driver/bson"
 	"go.mongodb.org/mongo-driver/mongo"
 	"go.mongodb.org/mongo-driver/mongo/options"
@@ -81,6 +82,7 @@ func (a *API) insertDocuments(w http.ResponseWriter, r *http.Request) {
 		serverError(w, err)
 		return
 	}
+	a.invalidateCollectionCache(r)
 	writeJSON(w, http.StatusOK, map[string]any{
 		"data": map[string]any{"insertedCount": len(ids), "insertedIds": raw},
 	})
@@ -142,6 +144,7 @@ func (a *API) updateDocuments(w http.ResponseWriter, r *http.Request) {
 				payload["upsertedId"] = raw
 			}
 		}
+		a.invalidateCollectionCache(r)
 		ok(w, payload)
 		return
 	}
@@ -209,6 +212,7 @@ func (a *API) deleteDocuments(w http.ResponseWriter, r *http.Request) {
 		a.dbErr(w, err)
 		return
 	}
+	a.invalidateCollectionCache(r)
 	ok(w, map[string]any{"deletedCount": res.DeletedCount})
 }
 
@@ -426,6 +430,17 @@ func recordFieldStat(
 // collectionSchema samples documents and summarises top-level and nested field
 // types using dotted paths for subdocuments.
 func (a *API) collectionSchema(w http.ResponseWriter, r *http.Request) {
+	collectionID := chi.URLParam(r, "id")
+	cacheKey := collectionID + "::" + chi.URLParam(r, "db") + "::" + chi.URLParam(r, "col")
+	if r.URL.Query().Get("fresh") != "1" {
+		a.schemaCacheMu.Lock()
+		if cached, found := cacheGet[map[string]any](a.schemaCache, cacheKey); found {
+			a.schemaCacheMu.Unlock()
+			ok(w, cached)
+			return
+		}
+		a.schemaCacheMu.Unlock()
+	}
 	coll, err := a.dbCollection(r)
 	if err != nil {
 		a.dbErr(w, err)
@@ -460,10 +475,14 @@ func (a *API) collectionSchema(w http.ResponseWriter, r *http.Request) {
 		return fields[i].Name < fields[j].Name
 	})
 
-	ok(w, map[string]any{
+	result := map[string]any{
 		"sampled": len(docs),
 		"fields":  fields,
-	})
+	}
+	a.schemaCacheMu.Lock()
+	cacheSet(a.schemaCache, cacheKey, result, 20*time.Second)
+	a.schemaCacheMu.Unlock()
+	ok(w, result)
 }
 
 func hasUpdateOperator(update bson.D) bool {

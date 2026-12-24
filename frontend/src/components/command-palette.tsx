@@ -267,15 +267,16 @@ export function CommandPalette({
     aliases,
   ])
 
+  const deferredQuery = React.useDeferredValue(query)
   const filtered = React.useMemo(() => {
-    const needle = query.trim().toLowerCase()
+    const needle = deferredQuery.trim().toLowerCase()
     if (!needle) return commands
     return commands.filter((command) =>
       `${command.label} ${command.hint ?? ""} ${command.keywords ?? ""}`
         .toLowerCase()
         .includes(needle),
     )
-  }, [commands, query])
+  }, [commands, deferredQuery])
 
   // Keep the highlighted row in range as the result list changes.
   React.useEffect(() => {

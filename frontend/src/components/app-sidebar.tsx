@@ -170,7 +170,8 @@ export function AppSidebar({
     }
   }, [])
 
-  const query = filter.trim()
+  const deferredFilter = React.useDeferredValue(filter)
+  const query = deferredFilter.trim()
   const filtering = query.length > 0
   const matches = React.useMemo(() => compileTextFilter(query), [query])
 

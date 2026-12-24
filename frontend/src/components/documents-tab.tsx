@@ -266,6 +266,7 @@ export function DocumentsTab({
     queryDirty,
     load,
     cancelLoad,
+    prefetchNext,
     clearFilter,
     clearSort,
     clearProjection,
@@ -1357,6 +1358,7 @@ export function DocumentsTab({
             includeTotal: false,
           })
         }
+        onPrefetchNext={prefetchNext}
         onGoToPage={(next) => void load({ skip: Math.max(0, (next - 1) * limit) })}
         onDeleteMatching={() => setConfirm({ type: "filter" })}
       />

@@ -58,6 +58,7 @@ import {
   TableRow,
 } from "@/components/ui/table"
 import { useColumnDrag } from "@/hooks/useColumnDrag"
+import { useProgressiveRows } from "@/hooks/useProgressiveRows"
 import { useI18n } from "@/lib/i18n"
 import { columnRenderMode } from "@/lib/columnPrefs"
 import { columnColorRule, columnColorStyle } from "@/lib/columnColors"
@@ -126,6 +127,7 @@ export function DocumentsTable() {
     onRowMouseUp,
     dragMovedRef,
   } = useDocumentsTable()
+  const progressive = useProgressiveRows(documents.length)
 
   const canDropColumn = React.useCallback(
     (source: string, target: string) =>
@@ -448,7 +450,7 @@ export function DocumentsTable() {
               onInsert={() => setEditing({ mode: "insert" })}
               onImport={() => setTransfer("import")}
             />
-            {documents.map((doc, index) => {
+            {documents.slice(0, progressive.visibleCount).map((doc, index) => {
               const id = documentId(doc)
               const isSelected = id !== null && selected.has(id)
               return (
@@ -609,6 +611,16 @@ export function DocumentsTable() {
                 </TableRow>
               )
             })}
+            {progressive.hasMore ? (
+              <tr ref={progressive.sentinelRef as React.RefObject<HTMLTableRowElement>} aria-hidden>
+                <td
+                  colSpan={displayColumns.length + 2}
+                  className="text-muted-foreground h-8 text-center text-xs"
+                >
+                  {t("common.loading")}
+                </td>
+              </tr>
+            ) : null}
           </TableBody>
         </Table>  )
 }

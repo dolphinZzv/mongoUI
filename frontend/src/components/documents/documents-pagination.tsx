@@ -34,6 +34,7 @@ interface DocumentsPaginationProps {
   onLimitChange: (limit: number) => void
   onPrev: () => void
   onNext: () => void
+  onPrefetchNext?: () => void
   /** Jump to a 1-based page; used by the first/last buttons and the page input. */
   onGoToPage: (page: number) => void
   onDeleteMatching: () => void
@@ -54,6 +55,7 @@ export function DocumentsPagination({
   onLimitChange,
   onPrev,
   onNext,
+  onPrefetchNext,
   onGoToPage,
   onDeleteMatching,
 }: DocumentsPaginationProps) {
@@ -145,6 +147,8 @@ export function DocumentsPagination({
           size="icon-sm"
           disabled={skip + limit >= total || loading}
           onClick={onNext}
+          onMouseEnter={onPrefetchNext}
+          onFocus={onPrefetchNext}
           title={t("docs.nextPage")}
           aria-label={t("docs.nextPage")}
         >

@@ -455,6 +455,13 @@ export function AgentChatDock({ contextLabel, routeContext }: AgentChatDockProps
             ],
           }))
           break
+        case "assistant_delta":
+          updateAssistant(assistantId, (message) => ({
+            ...message,
+            content: `${message.content ?? ""}${event.content ?? ""}`,
+            error: undefined,
+          }))
+          break
         case "assistant":
           updateAssistant(assistantId, (message) => ({
             ...message,

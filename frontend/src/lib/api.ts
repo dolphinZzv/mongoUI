@@ -1,3 +1,4 @@
+import { createQueryCache } from "@/lib/queryCache"
 import type { SavedChartView } from "@/lib/chart"
 import type {
   AggregateResult,
@@ -203,6 +204,10 @@ function enc(value: string) {
 const post = (path: string, body?: unknown) =>
   request<unknown>(path, { method: "POST", body: body === undefined ? undefined : JSON.stringify(body) })
 
+const schemaCache = createQueryCache<SchemaResult>(30_000, 80)
+const statsCache = createQueryCache<Record<string, unknown>>(15_000, 80)
+const databaseStatsCache = createQueryCache<Record<string, unknown>>(15_000, 40)
+
 export const api = {
   // connections -----------------------------------------------------------------
   listConnections: () => request<Connection[]>("/connections"),
@@ -231,8 +236,15 @@ export const api = {
     post(`/connections/${id}/databases`, { name, collection }),
   dropDatabase: (id: string, db: string) =>
     request<unknown>(`/connections/${id}/databases/${enc(db)}`, { method: "DELETE" }),
-  databaseStats: (id: string, db: string) =>
-    request<Record<string, unknown>>(`/connections/${id}/databases/${enc(db)}/stats`),
+  databaseStats: (id: string, db: string, opts?: { fresh?: boolean }) =>
+    databaseStatsCache.fetch(
+      `${id}:${db}`,
+      () =>
+        request<Record<string, unknown>>(
+          `/connections/${id}/databases/${enc(db)}/stats${opts?.fresh ? "?fresh=1" : ""}`,
+        ),
+      opts,
+    ),
 
   // database users --------------------------------------------------------------
   listDatabaseUsers: (id: string, db?: string) => {
@@ -267,12 +279,24 @@ export const api = {
     request<unknown>(`/connections/${id}/databases/${enc(db)}/collections/${enc(col)}`, {
       method: "DELETE",
     }),
-  collectionStats: (id: string, db: string, col: string) =>
-    request<Record<string, unknown>>(
-      `/connections/${id}/databases/${enc(db)}/collections/${enc(col)}/stats`,
+  collectionStats: (id: string, db: string, col: string, opts?: { fresh?: boolean }) =>
+    statsCache.fetch(
+      `${id}:${db}:${col}`,
+      () =>
+        request<Record<string, unknown>>(
+          `/connections/${id}/databases/${enc(db)}/collections/${enc(col)}/stats${opts?.fresh ? "?fresh=1" : ""}`,
+        ),
+      opts,
     ),
-  collectionSchema: (id: string, db: string, col: string) =>
-    request<SchemaResult>(`/connections/${id}/databases/${enc(db)}/collections/${enc(col)}/schema`),
+  collectionSchema: (id: string, db: string, col: string, opts?: { fresh?: boolean }) =>
+    schemaCache.fetch(
+      `${id}:${db}:${col}`,
+      () =>
+        request<SchemaResult>(
+          `/connections/${id}/databases/${enc(db)}/collections/${enc(col)}/schema${opts?.fresh ? "?fresh=1" : ""}`,
+        ),
+      opts,
+    ),
 
   // documents -------------------------------------------------------------------
   find: (id: string, db: string, col: string, req: FindRequest, signal?: AbortSignal) =>

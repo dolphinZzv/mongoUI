@@ -79,6 +79,8 @@ interface ChartViewProps {
    * chart's own liveWindowMinutes; 0 means all data.
    */
   liveWindowOverride?: number | null
+  /** Pause polling/fetching while an off-screen dashboard card is inactive. */
+  active?: boolean
   /** Push the chart's current filter back to the documents tab. */
   onApplyFilter?: () => void
 }
@@ -106,6 +108,7 @@ export function ChartView({
   onApplyFilter,
   refreshSignal = 0,
   liveWindowOverride,
+  active = true,
 }: ChartViewProps) {
   const { t, locale } = useI18n()
   const { ref, width } = useElementWidth<HTMLDivElement>()
@@ -141,6 +144,7 @@ export function ChartView({
     config,
     refreshSignal,
     liveWindowOverride,
+    active,
   })
 
   const viewsKey = storageKey ? `mongoui-chart-views:${storageKey}` : ""
@@ -947,7 +951,13 @@ export function ChartView({
           <Minimize2 /> {t("chart.exitFullscreen")}
         </Button>
       ) : null}
-      <div ref={ref} className="scrollbar-thin relative min-h-0 flex-1 overflow-auto p-3">
+      <div
+        ref={ref}
+        className={cn(
+          "scrollbar-thin relative min-h-0 flex-1 overflow-auto p-3 transition-opacity",
+          loading && hasData && "opacity-70",
+        )}
+      >
         <ChartToolbar
           compact={compact}
           isFullscreen={isFullscreen}

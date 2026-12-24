@@ -4,27 +4,27 @@ import * as React from "react"
 export function useInView<T extends Element>(rootMargin = "300px") {
   const ref = React.useRef<T>(null)
   const [inView, setInView] = React.useState(false)
+  const [visible, setVisible] = React.useState(false)
 
   React.useEffect(() => {
-    if (inView) return
     const element = ref.current
     if (!element) return
     if (typeof IntersectionObserver === "undefined") {
       setInView(true)
+      setVisible(true)
       return
     }
     const observer = new IntersectionObserver(
       (entries) => {
-        if (entries.some((entry) => entry.isIntersecting)) {
-          setInView(true)
-          observer.disconnect()
-        }
+        const intersecting = entries.some((entry) => entry.isIntersecting)
+        setVisible(intersecting)
+        if (intersecting) setInView(true)
       },
       { rootMargin },
     )
     observer.observe(element)
     return () => observer.disconnect()
-  }, [inView, rootMargin])
+  }, [rootMargin])
 
-  return { ref, inView }
+  return { ref, inView, visible }
 }

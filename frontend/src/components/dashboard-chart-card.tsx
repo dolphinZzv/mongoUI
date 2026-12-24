@@ -53,7 +53,7 @@ export function DashboardChartCard({
 }: DashboardChartCardProps) {
   const { t } = useI18n()
   const aliases = useAliases()
-  const { ref: chartRef, inView } = useInView<HTMLDivElement>()
+  const { ref: chartRef, inView, visible } = useInView<HTMLDivElement>()
   const { connection, scope, view } = chart
   const [, database, collection] = scope.split("::")
   if (!database || !collection) return null
@@ -155,6 +155,7 @@ export function DashboardChartCard({
             initialConfig={view.config}
             refreshSignal={refreshSignal}
             liveWindowOverride={range}
+            active={visible}
             height={220}
           />
         ) : (

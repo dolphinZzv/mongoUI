@@ -84,6 +84,7 @@ func (a *API) importDocuments(w http.ResponseWriter, r *http.Request) {
 		inserted += end - start
 	}
 
+	a.invalidateCollectionCache(r)
 	ok(w, map[string]any{"insertedCount": inserted})
 }
 

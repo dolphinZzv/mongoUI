@@ -17,6 +17,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select"
+import { useProgressiveRows } from "@/hooks/useProgressiveRows"
 import { api } from "@/lib/api"
 import { downloadBlob } from "@/lib/download"
 import { useI18n } from "@/lib/i18n"
@@ -37,6 +38,7 @@ export function AuditDialog({ open, onOpenChange, connections }: AuditDialogProp
   const [entries, setEntries] = React.useState<AuditEntry[]>([])
   const [loading, setLoading] = React.useState(false)
   const [exporting, setExporting] = React.useState(false)
+  const progressive = useProgressiveRows(entries.length, { initial: 60, step: 80 })
 
   const load = React.useCallback(
     async (id: string) => {
@@ -128,8 +130,12 @@ export function AuditDialog({ open, onOpenChange, connections }: AuditDialogProp
                 </tr>
               </thead>
               <tbody>
-                {entries.map((entry, index) => (
-                  <tr key={`${entry.time}-${index}`} className="border-t">
+                {entries.slice(0, progressive.visibleCount).map((entry, index) => (
+                  <tr
+                    key={`${entry.time}-${index}`}
+                    className="border-t"
+                    style={{ contentVisibility: "auto", containIntrinsicSize: "auto 2.5rem" }}
+                  >
                     <td className="px-2 py-1 font-mono whitespace-nowrap">
                       {new Date(entry.time).toLocaleString()}
                     </td>
@@ -158,6 +164,13 @@ export function AuditDialog({ open, onOpenChange, connections }: AuditDialogProp
                     </td>
                   </tr>
                 ))}
+                {progressive.hasMore ? (
+                  <tr ref={progressive.sentinelRef as React.RefObject<HTMLTableRowElement>} aria-hidden>
+                    <td colSpan={6} className="text-muted-foreground h-8 text-center text-xs">
+                      {t("common.loading")}
+                    </td>
+                  </tr>
+                ) : null}
               </tbody>
             </table>
           ) : null}

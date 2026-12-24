@@ -49,12 +49,12 @@ export function StatsTab({ connectionId, database, collection }: StatsTabProps) 
   const [databaseStats, setDatabaseStats] = React.useState<Record<string, unknown> | null>(null)
   const [loading, setLoading] = React.useState(false)
 
-  const load = React.useCallback(async () => {
+  const load = React.useCallback(async (fresh = false) => {
     setLoading(true)
     try {
       const [colStats, dbStats] = await Promise.all([
-        api.collectionStats(connectionId, database, collection),
-        api.databaseStats(connectionId, database).catch(() => null),
+        api.collectionStats(connectionId, database, collection, { fresh }),
+        api.databaseStats(connectionId, database, { fresh }).catch(() => null),
       ])
       setCollectionStats(colStats)
       setDatabaseStats(dbStats)
@@ -82,7 +82,7 @@ export function StatsTab({ connectionId, database, collection }: StatsTabProps) 
       <div className="flex items-center gap-3 border-b p-3">
         <BarChart3 className="text-muted-foreground size-4" />
         <span className="text-sm font-medium">{t("stats.title")}</span>
-        <Button variant="outline" size="sm" className="ml-auto" onClick={() => void load()}>
+        <Button variant="outline" size="sm" className="ml-auto" onClick={() => void load(true)}>
           {loading ? <Loader2 className="animate-spin" /> : <RefreshCw />} {t("common.refresh")}
         </Button>
       </div>

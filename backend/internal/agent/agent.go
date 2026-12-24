@@ -47,6 +47,9 @@ type ClientCommandFunc func(ctx context.Context, id, command string, args map[st
 // ChatFunc performs one model step; injectable for tests.
 type ChatFunc func(ctx context.Context, cfg config.AISettings, system string, history []ai.ChatMessage, tools []ai.ToolDefinition) (ai.ChatResponse, error)
 
+// StreamChatFunc performs one model step and reports text deltas as they arrive.
+type StreamChatFunc func(ctx context.Context, cfg config.AISettings, system string, history []ai.ChatMessage, tools []ai.ToolDefinition, onDelta func(string)) (ai.ChatResponse, error)
+
 // Options configures one agent turn.
 type Options struct {
 	Config        config.AISettings
@@ -62,6 +65,7 @@ type Options struct {
 	MidTurnHandoff     func(ctx context.Context, history []ai.ChatMessage) ([]ai.ChatMessage, string, bool, bool)
 	Emit               func(Event)
 	Chat               ChatFunc
+	StreamChat         StreamChatFunc
 	MaxSteps           int
 	UnlimitedSteps     bool
 	MaxToolResultChars int
@@ -187,7 +191,18 @@ func Run(ctx context.Context, opts Options) (string, []ai.ChatMessage, error) {
 
 	for step := 0; opts.UnlimitedSteps || step < maxSteps; step++ {
 		emit(opts, Event{Type: "status", Status: "thinking"})
-		response, err := chat(ctx, opts.Config, opts.System, history, toolDefs)
+		var response ai.ChatResponse
+		var err error
+		if opts.StreamChat != nil {
+			response, err = opts.StreamChat(ctx, opts.Config, opts.System, history, toolDefs, func(delta string) {
+				if delta == "" {
+					return
+				}
+				emit(opts, Event{Type: "assistant_delta", Content: delta})
+			})
+		} else {
+			response, err = chat(ctx, opts.Config, opts.System, history, toolDefs)
+		}
 		if err != nil {
 			return "", history, err
 		}

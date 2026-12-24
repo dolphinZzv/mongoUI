@@ -1,5 +1,7 @@
 import { AlertCircle, ListFilter, Pencil, Plus, RefreshCw, Rows3, Upload } from "lucide-react"
 
+import { useProgressiveRows } from "@/hooks/useProgressiveRows"
+
 import { Button } from "@/components/ui/button"
 import { Checkbox } from "@/components/ui/checkbox"
 import { Skeleton } from "@/components/ui/skeleton"
@@ -64,6 +66,7 @@ export function DocumentsCardList({
   onPreview,
 }: DocumentsCardListProps) {
   const { t } = useI18n()
+  const progressive = useProgressiveRows(documents.length, { initial: 30, step: 45 })
 
   if (loading && documents.length === 0) {
     return (
@@ -132,7 +135,7 @@ export function DocumentsCardList({
 
   return (
     <div className="divide-y">
-      {documents.map((doc, index) => {
+      {documents.slice(0, progressive.visibleCount).map((doc, index) => {
         const id = documentId(doc)
         const isSelected = id !== null && selected.has(id)
         const fields = columns.filter((column) => column !== "_id").slice(0, MAX_CARD_FIELDS)
@@ -141,6 +144,7 @@ export function DocumentsCardList({
             key={id ?? index}
             data-state={isSelected ? "selected" : undefined}
             className="data-[state=selected]:bg-muted/60 p-3"
+            style={{ contentVisibility: "auto", containIntrinsicSize: "auto 9rem" }}
           >
             <div className="flex items-start gap-2">
               <Checkbox
@@ -213,6 +217,11 @@ export function DocumentsCardList({
           </div>
         )
       })}
+      {progressive.hasMore ? (
+        <div ref={progressive.sentinelRef as React.RefObject<HTMLDivElement>} className="text-muted-foreground p-3 text-center text-xs">
+          {t("common.loading")}
+        </div>
+      ) : null}
     </div>
   )
 }

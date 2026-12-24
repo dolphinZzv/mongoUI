@@ -20,10 +20,15 @@ test.beforeAll(async () => {
     req.on("end", () => {
       let system = ""
       let messages: { role?: string; content?: string }[] = []
+      let stream = false
       try {
-        const parsed = JSON.parse(body) as { messages?: { role?: string; content?: string }[] }
+        const parsed = JSON.parse(body) as {
+          messages?: { role?: string; content?: string }[]
+          stream?: boolean
+        }
         messages = parsed.messages ?? []
         system = messages[0]?.content ?? ""
+        stream = Boolean(parsed.stream)
       } catch {
         /* ignore */
       }
@@ -37,6 +42,15 @@ test.beforeAll(async () => {
         return
       }
       const lastUser = [...messages].reverse().find((message) => message.role === "user")
+      if (stream && lastUser?.content?.includes("stream it")) {
+        res.writeHead(200, { "Content-Type": "text/event-stream" })
+        res.write(`data: ${JSON.stringify({ choices: [{ delta: { content: "Hello " } }] })}\n\n`)
+        setTimeout(() => {
+          res.write(`data: ${JSON.stringify({ choices: [{ delta: { content: "streamed" } }] })}\n\n`)
+          res.end("data: [DONE]\n\n")
+        }, 350)
+        return
+      }
       if (lastUser?.content?.includes("run two tools") && !messages.some((m) => m.role === "tool")) {
         res.writeHead(200, { "Content-Type": "application/json" })
         res.end(
@@ -113,6 +127,17 @@ test("chats with the AI dock and manually hands off context", async ({ page }) =
   await expect(dock.getByText("E2E summary")).toBeVisible()
 })
 
+test("streams assistant text deltas before the turn finishes", async ({ page }) => {
+  await configureAI(page)
+  await page.goto("/")
+  const dock = page.locator("[data-agent-dock]")
+  await dock.getByRole("button", { name: "Expand" }).click()
+  await dock.locator("textarea").fill("stream it")
+  await dock.getByRole("button", { name: "Send" }).click()
+  await expect(dock.getByText("Hello", { exact: true })).toBeVisible({ timeout: 10_000 })
+  await expect(dock.getByText("Hello streamed")).toBeVisible({ timeout: 10_000 })
+})
+
 test("warns before enabling browser JS execution", async ({ page }) => {
   await configureAI(page, { allowAgentJS: false })
   await page.goto("/")
@@ -143,7 +168,7 @@ test("shows a clear warning for the ADK provider", async ({ page }) => {
   await dock.getByRole("button", { name: "Expand" }).click()
   await expect(
     dock.getByText(
-      "The current Google ADK configuration does not support tool calling for the built-in assistant. Switch to an OpenAI-compatible or Gemini model; ADK remains available for natural-language filters and MQL fixes.",
+      "The current Google ADK configuration does not support tool calling for the built-in assistant. Switch to an OpenAI-compatible, Gemini, or Anthropic model; ADK remains available for natural-language filters and MQL fixes.",
     ),
   ).toBeVisible()
 })

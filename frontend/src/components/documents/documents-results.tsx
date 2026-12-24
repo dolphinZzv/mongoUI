@@ -41,7 +41,10 @@ export function DocumentsResults(props: DocumentsTableModel) {
   const { t } = useI18n()
 
   return (
-    <div className="relative min-h-0 flex-1">
+    <div className="relative min-h-0 flex-1" aria-busy={loading}>
+      {loading && documents.length > 0 ? (
+        <div className="bg-primary/60 pointer-events-none absolute inset-x-0 top-0 z-30 h-0.5 animate-pulse" />
+      ) : null}
       <div className="sr-only" role="status" aria-live="polite">
         {loading
           ? t("docs.loading")

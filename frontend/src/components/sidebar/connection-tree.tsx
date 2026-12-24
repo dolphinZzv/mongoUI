@@ -32,6 +32,7 @@ import {
   useAliases,
 } from "@/lib/aliases"
 import { useI18n } from "@/lib/i18n"
+import { prefetchCollectionChunks } from "@/lib/prefetch"
 import {
   colPin,
   connPin,
@@ -513,6 +514,9 @@ export function ConnectionTree({
                                     <Table2 className="text-muted-foreground size-3.5 shrink-0" />
                                     <button
                                       type="button"
+                                      onMouseEnter={prefetchCollectionChunks}
+                                      onFocus={prefetchCollectionChunks}
+                                      onPointerDown={prefetchCollectionChunks}
                                       onClick={() =>
                                         onSelect({
                                           kind: "collection",

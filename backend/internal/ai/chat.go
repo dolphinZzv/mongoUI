@@ -7,8 +7,6 @@ import (
 	"fmt"
 	"strings"
 
-	"net/url"
-
 	"github.com/google/uuid"
 
 	"mongoui/internal/config"
@@ -337,13 +335,7 @@ func geminiSchema(value any) any {
 	}
 }
 
-func chatGemini(
-	ctx context.Context,
-	cfg config.AISettings,
-	system string,
-	history []ChatMessage,
-	tools []ToolDefinition,
-) (ChatResponse, error) {
+func geminiBaseModel(cfg config.AISettings) (string, string) {
 	base := strings.TrimRight(strings.TrimSpace(cfg.BaseURL), "/")
 	if base == "" {
 		base = defaultGeminiBaseURL
@@ -352,11 +344,10 @@ func chatGemini(
 	if model == "" {
 		model = defaultGeminiModel
 	}
-	model = strings.TrimPrefix(model, "models/")
-	if strings.TrimSpace(cfg.APIKey) == "" {
-		return ChatResponse{}, errors.New("Gemini API key is not configured")
-	}
+	return base, strings.TrimPrefix(model, "models/")
+}
 
+func geminiChatBody(system string, history []ChatMessage, tools []ToolDefinition) map[string]any {
 	contents := make([]map[string]any, 0, len(history))
 	for _, msg := range history {
 		switch msg.Role {
@@ -416,8 +407,22 @@ func chatGemini(
 		body["tools"] = []map[string]any{{"functionDeclarations": decls}}
 	}
 
-	endpoint := fmt.Sprintf("%s/models/%s:generateContent?key=%s",
-		base, url.PathEscape(model), url.QueryEscape(strings.TrimSpace(cfg.APIKey)))
+	return body
+}
+
+func chatGemini(
+	ctx context.Context,
+	cfg config.AISettings,
+	system string,
+	history []ChatMessage,
+	tools []ToolDefinition,
+) (ChatResponse, error) {
+	base, model := geminiBaseModel(cfg)
+	if strings.TrimSpace(cfg.APIKey) == "" {
+		return ChatResponse{}, errors.New("Gemini API key is not configured")
+	}
+	body := geminiChatBody(system, history, tools)
+	endpoint := geminiEndpoint(base, model, cfg.APIKey, false)
 	var out struct {
 		Candidates []struct {
 			Content struct {

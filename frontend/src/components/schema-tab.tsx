@@ -27,10 +27,10 @@ export function SchemaTab({ connectionId, database, collection }: SchemaTabProps
   const [schema, setSchema] = React.useState<SchemaResult | null>(null)
   const [loading, setLoading] = React.useState(false)
 
-  const load = React.useCallback(async () => {
+  const load = React.useCallback(async (fresh = false) => {
     setLoading(true)
     try {
-      const res = await api.collectionSchema(connectionId, database, collection)
+      const res = await api.collectionSchema(connectionId, database, collection, { fresh })
       setSchema(res)
     } catch (err) {
       toast.error(err instanceof Error ? err.message : t("schema.failed"))
@@ -50,7 +50,7 @@ export function SchemaTab({ connectionId, database, collection }: SchemaTabProps
       <div className="flex shrink-0 items-center gap-3 border-b p-3">
         <ScanSearch className="text-muted-foreground size-4" />
         <span className="text-sm">{t("schema.sampled", { count: sampled })}</span>
-        <Button variant="outline" size="sm" className="ml-auto" onClick={() => void load()}>
+        <Button variant="outline" size="sm" className="ml-auto" onClick={() => void load(true)}>
           <RefreshCw className={loading ? "animate-spin" : undefined} /> {t("schema.resample")}
         </Button>
       </div>

@@ -843,6 +843,7 @@ export function AgentChatDock({ contextLabel, routeContext }: AgentChatDockProps
                           <div
                             key={item.id}
                             className="hover:bg-accent/50 flex items-center gap-1 rounded"
+                            style={{ contentVisibility: "auto", containIntrinsicSize: "auto 3rem" }}
                           >
                             <button
                               type="button"

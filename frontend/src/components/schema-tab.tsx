@@ -76,7 +76,10 @@ export function SchemaTab({ connectionId, database, collection }: SchemaTabProps
               const coverage = sampled > 0 ? Math.round((field.count / sampled) * 100) : 0
               const depth = field.name.split(".").length - 1
               return (
-                <TableRow key={field.name}>
+                <TableRow
+                  key={field.name}
+                  style={{ contentVisibility: "auto", containIntrinsicSize: "auto 2rem" }}
+                >
                   <TableCell
                     className="font-mono text-xs font-medium"
                     style={depth > 0 ? { paddingLeft: `${12 + depth * 14}px` } : undefined}

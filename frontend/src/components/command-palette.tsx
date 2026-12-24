@@ -353,6 +353,7 @@ export function CommandPalette({
                     "flex w-full items-center gap-2 rounded-md px-2 py-2 text-left text-sm",
                     index === active ? "bg-accent text-accent-foreground" : "hover:bg-accent/50",
                   )}
+                  style={{ contentVisibility: "auto", containIntrinsicSize: "auto 2.5rem" }}
                 >
                   <span className="text-muted-foreground [&_svg]:size-4">{command.icon}</span>
                   <span className="min-w-0 flex-1 truncate">{command.label}</span>

@@ -171,7 +171,11 @@ export function SlowQueriesDialog({
             <p className="text-muted-foreground p-8 text-center text-sm">{t("profile.empty")}</p>
           ) : null}
           {entries.map((entry, index) => (
-            <details key={index} className="rounded-md border p-2">
+            <details
+              key={index}
+              className="rounded-md border p-2"
+              style={{ contentVisibility: "auto", containIntrinsicSize: "auto 3rem" }}
+            >
               <summary className="flex cursor-pointer flex-wrap items-center gap-x-3 gap-y-1 text-xs">
                 <span className="font-mono font-medium text-amber-600 dark:text-amber-400">
                   {String(entry.millis ?? "?")} ms

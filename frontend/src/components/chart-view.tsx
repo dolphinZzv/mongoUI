@@ -975,6 +975,7 @@ export function ChartView({
           zoomed={zoom !== null}
           categoryCount={data.categories.length}
           rawTotal={rawTotal}
+          rawShown={rawDocs?.length ?? 0}
           crowded={crowded}
           downsampled={downsampled}
           error={error}
@@ -1024,6 +1025,15 @@ export function ChartView({
             {config.title && !compact ? (
               <h3 className="mb-2 text-sm font-medium">{config.title}</h3>
             ) : null}
+            {showTable ? (
+              <ChartDataTable
+                config={config}
+                categories={data.categories}
+                series={data.series}
+                className="mt-0 max-h-[min(60vh,32rem)]"
+              />
+            ) : (
+              <>
             <svg
               ref={svgRef}
               width={chartWidth}
@@ -1300,14 +1310,8 @@ export function ChartView({
                 onToggleSeries={toggleSeries}
               />
             </div>
-
-            {showTable ? (
-              <ChartDataTable
-                config={config}
-                categories={data.categories}
-                series={data.series}
-              />
-            ) : null}
+              </>
+            )}
 
           </>
         )}

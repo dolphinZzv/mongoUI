@@ -1,14 +1,16 @@
 import { formatChartValue, type ChartConfig, type ChartSeries } from "@/lib/chart"
+import { cn } from "@/lib/utils"
 
 export interface ChartDataTableProps {
   config: ChartConfig
   categories: string[]
   series: ChartSeries[]
+  className?: string
 }
 
-export function ChartDataTable({ config, categories, series }: ChartDataTableProps) {
+export function ChartDataTable({ config, categories, series, className }: ChartDataTableProps) {
   return (
-    <div className="scrollbar-thin mt-3 max-h-64 overflow-auto rounded-lg border">
+    <div className={cn("scrollbar-thin mt-3 max-h-64 overflow-auto rounded-lg border", className)}>
       <table className="w-full text-xs">
         <thead className="bg-muted/50 sticky top-0">
           <tr>

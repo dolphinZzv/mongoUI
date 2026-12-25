@@ -52,6 +52,7 @@ export interface ChartToolbarProps {
   zoomed: boolean
   categoryCount: number
   rawTotal: number | null
+  rawShown: number
   crowded: boolean
   downsampled: boolean
   error: string | null
@@ -97,6 +98,7 @@ export function ChartToolbar({
   zoomed,
   categoryCount,
   rawTotal,
+  rawShown,
   crowded,
   downsampled,
   error,
@@ -323,8 +325,8 @@ export function ChartToolbar({
         {config.aggregate === "none" && serverMode ? (
           <span className="text-muted-foreground">
             {t("chart.rawHint", {
-              shown: categoryCount,
-              total: rawTotal ?? categoryCount,
+              shown: rawShown,
+              total: rawTotal ?? rawShown,
             })}
           </span>
         ) : null}

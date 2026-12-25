@@ -36,6 +36,7 @@ const dict: Record<string, string> = {
   "dashboard.allHidden": "所有图表都被隐藏了。",
   "dashboard.connectionErrors": "部分连接加载失败",
   "dashboard.retry": "重试",
+  "dashboard.dragCard": "拖动调整顺序",
   "dashboard.moveUp": "上移",
   "dashboard.moveDown": "下移",
   "dashboard.loadFailed": "加载仪表盘失败",

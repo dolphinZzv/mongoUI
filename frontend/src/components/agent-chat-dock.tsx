@@ -42,6 +42,7 @@ import {
 } from "@/lib/agentChatStorage"
 import { useI18n } from "@/lib/i18n"
 import { renderMarkdown } from "@/lib/markdown"
+import { markOnboardingStep } from "@/lib/onboarding"
 import type { AIProposal, AgentConversationSummary } from "@/lib/types"
 import { cn } from "@/lib/utils"
 
@@ -524,9 +525,10 @@ export function AgentChatDock({ contextLabel, routeContext }: AgentChatDockProps
     }
   }
 
-  const send = async () => {
-    const text = input.trim()
+  const send = async (override?: string) => {
+    const text = (override ?? input).trim()
     if (!text || busy) return
+    markOnboardingStep("chart")
     const slash = text.toLowerCase()
     if (slash === "/handoff" || slash === "/compact" || text === "/交接") {
       setInput("")
@@ -907,9 +909,25 @@ export function AgentChatDock({ contextLabel, routeContext }: AgentChatDockProps
                 </p>
               ) : null}
               {messages.length === 0 ? (
-                <p className="text-muted-foreground py-8 text-center text-xs">
-                  {t("agentDock.empty")}
-                </p>
+                <div className="py-8 text-center">
+                  <p className="text-muted-foreground text-xs">{t("agentDock.empty")}</p>
+                  {aiConfigured && agentSupported && !busy ? (
+                    <div className="mt-3 flex flex-wrap justify-center gap-2">
+                      {["agentDock.promptSchema", "agentDock.promptAnomalies", "agentDock.promptChart"].map(
+                        (key) => (
+                          <button
+                            key={key}
+                            type="button"
+                            onClick={() => void send(t(key))}
+                            className="hover:bg-accent rounded-full border px-2.5 py-1 text-[11px] transition-colors"
+                          >
+                            {t(key)}
+                          </button>
+                        ),
+                      )}
+                    </div>
+                  ) : null}
+                </div>
               ) : null}
               {messages.map((message) => (
                 <div

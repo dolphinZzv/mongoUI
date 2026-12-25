@@ -29,6 +29,7 @@ import { api } from "@/lib/api"
 import { mergeFilterText } from "@/lib/filterMerge"
 import { useRecentQueries } from "@/hooks/useRecentQueries"
 import { useDocumentsQuery } from "@/hooks/useDocumentsQuery"
+import { markOnboardingStep } from "@/lib/onboarding"
 import { useDocumentsAgentCommands } from "@/hooks/useDocumentsAgentCommands"
 import { useFrozenColumns } from "@/hooks/useFrozenColumns"
 import { useColumnLayout } from "@/hooks/useColumnLayout"
@@ -297,6 +298,7 @@ export function DocumentsTab({
   })
 
   const openChart = React.useCallback(() => {
+    markOnboardingStep("chart")
     setChartFilter(filter)
     setChartConfig(undefined)
     setChartOpen(true)

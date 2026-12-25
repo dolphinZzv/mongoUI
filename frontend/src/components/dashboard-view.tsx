@@ -48,6 +48,7 @@ import {
   isDashboardChartHidden,
   moveDashboardChart,
   normalizeDashboardOrder,
+  reorderDashboardCharts,
   readDashboardLayout,
   setDashboardChartSpan,
   showAllDashboardCharts,
@@ -494,6 +495,9 @@ export function DashboardView({
   }
   const move = (key: string, delta: number) => {
     updateLayout(moveDashboardChart(layoutRef.current, keys, key, delta))
+  }
+  const reorder = (sourceKey: string, targetKey: string) => {
+    updateLayout(reorderDashboardCharts(layoutRef.current, keys, sourceKey, targetKey))
   }
   const changeSpan = (key: string, value: string) => {
     const span = Number(value) as DashboardChartSpan
@@ -942,6 +946,7 @@ export function DashboardView({
               refreshSignal={refreshSignal}
               range={range}
               onMove={move}
+              onReorder={reorder}
               onChangeSpan={changeSpan}
               onToggleHidden={toggleHidden}
               onOpenChart={onOpenChart}

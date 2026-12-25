@@ -102,9 +102,11 @@ export function ConnectionDialog({
   const [form, setForm] = React.useState<FormState>(EMPTY)
   const [saving, setSaving] = React.useState(false)
   const [testing, setTesting] = React.useState(false)
+  const [showErrors, setShowErrors] = React.useState(false)
 
   React.useEffect(() => {
     if (!open) return
+    setShowErrors(false)
     if (!connection) {
       setForm(EMPTY)
       return
@@ -173,14 +175,25 @@ export function ConnectionDialog({
     ssh: buildSSH(),
   })
 
+  const uriText = form.uri.trim()
+  const uriValid = /^mongodb(\+srv)?:\/\//.test(uriText)
+  const nameError = !form.name.trim() && showErrors ? t("connection.nameRequired") : null
+  const uriError =
+    form.uri.trim() && !uriValid
+      ? t("connection.uriInvalid")
+      : !uriText && showErrors
+        ? t("connection.uriRequired")
+        : null
+  const sshValidation = showErrors ? sshError() : null
+
   const handleTest = async () => {
-    if (!form.uri.trim()) {
-      toast.error(t("connection.enterUri"))
+    setShowErrors(true)
+    if (!uriText || !uriValid) {
+      if (!uriText) toast.error(t("connection.enterUri"))
       return
     }
     const err = sshError()
     if (err) {
-      toast.error(err)
       return
     }
     setTesting(true)
@@ -196,13 +209,12 @@ export function ConnectionDialog({
 
   const handleSubmit = async (event: React.FormEvent) => {
     event.preventDefault()
-    if (!form.name.trim() || !form.uri.trim()) {
-      toast.error(t("connection.nameUriRequired"))
+    setShowErrors(true)
+    if (!form.name.trim() || !uriText || !uriValid) {
       return
     }
     const err = sshError()
     if (err) {
-      toast.error(err)
       return
     }
     setSaving(true)
@@ -238,8 +250,13 @@ export function ConnectionDialog({
                 value={form.name}
                 onChange={(e) => update("name", e.target.value)}
                 placeholder={t("connection.namePlaceholder")}
+                aria-invalid={Boolean(nameError)}
+                className={nameError ? "border-destructive" : undefined}
                 autoFocus
               />
+              {nameError ? (
+                <p className="text-destructive text-xs" role="alert">{nameError}</p>
+              ) : null}
             </div>
 
             <div className="grid gap-2">
@@ -249,8 +266,12 @@ export function ConnectionDialog({
                 value={form.uri}
                 onChange={(e) => update("uri", e.target.value)}
                 placeholder="mongodb://user:password@host:27017/?authSource=admin"
-                className="font-mono text-xs"
+                aria-invalid={Boolean(uriError)}
+                className={cn("font-mono text-xs", uriError && "border-destructive")}
               />
+              {uriError ? (
+                <p className="text-destructive text-xs" role="alert">{uriError}</p>
+              ) : null}
               <div className="flex flex-wrap gap-1.5 pt-1">
                 {SUGGESTIONS.map((s) => (
                   <button
@@ -424,6 +445,9 @@ export function ConnectionDialog({
                       {t("connection.sshKnownHostsHint")}
                     </p>
                   </div>
+                  {sshValidation ? (
+                    <p className="text-destructive text-xs" role="alert">{sshValidation}</p>
+                  ) : null}
                 </div>
               ) : null}
             </div>

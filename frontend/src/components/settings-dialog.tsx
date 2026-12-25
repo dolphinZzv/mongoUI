@@ -12,6 +12,7 @@ import {
   Settings2Icon,
   ShieldCheck,
   ShieldOff,
+  Search,
   Sparkles,
   Tag,
   Workflow,
@@ -43,6 +44,7 @@ import { AppearancePanel } from "@/components/settings/appearance-panel"
 import { AutoLockRow } from "@/components/settings/auto-lock-row"
 import { ErrorTrackingRow } from "@/components/settings/error-tracking-row"
 import { AutomationPanel } from "@/components/settings/automation-panel"
+import { Input } from "@/components/ui/input"
 import { Panel } from "@/components/settings/panel"
 import { ActionRow } from "@/components/settings/rows"
 import { MCPSettingsPanel } from "@/components/settings/mcp-panel"
@@ -101,6 +103,7 @@ export function SettingsDialog({ authEnabled, onFeedback }: SettingsDialogProps)
   const [section, setSection] = React.useState<SettingsSectionId>(() =>
     authEnabled && username ? "account" : "appearance",
   )
+  const [sectionSearch, setSectionSearch] = React.useState("")
   const [usersOpen, setUsersOpen] = React.useState(false)
   const [backupsOpen, setBackupsOpen] = React.useState(false)
   const [aiProposalsOpen, setAiProposalsOpen] = React.useState(false)
@@ -136,10 +139,26 @@ export function SettingsDialog({ authEnabled, onFeedback }: SettingsDialogProps)
     return items
   }, [authEnabled, username, isAdmin, role, t])
 
+  const visibleSections = React.useMemo(() => {
+    const needle = sectionSearch.trim().toLowerCase()
+    if (!needle) return sections
+    return sections.filter((item) => item.label.toLowerCase().includes(needle))
+  }, [sections, sectionSearch])
+
   React.useEffect(() => {
     if (sections.some((item) => item.id === section)) return
     setSection(sections[0]?.id ?? "appearance")
   }, [sections, section])
+
+  React.useEffect(() => {
+    if (open) setSectionSearch("")
+  }, [open])
+
+  React.useEffect(() => {
+    if (!sectionSearch.trim() || visibleSections.length === 0) return
+    if (visibleSections.some((item) => item.id === section)) return
+    setSection(visibleSections[0].id)
+  }, [sectionSearch, visibleSections, section])
 
   const launch = (setter: React.Dispatch<React.SetStateAction<boolean>>) => {
     setOpen(false)
@@ -180,6 +199,16 @@ export function SettingsDialog({ authEnabled, onFeedback }: SettingsDialogProps)
 
           <div className="flex min-h-0 flex-1 flex-col sm:flex-row">
             <div className="border-b p-3 sm:hidden">
+              <div className="relative mb-2">
+                <Search className="text-muted-foreground pointer-events-none absolute top-1/2 left-2.5 size-3.5 -translate-y-1/2" />
+                <Input
+                  value={sectionSearch}
+                  onChange={(event) => setSectionSearch(event.target.value)}
+                  placeholder={t("settings.searchPlaceholder")}
+                  aria-label={t("settings.searchPlaceholder")}
+                  className="h-8 pl-8 text-xs"
+                />
+              </div>
               <Select
                 value={section}
                 onValueChange={(value) => setSection(value as SettingsSectionId)}
@@ -188,7 +217,7 @@ export function SettingsDialog({ authEnabled, onFeedback }: SettingsDialogProps)
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
-                  {sections.map((item) => (
+                  {visibleSections.map((item) => (
                     <SelectItem key={item.id} value={item.id}>
                       {item.label}
                     </SelectItem>
@@ -200,7 +229,20 @@ export function SettingsDialog({ authEnabled, onFeedback }: SettingsDialogProps)
               aria-label={t("settings.title")}
               className="scrollbar-thin hidden gap-1 overflow-y-auto border-r p-3 sm:flex sm:w-52 sm:shrink-0 sm:flex-col"
             >
-              {sections.map((item) => (
+              <div className="relative mb-2 hidden shrink-0 sm:block">
+                <Search className="text-muted-foreground pointer-events-none absolute top-1/2 left-2.5 size-3.5 -translate-y-1/2" />
+                <Input
+                  value={sectionSearch}
+                  onChange={(event) => setSectionSearch(event.target.value)}
+                  placeholder={t("settings.searchPlaceholder")}
+                  aria-label={t("settings.searchPlaceholder")}
+                  className="h-8 pl-8 text-xs"
+                />
+              </div>
+              {visibleSections.length === 0 ? (
+                <p className="text-muted-foreground px-2 py-3 text-xs">{t("settings.noMatches")}</p>
+              ) : null}
+              {visibleSections.map((item) => (
                 <button
                   key={item.id}
                   type="button"

@@ -3,6 +3,7 @@ import { Loader2 } from "lucide-react"
 import { toast } from "sonner"
 
 import { AppSidebar } from "@/components/app-sidebar"
+import { OfflineBanner } from "@/components/offline-banner"
 import { CollectionTabs } from "@/components/collection-tabs"
 import { FeedbackWidget } from "@/components/feedback-widget"
 import { DashboardView } from "@/components/dashboard-view"
@@ -15,6 +16,7 @@ import { Button } from "@/components/ui/button"
 import { Toaster } from "@/components/ui/sonner"
 import { TooltipProvider } from "@/components/ui/tooltip"
 import { useAgentTools } from "@/hooks/useAgentTools"
+import { markOnboardingStep } from "@/lib/onboarding"
 import { api } from "@/lib/api"
 import { listAgentCommands, registerAgentCommand } from "@/lib/agentCommands"
 import { useI18n } from "@/lib/i18n"
@@ -284,6 +286,28 @@ export default function App() {
   React.useEffect(() => {
     void refreshConnections()
   }, [refreshConnections])
+
+  React.useEffect(() => {
+    if (connections.length > 0) markOnboardingStep("connection")
+  }, [connections.length])
+
+  React.useEffect(() => {
+    if (selection.kind === "collection") markOnboardingStep("collection")
+  }, [selection])
+
+  React.useEffect(() => {
+    const openConnection = () => {
+      setEditingConnection(null)
+      setDialogOpen(true)
+    }
+    const openPalette = () => setPaletteOpen(true)
+    window.addEventListener("mongoui-open-connection", openConnection)
+    window.addEventListener("mongoui-open-palette", openPalette)
+    return () => {
+      window.removeEventListener("mongoui-open-connection", openConnection)
+      window.removeEventListener("mongoui-open-palette", openPalette)
+    }
+  }, [])
 
   // Keep the selection in sync when a connection disappears (or the URL points
   // at one that no longer exists).
@@ -800,6 +824,7 @@ export default function App() {
         </div>
 
         <div className="flex min-w-0 flex-1 flex-col">
+          <OfflineBanner />
           <AppHeader
             selection={selection}
             selectedConnection={selectedConnection}

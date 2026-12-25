@@ -8,6 +8,8 @@ import { createQueryCache } from "@/lib/queryCache"
 import { DOCS_QUERY_DEFAULTS, type ChartShareState, type DocsQueryState } from "@/lib/router"
 import type { FindResult } from "@/lib/types"
 import { jsonObjectError } from "@/lib/jsonText"
+import { readDefaultPageSize } from "@/lib/displayPrefs"
+import { markOnboardingStep } from "@/lib/onboarding"
 
 export interface DocumentsQueryOptions {
   connectionId: string
@@ -130,7 +132,7 @@ export function useDocumentsQuery({
   const [projection, setProjection] = React.useState(
     initialDocs?.projection ?? DOCS_QUERY_DEFAULTS.projection,
   )
-  const [limit, setLimit] = React.useState(initialDocs?.limit ?? DOCS_QUERY_DEFAULTS.limit)
+  const [limit, setLimit] = React.useState(initialDocs?.limit ?? readDefaultPageSize())
   const [skip, setSkip] = React.useState(initialDocs?.skip ?? DOCS_QUERY_DEFAULTS.skip)
   const [appliedQuery, setAppliedQuery] = React.useState(() =>
     appliedQueryKey(filter, sort, projection),
@@ -242,6 +244,7 @@ export function useDocumentsQuery({
         setResult(nextResult)
         setAppliedQuery(queryKey)
         setSkip(res.skip)
+        markOnboardingStep("query")
         onLoaded?.()
         if (nextSkip === 0 && filterText.trim() && filterText.trim() !== "{}") {
           pushRecent(filterText.trim())

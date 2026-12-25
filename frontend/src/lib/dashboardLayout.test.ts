@@ -9,6 +9,7 @@ import {
   moveDashboardChart,
   normalizeDashboardOrder,
   readDashboardLayout,
+  reorderDashboardCharts,
   setDashboardChartSpan,
   showAllDashboardCharts,
   toggleDashboardChartHidden,
@@ -83,5 +84,28 @@ describe("dashboard layout", () => {
 
   it("builds stable card keys", () => {
     expect(dashboardChartKey("c1", "s1", "v1")).toBe("c1:s1:v1")
+  })
+})
+
+describe("reorderDashboardCharts", () => {
+  it("moves a card before the drop target", () => {
+    const layout = {
+      order: ["a", "b", "c", "d"],
+      spans: {},
+      hidden: [],
+    }
+    expect(reorderDashboardCharts(layout, ["a", "b", "c", "d"], "d", "b").order).toEqual([
+      "a",
+      "d",
+      "b",
+      "c",
+    ])
+    expect(reorderDashboardCharts(layout, ["a", "b", "c", "d"], "a", "c").order).toEqual([
+      "b",
+      "a",
+      "c",
+      "d",
+    ])
+    expect(reorderDashboardCharts(layout, ["a", "b", "c", "d"], "a", "a")).toBe(layout)
   })
 })

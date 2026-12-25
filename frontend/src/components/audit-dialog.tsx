@@ -1,8 +1,9 @@
 import * as React from "react"
-import { Download, Loader2, RefreshCw, ScrollText } from "lucide-react"
+import { Download, Loader2, RefreshCw, ScrollText, Search, X } from "lucide-react"
 import { toast } from "sonner"
 
 import { Button } from "@/components/ui/button"
+import { Input } from "@/components/ui/input"
 import {
   Dialog,
   DialogContent,
@@ -38,7 +39,28 @@ export function AuditDialog({ open, onOpenChange, connections }: AuditDialogProp
   const [entries, setEntries] = React.useState<AuditEntry[]>([])
   const [loading, setLoading] = React.useState(false)
   const [exporting, setExporting] = React.useState(false)
-  const progressive = useProgressiveRows(entries.length, { initial: 60, step: 80 })
+  const [query, setQuery] = React.useState("")
+  const filteredEntries = React.useMemo(() => {
+    const needle = query.trim().toLowerCase()
+    if (!needle) return entries
+    return entries.filter((entry) =>
+      [
+        entry.actor,
+        entry.operation,
+        entry.method,
+        entry.path,
+        entry.connectionId,
+        entry.database,
+        entry.collection,
+        entry.ip,
+        String(entry.status),
+        entry.error,
+      ]
+        .filter(Boolean)
+        .some((value) => String(value).toLowerCase().includes(needle)),
+    )
+  }, [entries, query])
+  const progressive = useProgressiveRows(filteredEntries.length, { initial: 60, step: 80 })
 
   const load = React.useCallback(
     async (id: string) => {
@@ -86,7 +108,7 @@ export function AuditDialog({ open, onOpenChange, connections }: AuditDialogProp
           <DialogDescription>{t("audit.desc")}</DialogDescription>
         </DialogHeader>
 
-        <div className="flex shrink-0 items-center gap-2">
+        <div className="flex shrink-0 flex-wrap items-center gap-2">
           <Select value={connectionId} onValueChange={setConnectionId}>
             <SelectTrigger size="sm" className="w-56">
               <SelectValue />
@@ -111,13 +133,42 @@ export function AuditDialog({ open, onOpenChange, connections }: AuditDialogProp
           <Button variant="outline" size="sm" onClick={() => void exportAudit()} disabled={exporting}>
             {exporting ? <Loader2 className="animate-spin" /> : <Download />} {t("audit.export")}
           </Button>
+          <div className="relative min-w-40 flex-1">
+            <Search className="text-muted-foreground pointer-events-none absolute top-1/2 left-2.5 size-3.5 -translate-y-1/2" />
+            <Input
+              value={query}
+              onChange={(event) => setQuery(event.target.value)}
+              placeholder={t("audit.filterPlaceholder")}
+              aria-label={t("audit.filterPlaceholder")}
+              className="h-8 pr-7 pl-8 text-xs"
+            />
+            {query ? (
+              <button
+                type="button"
+                onClick={() => setQuery("")}
+                aria-label={t("common.clear")}
+                className="text-muted-foreground hover:text-foreground absolute top-1/2 right-2 -translate-y-1/2 rounded-sm p-0.5"
+              >
+                <X className="size-3.5" />
+              </button>
+            ) : null}
+          </div>
         </div>
+        {entries.length > 0 ? (
+          <p className="text-muted-foreground shrink-0 text-[11px]">
+            {query.trim()
+              ? t("audit.filteredCount", { shown: filteredEntries.length, total: entries.length })
+              : t("audit.count", { count: entries.length })}
+          </p>
+        ) : null}
 
         <div className="scrollbar-thin min-h-0 flex-1 overflow-auto rounded-md border">
-          {entries.length === 0 && !loading ? (
-            <p className="text-muted-foreground p-8 text-center text-sm">{t("audit.empty")}</p>
+          {filteredEntries.length === 0 && !loading ? (
+            <p className="text-muted-foreground p-8 text-center text-sm">
+              {entries.length === 0 ? t("audit.empty") : t("audit.noMatches")}
+            </p>
           ) : null}
-          {entries.length > 0 ? (
+          {filteredEntries.length > 0 ? (
             <table className="w-full text-xs">
               <thead className="bg-muted/40 text-muted-foreground sticky top-0 text-left">
                 <tr>
@@ -130,7 +181,7 @@ export function AuditDialog({ open, onOpenChange, connections }: AuditDialogProp
                 </tr>
               </thead>
               <tbody>
-                {entries.slice(0, progressive.visibleCount).map((entry, index) => (
+                {filteredEntries.slice(0, progressive.visibleCount).map((entry, index) => (
                   <tr
                     key={`${entry.time}-${index}`}
                     className="border-t"

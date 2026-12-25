@@ -15,6 +15,7 @@ import { copyToClipboard } from "@/lib/clipboard"
 import { mergeFilterText } from "@/lib/filterMerge"
 import { useI18n } from "@/lib/i18n"
 import { encodeChartParam } from "@/lib/router"
+import { markOnboardingStep } from "@/lib/onboarding"
 import type { ChartConfig } from "@/lib/chart"
 import type { MongoDocument } from "@/lib/types"
 import { toast } from "sonner"
@@ -75,6 +76,7 @@ export function ChartDialog({
   // filter update (e.g. AI chart.update) while the dialog is already open.
   React.useEffect(() => {
     if (!open) return
+    markOnboardingStep("chart")
     const next = initialFilter ?? filter ?? "{}"
     setFilterText((prev) => (prev === next ? prev : next))
     setDebounced((prev) => (prev === next ? prev : next))

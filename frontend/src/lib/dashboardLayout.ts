@@ -97,6 +97,23 @@ export function dashboardChartSpan(layout: DashboardLayout, key: string): Dashbo
   return layout.spans[key] ?? 1
 }
 
+export function reorderDashboardCharts(
+  layout: DashboardLayout,
+  keys: string[],
+  sourceKey: string,
+  targetKey: string,
+): DashboardLayout {
+  if (sourceKey === targetKey) return layout
+  const order = normalizeDashboardOrder(keys, layout)
+  const sourceIndex = order.indexOf(sourceKey)
+  const targetIndex = order.indexOf(targetKey)
+  if (sourceIndex < 0 || targetIndex < 0) return layout
+  const [moved] = order.splice(sourceIndex, 1)
+  const insertAt = sourceIndex < targetIndex ? targetIndex - 1 : targetIndex
+  order.splice(insertAt, 0, moved)
+  return { ...layout, order }
+}
+
 export function setDashboardChartSpan(
   layout: DashboardLayout,
   key: string,

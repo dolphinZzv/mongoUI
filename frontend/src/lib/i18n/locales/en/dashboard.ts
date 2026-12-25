@@ -36,6 +36,7 @@ const dict: Record<string, string> = {
   "dashboard.allHidden": "All charts are hidden.",
   "dashboard.connectionErrors": "Some connections failed to load",
   "dashboard.retry": "Retry",
+  "dashboard.dragCard": "Drag to reorder",
   "dashboard.moveUp": "Move up",
   "dashboard.moveDown": "Move down",
   "dashboard.loadFailed": "Failed to load the dashboard",

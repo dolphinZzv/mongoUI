@@ -3,6 +3,7 @@ import { Database, Keyboard, Plus, Search, Server, Table2 } from "lucide-react"
 
 import { Button } from "@/components/ui/button"
 import { Logo } from "@/components/logo"
+import { OnboardingChecklist } from "@/components/onboarding-checklist"
 import { useI18n } from "@/lib/i18n"
 import type { Connection } from "@/lib/types"
 
@@ -26,7 +27,7 @@ export function WelcomeScreen({
 
   return (
     <div className="scrollbar-thin h-full overflow-auto">
-      <div className="mx-auto flex max-w-3xl flex-col items-center justify-center px-6 py-20 text-center">
+      <div className="mx-auto flex max-w-3xl flex-col items-center justify-center px-6 pt-20 pb-36 text-center">
         <Logo className="mb-6 size-14 shadow-lg" label={null} />
         <h1 className="text-3xl font-semibold tracking-tight">MongoUI</h1>
         <p className="text-muted-foreground mt-3 max-w-xl text-sm">{t("app.tagline")}</p>
@@ -50,37 +51,40 @@ export function WelcomeScreen({
         </div>
 
         {connections.length === 0 ? (
-          <div className="bg-card mt-8 w-full rounded-2xl border p-6 text-left shadow-sm">
-            <h2 className="text-base font-semibold">{t("onboarding.title")}</h2>
-            <p className="text-muted-foreground mt-1 text-sm">{t("onboarding.desc")}</p>
-            <ol className="mt-5 space-y-4">
-              {[
-                ["onboarding.step1", "onboarding.step1Desc"],
-                ["onboarding.step2", "onboarding.step2Desc"],
-                ["onboarding.step3", "onboarding.step3Desc"],
-              ].map(([title, description], index) => (
-                <li key={title} className="flex gap-3">
-                  <span className="bg-primary/10 text-primary flex size-6 shrink-0 items-center justify-center rounded-full text-xs font-semibold">
-                    {index + 1}
-                  </span>
-                  <div className="min-w-0">
-                    <p className="text-sm font-medium">{t(title)}</p>
-                    <p className="text-muted-foreground text-xs">{t(description)}</p>
-                  </div>
-                </li>
-              ))}
-            </ol>
-            <div className="mt-6 flex flex-wrap gap-2">
-              <Button onClick={onNewConnection}>
-                <Plus /> {t("app.newConnection")}
-              </Button>
-              <Button variant="outline" onClick={onOpenShortcuts}>
-                <Keyboard /> {t("shortcuts.title")}
-              </Button>
+          <div className="w-full">
+            <div className="bg-card mt-8 w-full rounded-2xl border p-6 text-left shadow-sm">
+              <h2 className="text-base font-semibold">{t("onboarding.title")}</h2>
+              <p className="text-muted-foreground mt-1 text-sm">{t("onboarding.desc")}</p>
+              <ol className="mt-5 space-y-4">
+                {[
+                  ["onboarding.step1", "onboarding.step1Desc"],
+                  ["onboarding.step2", "onboarding.step2Desc"],
+                  ["onboarding.step3", "onboarding.step3Desc"],
+                ].map(([title, description], index) => (
+                  <li key={title} className="flex gap-3">
+                    <span className="bg-primary/10 text-primary flex size-6 shrink-0 items-center justify-center rounded-full text-xs font-semibold">
+                      {index + 1}
+                    </span>
+                    <div className="min-w-0">
+                      <p className="text-sm font-medium">{t(title)}</p>
+                      <p className="text-muted-foreground text-xs">{t(description)}</p>
+                    </div>
+                  </li>
+                ))}
+              </ol>
+              <div className="mt-6 flex flex-wrap gap-2">
+                <Button onClick={onNewConnection}>
+                  <Plus /> {t("app.newConnection")}
+                </Button>
+                <Button variant="outline" onClick={onOpenShortcuts}>
+                  <Keyboard /> {t("shortcuts.title")}
+                </Button>
+              </div>
             </div>
           </div>
         ) : (
           <div className="mt-8 w-full">
+            <OnboardingChecklist />
             <p className="text-muted-foreground mb-3 text-xs tracking-wide uppercase">
               {t("app.recent")}
             </p>

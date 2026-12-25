@@ -1,4 +1,5 @@
-import { ArrowDown, ArrowUp, BarChart3, Eye, EyeOff } from "lucide-react"
+import * as React from "react"
+import { ArrowDown, ArrowUp, BarChart3, Eye, EyeOff, GripVertical } from "lucide-react"
 
 import { ChartView } from "@/components/chart-view"
 import { Badge } from "@/components/ui/badge"
@@ -30,6 +31,7 @@ interface DashboardChartCardProps {
   refreshSignal: number
   range: number | null
   onMove: (key: string, delta: number) => void
+  onReorder: (sourceKey: string, targetKey: string) => void
   onChangeSpan: (key: string, value: string) => void
   onToggleHidden: (key: string) => void
   onOpenChart: (selection: Selection, chart: DashboardChart["view"]) => void
@@ -47,6 +49,7 @@ export function DashboardChartCard({
   refreshSignal,
   range,
   onMove,
+  onReorder,
   onChangeSpan,
   onToggleHidden,
   onOpenChart,
@@ -54,6 +57,8 @@ export function DashboardChartCard({
   const { t } = useI18n()
   const aliases = useAliases()
   const { ref: chartRef, inView, visible } = useInView<HTMLDivElement>()
+  const [dragOver, setDragOver] = React.useState(false)
+  const [dragging, setDragging] = React.useState(false)
   const { connection, scope, view } = chart
   const [, database, collection] = scope.split("::")
   if (!database || !collection) return null
@@ -61,9 +66,38 @@ export function DashboardChartCard({
   const hidden = isDashboardChartHidden(layout, chartKey)
   return (
     <div
+      draggable={editing}
+      onDragStart={(event) => {
+        if (!editing) return
+        setDragging(true)
+        event.dataTransfer.effectAllowed = "move"
+        event.dataTransfer.setData("text/plain", chartKey)
+      }}
+      onDragEnd={() => {
+        setDragging(false)
+        setDragOver(false)
+      }}
+      onDragOver={(event) => {
+        if (!editing) return
+        event.preventDefault()
+        event.dataTransfer.dropEffect = "move"
+        setDragOver(true)
+      }}
+      onDragLeave={() => setDragOver(false)}
+      onDrop={(event) => {
+        if (!editing) return
+        event.preventDefault()
+        const source = event.dataTransfer.getData("text/plain")
+        setDragOver(false)
+        setDragging(false)
+        if (source && source !== chartKey) onReorder(source, chartKey)
+      }}
       className={cn(
-        "rounded-lg border p-2 transition-opacity",
+        "rounded-lg border p-2 transition-all hover:border-primary/40 hover:shadow-sm",
         hidden && "opacity-60",
+        editing && "cursor-grab active:cursor-grabbing",
+        dragging && "opacity-40",
+        dragOver && "border-primary ring-primary/30 ring-2",
         span === 3
           ? "lg:col-span-2 2xl:col-span-3"
           : span === 2
@@ -72,6 +106,12 @@ export function DashboardChartCard({
       )}
     >
       <div className="mb-1 flex flex-wrap items-center gap-1.5 px-1">
+        {editing ? (
+          <GripVertical
+            className="text-muted-foreground size-4 shrink-0"
+            aria-label={t("dashboard.dragCard")}
+          />
+        ) : null}
         <BarChart3 className="text-muted-foreground size-4 shrink-0" />
         <span className="min-w-0 max-w-full truncate text-sm font-medium">{view.name}</span>
         {hidden ? (

@@ -1,5 +1,5 @@
 import * as React from "react"
-import { Clock, Languages, MonitorIcon, MoonIcon, SunIcon } from "lucide-react"
+import { Clock, Languages, MonitorIcon, MoonIcon, Rows3, SunIcon } from "lucide-react"
 
 import { Panel } from "@/components/settings/panel"
 import {
@@ -16,6 +16,7 @@ import {
   useDateTimeZone,
   writeDateTimeZone,
 } from "@/lib/dateTime"
+import { readDefaultPageSize, writeDefaultPageSize, PAGE_SIZE_OPTIONS } from "@/lib/displayPrefs"
 import { LOCALES, useI18n } from "@/lib/i18n"
 import { useTheme, type Theme } from "@/lib/theme"
 import { cn } from "@/lib/utils"
@@ -32,6 +33,7 @@ export function AppearancePanel() {
   const { theme, setTheme } = useTheme()
   const timeZones = React.useMemo(() => supportedTimeZones(), [])
   const dateTimeZone = useDateTimeZone()
+  const [pageSize, setPageSize] = React.useState(() => readDefaultPageSize())
 
   return (
     <Panel title={t("settings.section.appearance")} description={t("settings.appearanceDesc")}>
@@ -100,6 +102,32 @@ export function AppearancePanel() {
           </SelectContent>
         </Select>
         <p className="text-muted-foreground text-xs">{t("settings.dateTimeZoneHint")}</p>
+      </div>
+
+      <div className="grid gap-2">
+        <p className="flex items-center gap-2 text-sm font-medium">
+          <Rows3 className="size-4" /> {t("settings.defaultPageSize")}
+        </p>
+        <Select
+          value={String(pageSize)}
+          onValueChange={(value) => {
+            const next = Number(value)
+            setPageSize(next)
+            writeDefaultPageSize(next)
+          }}
+        >
+          <SelectTrigger className="w-full sm:w-56">
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            {PAGE_SIZE_OPTIONS.map((size) => (
+              <SelectItem key={size} value={String(size)}>
+                {t("settings.pageSizeOption", { count: size })}
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+        <p className="text-muted-foreground text-xs">{t("settings.defaultPageSizeHint")}</p>
       </div>
     </Panel>
   )

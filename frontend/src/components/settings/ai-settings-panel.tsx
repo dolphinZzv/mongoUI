@@ -201,22 +201,23 @@ export function AISettingsPanel() {
     aiRequestTimeoutSeconds: form.aiRequestTimeoutSeconds,
   })
 
-  const fetchModels = async () => {
+  const fetchModels = async (silent = false) => {
     if (!form.provider || form.provider === "adk" || loadingModels) return
     setLoadingModels(true)
     try {
       const result = await api.listAIModels(input())
       setModels(result.models)
       if (result.models.length === 0) {
-        toast.info(t("ai.modelsEmpty"))
+        if (!silent) toast.info(t("ai.modelsEmpty"))
       } else {
-        toast.success(t("ai.modelsLoaded", { count: result.models.length }))
+        if (!silent) toast.success(t("ai.modelsLoaded", { count: result.models.length }))
         setForm((prev) =>
           prev.model ? prev : { ...prev, model: result.models[0].id },
         )
       }
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : t("ai.modelsFailed"))
+      // Auto-load on settings open stays quiet; the Load models button reports errors.
+      if (!silent) toast.error(err instanceof Error ? err.message : t("ai.modelsFailed"))
     } finally {
       setLoadingModels(false)
     }
@@ -227,7 +228,7 @@ export function AISettingsPanel() {
     const key = `${ai.provider}|${ai.baseURL}|${ai.model}`
     if (autoFetchedModels.current === key) return
     autoFetchedModels.current = key
-    void fetchModels()
+    void fetchModels(true)
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [ai])
 

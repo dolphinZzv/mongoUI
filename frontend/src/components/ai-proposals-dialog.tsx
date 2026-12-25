@@ -11,6 +11,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog"
+import { AIProposalPreview } from "@/components/ai-proposal-preview"
 import { api } from "@/lib/api"
 import { useI18n } from "@/lib/i18n"
 import type { AIProposal } from "@/lib/types"
@@ -97,10 +98,6 @@ export function AIProposalsDialog({ open, onOpenChange }: AIProposalsDialogProps
           ) : null}
           {proposals.map((proposal) => {
             const isBusy = busy === proposal.id
-            const preview =
-              proposal.preview && typeof proposal.preview === "object"
-                ? JSON.stringify(proposal.preview, null, 2)
-                : String(proposal.preview ?? "")
             return (
               <div key={proposal.id} className="space-y-2 rounded-md border p-3">
                 <div className="flex flex-wrap items-center gap-2">
@@ -118,9 +115,7 @@ export function AIProposalsDialog({ open, onOpenChange }: AIProposalsDialogProps
                 {proposal.error ? (
                   <p className="text-destructive text-xs">{proposal.error}</p>
                 ) : null}
-                <pre className="bg-muted/40 scrollbar-thin max-h-48 overflow-auto rounded p-2 font-mono text-[11px]">
-                  {preview}
-                </pre>
+                <AIProposalPreview proposal={proposal} />
                 <div className="flex flex-wrap items-center gap-2">
                   {proposal.count > 0 ? (
                     <span className="text-muted-foreground text-xs">

@@ -17,6 +17,7 @@ import {
 } from "@/components/ui/select"
 import { QueryLibrary } from "@/components/query-library"
 import { QueryResultPanel } from "@/components/query-result-panel"
+import { QueryResultTabs } from "@/components/query-result-tabs"
 import { RecentQueries } from "@/components/recent-queries"
 import { useRecentQueries } from "@/hooks/useRecentQueries"
 import { api, isAbortError } from "@/lib/api"
@@ -80,6 +81,18 @@ export function AggregationTab({
   )
   const [limit, setLimit] = React.useState("")
   const [documents, setDocuments] = React.useState<MongoDocument[]>([])
+  const [resultTabs, setResultTabs] = React.useState<
+    {
+      id: string
+      label: string
+      pipeline: string
+      documents: MongoDocument[]
+      durationMs?: number
+      page: { skip: number; limit: number; hasMore: boolean }
+    }[]
+  >([])
+  const [activeTabId, setActiveTabId] = React.useState<string | null>(null)
+  const resultTabSeq = React.useRef(0)
   const [databases, setDatabases] = React.useState<string[]>([database])
   const [collections, setCollections] = React.useState<string[]>([collection])
   const columnPrefs = React.useMemo(
@@ -118,6 +131,8 @@ export function AggregationTab({
   React.useEffect(() => {
     setPipeline(readStored(pipelineStorageKey, DEFAULT_PIPELINE))
     setRan(false)
+    setResultTabs([])
+    setActiveTabId(null)
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [pipelineStorageKey])
 
@@ -203,20 +218,41 @@ export function AggregationTab({
         controller.signal,
         skipValue,
       )
-      setDocuments(res.documents)
-      setDurationMs(res.durationMs)
-      setPage({
+      const nextPage = {
         skip: res.skip ?? skipValue,
         limit: res.limit ?? res.documents.length,
         hasMore: Boolean(res.hasMore),
-      })
+      }
+      setDocuments(res.documents)
+      setDurationMs(res.durationMs)
+      setPage(nextPage)
       setRan(true)
       if (record) {
+        resultTabSeq.current += 1
+        const id = `agg-result-${Date.now()}-${resultTabSeq.current}`
+        const tab = {
+          id,
+          label: t("query.resultTab", { index: resultTabSeq.current }),
+          pipeline,
+          documents: res.documents,
+          durationMs: res.durationMs,
+          page: nextPage,
+        }
+        setResultTabs((prev) => [...prev, tab].slice(-6))
+        setActiveTabId(id)
         pushRecentPipeline(pipeline, {
           rows: res.documents.length,
           durationMs: res.durationMs,
           at: Date.now(),
         })
+      } else if (activeTabId) {
+        setResultTabs((prev) =>
+          prev.map((tab) =>
+            tab.id === activeTabId
+              ? { ...tab, documents: res.documents, durationMs: res.durationMs, page: nextPage }
+              : tab,
+          ),
+        )
       }
     } catch (err) {
       if (isAbortError(err)) return
@@ -234,6 +270,39 @@ export function AggregationTab({
   const movePage = (direction: -1 | 1) => {
     const size = page.limit > 0 ? page.limit : 50
     void execute(Math.max(0, page.skip + direction * size), false)
+  }
+
+  const selectResultTab = (id: string) => {
+    const tab = resultTabs.find((item) => item.id === id)
+    if (!tab) return
+    setActiveTabId(id)
+    setPipeline(tab.pipeline)
+    setDocuments(tab.documents)
+    setDurationMs(tab.durationMs)
+    setPage(tab.page)
+    setRan(true)
+  }
+
+  const closeResultTab = (id: string) => {
+    const index = resultTabs.findIndex((item) => item.id === id)
+    const next = resultTabs.filter((item) => item.id !== id)
+    setResultTabs(next)
+    if (activeTabId !== id) return
+    const fallback = next[Math.min(index, next.length - 1)]
+    if (fallback) {
+      setActiveTabId(fallback.id)
+      setPipeline(fallback.pipeline)
+      setDocuments(fallback.documents)
+      setDurationMs(fallback.durationMs)
+      setPage(fallback.page)
+      setRan(true)
+    } else {
+      setActiveTabId(null)
+      setDocuments([])
+      setDurationMs(undefined)
+      setPage({ skip: 0, limit: 0, hasMore: false })
+      setRan(false)
+    }
   }
 
   const columns = React.useMemo(() => collectColumns(documents), [documents])
@@ -392,6 +461,18 @@ export function AggregationTab({
           />
         )}
       </div>
+
+      <QueryResultTabs
+        tabs={resultTabs.map((tab) => ({
+          id: tab.id,
+          label: tab.label,
+          hint: tab.pipeline,
+          count: tab.documents.length,
+        }))}
+        activeId={activeTabId}
+        onSelect={selectResultTab}
+        onClose={closeResultTab}
+      />
 
       <QueryResultPanel
         ran={ran}

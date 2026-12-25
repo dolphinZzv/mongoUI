@@ -1,4 +1,7 @@
 const dict: Record<string, string> = {
+  "query.resultTabs": "查询结果",
+  "query.resultTab": "结果 {{index}}",
+  "query.closeResultTab": "关闭结果标签",
   "queryLibrary.title": "团队查询",
   "queryLibrary.namePlaceholder": "给查询起个名字",
   "queryLibrary.save": "保存",

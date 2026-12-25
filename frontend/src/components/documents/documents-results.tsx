@@ -37,6 +37,7 @@ export function DocumentsResults(props: DocumentsTableModel) {
     setConfirm,
     toggleOne,
     openUpdateDialog,
+    onOpenDetail,
   } = props
   const { t } = useI18n()
 
@@ -93,6 +94,7 @@ export function DocumentsResults(props: DocumentsTableModel) {
               setInlineEdit(null)
               setEditing({ mode: "edit", document: doc })
             }}
+            onViewDetails={onOpenDetail}
             onPreview={
               readOnly ? (column, value) => setValuePreview({ column, value }) : undefined
             }

@@ -85,6 +85,7 @@ export interface DocumentsTableModel {
   onRowMouseUp: (event: React.MouseEvent<HTMLElement>) => void
   dragMovedRef: React.MutableRefObject<boolean>
   openUpdateDialog: () => void
+  onOpenDetail: (index: number) => void
 }
 
 const DocumentsTableContext = React.createContext<DocumentsTableModel | null>(null)

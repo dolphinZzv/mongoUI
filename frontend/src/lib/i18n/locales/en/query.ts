@@ -1,4 +1,7 @@
 const dict: Record<string, string> = {
+  "query.resultTabs": "Query results",
+  "query.resultTab": "Result {{index}}",
+  "query.closeResultTab": "Close result tab",
   "queryLibrary.title": "Team queries",
   "queryLibrary.namePlaceholder": "Name this query",
   "queryLibrary.save": "Save",

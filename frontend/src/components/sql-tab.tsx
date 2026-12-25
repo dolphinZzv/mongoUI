@@ -7,6 +7,7 @@ import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { QueryLibrary } from "@/components/query-library"
 import { QueryResultPanel } from "@/components/query-result-panel"
+import { QueryResultTabs } from "@/components/query-result-tabs"
 import { RecentQueries } from "@/components/recent-queries"
 import { SqlEditor } from "@/components/sql-editor"
 import { api, isAbortError } from "@/lib/api"
@@ -61,6 +62,11 @@ export function SqlTab({ connectionId, database, collection, modeSwitch }: SqlTa
   const [query, setQuery] = React.useState(() => readStored(queryStorageKey, defaultQuery))
   const [limit, setLimit] = React.useState("")
   const [result, setResult] = React.useState<SQLResult | null>(null)
+  const [resultTabs, setResultTabs] = React.useState<
+    { id: string; label: string; query: string; result: SQLResult }[]
+  >([])
+  const [activeTabId, setActiveTabId] = React.useState<string | null>(null)
+  const resultTabSeq = React.useRef(0)
   const columnPrefs = React.useMemo(
     () => readColumnPrefs(columnPrefsKey(connectionId, database, collection)),
     [connectionId, database, collection],
@@ -133,6 +139,8 @@ export function SqlTab({ connectionId, database, collection, modeSwitch }: SqlTa
     setQuery(readStored(queryStorageKey, defaultQuery))
     setResult(null)
     setRan(false)
+    setResultTabs([])
+    setActiveTabId(null)
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [queryStorageKey])
 
@@ -176,12 +184,26 @@ export function SqlTab({ connectionId, database, collection, modeSwitch }: SqlTa
         setResult(res)
         setRan(true)
         if (record) {
+          resultTabSeq.current += 1
+          const id = `sql-result-${Date.now()}-${resultTabSeq.current}`
+          const tab = {
+            id,
+            label: t("query.resultTab", { index: resultTabSeq.current }),
+            query,
+            result: res,
+          }
+          setResultTabs((prev) => [...prev, tab].slice(-6))
+          setActiveTabId(id)
           pushRecent(query, {
             rows: res.documents.length,
             total: res.total,
             durationMs: res.durationMs,
             at: Date.now(),
           })
+        } else if (activeTabId) {
+          setResultTabs((prev) =>
+            prev.map((tab) => (tab.id === activeTabId ? { ...tab, result: res } : tab)),
+          )
         }
       } catch (err) {
         if (isAbortError(err)) return
@@ -193,7 +215,7 @@ export function SqlTab({ connectionId, database, collection, modeSwitch }: SqlTa
         }
       }
     },
-    [connectionId, database, query, limit, t, pushRecent],
+    [connectionId, database, query, limit, t, pushRecent, activeTabId],
   )
 
   const run = React.useCallback(() => execute(undefined, true), [execute])
@@ -202,6 +224,33 @@ export function SqlTab({ connectionId, database, collection, modeSwitch }: SqlTa
     const currentSkip = result?.skip ?? 0
     const size = result?.limit && result.limit > 0 ? result.limit : 50
     void execute(Math.max(0, currentSkip + direction * size), false)
+  }
+
+  const selectResultTab = (id: string) => {
+    const tab = resultTabs.find((item) => item.id === id)
+    if (!tab) return
+    setActiveTabId(id)
+    setResult(tab.result)
+    setRan(true)
+    setQuery(tab.query)
+  }
+
+  const closeResultTab = (id: string) => {
+    const index = resultTabs.findIndex((item) => item.id === id)
+    const next = resultTabs.filter((item) => item.id !== id)
+    setResultTabs(next)
+    if (activeTabId !== id) return
+    const fallback = next[Math.min(index, next.length - 1)]
+    if (fallback) {
+      setActiveTabId(fallback.id)
+      setResult(fallback.result)
+      setRan(true)
+      setQuery(fallback.query)
+    } else {
+      setActiveTabId(null)
+      setResult(null)
+      setRan(false)
+    }
   }
 
   const onKeyDown = (event: React.KeyboardEvent<HTMLTextAreaElement>) => {
@@ -279,6 +328,18 @@ export function SqlTab({ connectionId, database, collection, modeSwitch }: SqlTa
         <p className="text-muted-foreground text-xs">{t("sql.help")}</p>
 
       </div>
+
+      <QueryResultTabs
+        tabs={resultTabs.map((tab) => ({
+          id: tab.id,
+          label: tab.label,
+          hint: tab.query,
+          count: tab.result.count,
+        }))}
+        activeId={activeTabId}
+        onSelect={selectResultTab}
+        onClose={closeResultTab}
+      />
 
       <QueryResultPanel
         ran={ran}

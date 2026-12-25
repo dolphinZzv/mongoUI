@@ -14,6 +14,7 @@ import { useI18n } from "@/lib/i18n"
 import { renderMarkdown } from "@/lib/markdown"
 import { groupAgentSteps } from "@/lib/agentChatSteps"
 import type { AgentStep, StepStatus } from "@/lib/agentChatTypes"
+import { AIProposalPreview } from "@/components/ai-proposal-preview"
 import type { AIProposal } from "@/lib/types"
 
 export function prettyResult(text?: string): string {
@@ -136,9 +137,7 @@ export function AgentStepView({
                   {t("agentDock.matches", { count: proposal.count })}
                 </div>
               ) : null}
-              <pre className="scrollbar-thin bg-background/70 max-h-40 overflow-auto rounded p-1.5 font-mono text-[10px] whitespace-pre-wrap">
-                {prettyResult(JSON.stringify(proposal.preview))}
-              </pre>
+              <AIProposalPreview proposal={proposal} compact />
               <div className="flex flex-wrap gap-1.5">
                 {proposal.status === "pending" ? (
                   <>

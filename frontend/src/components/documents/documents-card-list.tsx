@@ -35,6 +35,7 @@ interface DocumentsCardListProps {
   onImport: () => void
   onToggleOne: (id: string, checked: boolean) => void
   onEdit: (doc: MongoDocument) => void
+  onViewDetails?: (index: number) => void
   /** Open the read-only full-value preview for a field. */
   onPreview?: (column: string, value: unknown) => void
 }
@@ -63,6 +64,7 @@ export function DocumentsCardList({
   onImport,
   onToggleOne,
   onEdit,
+  onViewDetails,
   onPreview,
 }: DocumentsCardListProps) {
   const { t } = useI18n()
@@ -154,6 +156,17 @@ export function DocumentsCardList({
                 aria-label={t("docs.selectRow")}
                 className="mt-0.5"
               />
+              {onViewDetails ? (
+                <button
+                  type="button"
+                  onClick={() => onViewDetails(index)}
+                  title={t("docs.viewDetails")}
+                  aria-label={t("docs.viewDetails")}
+                  className="text-muted-foreground hover:text-foreground mt-0.5 shrink-0 rounded p-1"
+                >
+                  <Rows3 className="size-3.5" />
+                </button>
+              ) : null}
               <div
                 role="button"
                 tabIndex={readOnly ? -1 : 0}

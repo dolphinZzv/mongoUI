@@ -22,6 +22,7 @@ import { ColumnColorsDialog } from "@/components/documents/column-colors-dialog"
 import { DocumentsChartPane } from "@/components/documents/documents-chart-pane"
 import { LiveTailPanel } from "@/components/live-tail-panel"
 import { DocumentsResults } from "@/components/documents/documents-results"
+import { DocumentDetailDrawer } from "@/components/documents/document-detail-drawer"
 import { DocumentsMoreMenu } from "@/components/documents/documents-more-menu"
 import { SortProjectionDialog } from "@/components/documents/sort-projection-dialog"
 import { ViewsMenu } from "@/components/documents/views-menu"
@@ -158,6 +159,7 @@ export function DocumentsTab({
   const chartResizeCleanupRef = React.useRef<(() => void) | null>(null)
   const liveResizeCleanupRef = React.useRef<(() => void) | null>(null)
   const [builderOpen, setBuilderOpen] = React.useState(false)
+  const [detailRow, setDetailRow] = React.useState<number | null>(null)
   const [cellMenu, setCellMenu] = React.useState<{
     x: number
     y: number
@@ -1329,6 +1331,7 @@ export function DocumentsTab({
         onRowMouseUp={onRowMouseUp}
         dragMovedRef={dragMovedRef}
         openUpdateDialog={openUpdateDialog}
+        onOpenDetail={setDetailRow}
       />
 
       {/* Pagination */}
@@ -1547,6 +1550,25 @@ export function DocumentsTab({
           setSort(nextSort)
           setProjection(nextProjection)
           void load({ skip: 0, sort: nextSort, projection: nextProjection })
+        }}
+      />
+      <DocumentDetailDrawer
+        doc={detailRow !== null ? documents[detailRow] ?? null : null}
+        index={detailRow ?? 0}
+        total={documents.length}
+        readOnly={readOnly}
+        onClose={() => setDetailRow(null)}
+        onPrev={() => setDetailRow((prev) => (prev === null ? null : Math.max(0, prev - 1)))}
+        onNext={() =>
+          setDetailRow((prev) => (prev === null ? null : Math.min(documents.length - 1, prev + 1)))
+        }
+        onEdit={(doc) => {
+          setDetailRow(null)
+          setEditing({ mode: "edit", document: doc })
+        }}
+        onDelete={(doc) => {
+          setDetailRow(null)
+          setConfirm({ type: "one", document: doc })
         }}
       />
     </div>

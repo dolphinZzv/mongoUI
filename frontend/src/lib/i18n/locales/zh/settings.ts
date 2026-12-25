@@ -256,6 +256,13 @@ const dict: Record<string, string> = {
   // 账号
   "users.title": "账号",
   "users.desc": "管理可登录的账号及其角色。",
+  "users.matrixButton": "权限矩阵",
+  "users.matrixTitle": "连接权限矩阵",
+  "users.matrixDesc": "集中管理每个用户对每个连接的读写权限；管理员始终拥有全部权限。",
+  "users.matrixAdmin": "管理员 · 全部",
+  "users.matrixNone": "无权限",
+  "users.matrixNoAccess": "{{name}} 至少需要拥有一个连接的访问权限。",
+  "users.matrixSaved": "权限已保存",
   "users.connections": "连接权限",
   "users.connectionsTitle": "{{name}} 的连接权限",
   "users.connectionsDesc": "选择该账号可以使用的连接配置。",

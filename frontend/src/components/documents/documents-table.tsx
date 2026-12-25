@@ -1,6 +1,7 @@
 import * as React from "react"
 import { toast } from "sonner"
 import {
+  Eye,
   ArrowDown,
   ArrowLeft,
   ArrowRight,
@@ -126,6 +127,7 @@ export function DocumentsTable() {
     onRowMouseEnter,
     onRowMouseUp,
     dragMovedRef,
+    onOpenDetail,
   } = useDocumentsTable()
   const progressive = useProgressiveRows(documents.length)
 
@@ -577,6 +579,14 @@ export function DocumentsTable() {
                         </Button>
                       </DropdownMenuTrigger>
                       <DropdownMenuContent align="end" className="w-48">
+                        <DropdownMenuItem
+                          onSelect={() => {
+                            setInlineEdit(null)
+                            onOpenDetail(index)
+                          }}
+                        >
+                          <Eye /> {t("docs.viewDetails")}
+                        </DropdownMenuItem>
                         <DropdownMenuItem
                           disabled={readOnly}
                           onSelect={() => {

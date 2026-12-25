@@ -257,6 +257,13 @@ const dict: Record<string, string> = {
   // accounts
   "users.title": "Accounts",
   "users.desc": "Manage the accounts that can sign in and their roles.",
+  "users.matrixButton": "Permission matrix",
+  "users.matrixTitle": "Connection permission matrix",
+  "users.matrixDesc": "Manage read / write access for every user and connection in one place. Admins always have full access.",
+  "users.matrixAdmin": "Admin · all",
+  "users.matrixNone": "No access",
+  "users.matrixNoAccess": "{{name}} must have access to at least one connection.",
+  "users.matrixSaved": "Permissions saved",
   "users.connections": "Connection access",
   "users.connectionsTitle": "Connection access for {{name}}",
   "users.connectionsDesc": "Choose which connection profiles this account may use.",

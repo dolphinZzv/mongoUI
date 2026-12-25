@@ -1,5 +1,5 @@
 import * as React from "react"
-import { Database, KeyRound, Loader2, Plus, RefreshCw, ShieldCheck, Trash2 } from "lucide-react"
+import { Database, KeyRound, Loader2, Plus, RefreshCw, ShieldCheck, Table2, Trash2 } from "lucide-react"
 import { toast } from "sonner"
 
 import { useAuth } from "@/components/auth-gate"
@@ -22,6 +22,7 @@ import {
   SelectValue,
 } from "@/components/ui/select"
 import { UserConnectionsDialog } from "@/components/user-connections-dialog"
+import { PermissionMatrixDialog } from "@/components/permission-matrix-dialog"
 import { api } from "@/lib/api"
 import { useI18n } from "@/lib/i18n"
 import type { AuthRole, AuthUser, AuthUserSetup, Connection } from "@/lib/types"
@@ -42,6 +43,7 @@ export function UsersDialog({ open, onOpenChange }: UsersDialogProps) {
   const [users, setUsers] = React.useState<AuthUser[]>([])
   const [connections, setConnections] = React.useState<Connection[]>([])
   const [managingConnections, setManagingConnections] = React.useState<AuthUser | null>(null)
+  const [matrixOpen, setMatrixOpen] = React.useState(false)
   const [loading, setLoading] = React.useState(false)
   const [adding, setAdding] = React.useState(false)
   const [newUsername, setNewUsername] = React.useState("")
@@ -98,6 +100,7 @@ export function UsersDialog({ open, onOpenChange }: UsersDialogProps) {
     setResetPassword("")
     setResetPasswordConfirm("")
     setManagingConnections(null)
+    setMatrixOpen(false)
     void load()
   }, [open, load])
 
@@ -256,6 +259,14 @@ export function UsersDialog({ open, onOpenChange }: UsersDialogProps) {
                 <p className="text-muted-foreground text-xs">
                   {t("users.count", { count: users.length })}
                 </p>
+                <Button
+                  variant="outline"
+                  size="sm"
+                  onClick={() => setMatrixOpen(true)}
+                  disabled={connections.length === 0}
+                >
+                  <Table2 /> {t("users.matrixButton")}
+                </Button>
                 <Button
                   variant="ghost"
                   size="icon-sm"
@@ -516,6 +527,13 @@ export function UsersDialog({ open, onOpenChange }: UsersDialogProps) {
             ),
           )
         }}
+      />
+      <PermissionMatrixDialog
+        open={matrixOpen}
+        onOpenChange={setMatrixOpen}
+        users={users}
+        connections={connections}
+        onSaved={load}
       />
     </>
   )

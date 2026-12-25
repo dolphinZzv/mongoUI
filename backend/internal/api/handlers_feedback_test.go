@@ -1,12 +1,14 @@
 package api
 
 import (
+	"context"
 	"net/http"
 	"os"
 	"path/filepath"
 	"runtime"
 	"strings"
 	"testing"
+	"time"
 
 	"mongoui/internal/config"
 	"mongoui/internal/mongoclient"
@@ -116,5 +118,56 @@ func TestSubmitFeedbackReportsGHFailure(t *testing.T) {
 	}
 	if msg, _ := env["error"].(string); !strings.Contains(msg, "not logged in") {
 		t.Fatalf("error should include gh output: %#v", env)
+	}
+}
+
+func TestCreateAIFeedbackIssueUsesGH(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("fake gh executable uses a POSIX shell script")
+	}
+	dir := t.TempDir()
+	capture := filepath.Join(dir, "capture.txt")
+	gh := filepath.Join(dir, "gh")
+	script := `#!/bin/sh
+{
+  printf '%s\n' "$@"
+  echo '---'
+  cat
+} > "$GH_CAPTURE"
+printf 'https://github.com/example/mongoui/issues/99\n'
+`
+	if err := os.WriteFile(gh, []byte(script), 0o755); err != nil {
+		t.Fatalf("write fake gh: %v", err)
+	}
+	t.Setenv("PATH", dir+string(os.PathListSeparator)+os.Getenv("PATH"))
+	t.Setenv("GH_CAPTURE", capture)
+	t.Setenv("MONGOUI_FEEDBACK_REPO", "example/mongoui")
+	api := &API{version: "v1.2.3", feedbackLast: map[string]time.Time{}}
+	url, err := api.createAIFeedbackIssue(context.Background(), "AI bug", "Details", "alice")
+	if err != nil {
+		t.Fatalf("createAIFeedbackIssue: %v", err)
+	}
+	if url != "https://github.com/example/mongoui/issues/99" {
+		t.Fatalf("url = %q", url)
+	}
+	raw, err := os.ReadFile(capture)
+	if err != nil {
+		t.Fatal(err)
+	}
+	captured := string(raw)
+	for _, want := range []string{
+		"--repo\nexample/mongoui",
+		"--title\nAI bug",
+		"Details",
+		"MongoUI version: v1.2.3",
+		"Requested by: alice",
+		"after administrator approval",
+	} {
+		if !strings.Contains(captured, want) {
+			t.Fatalf("issue missing %q:\n%s", want, captured)
+		}
+	}
+	if _, err := api.createAIFeedbackIssue(context.Background(), "Second", "Body", "alice"); err == nil {
+		t.Fatal("expected feedback cooldown for repeated AI submission")
 	}
 }

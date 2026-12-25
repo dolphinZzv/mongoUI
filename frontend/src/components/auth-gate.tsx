@@ -214,8 +214,17 @@ export function AuthGate({ children }: { children: React.ReactNode }) {
   // the lock screen (the password/code inputs) are allowed.
   React.useEffect(() => {
     if (!locked) return
+    const allowFromLockScreen = (target: EventTarget | null) => {
+      if (!(target instanceof Node)) return false
+      if (lockRef.current?.contains(target)) return true
+      if (!(target instanceof HTMLElement)) return false
+      return (
+        target.isContentEditable ||
+        ["INPUT", "TEXTAREA", "SELECT", "BUTTON", "A"].includes(target.tagName)
+      )
+    }
     const block = (event: KeyboardEvent) => {
-      if (lockRef.current?.contains(event.target as Node)) return
+      if (allowFromLockScreen(event.target)) return
       event.preventDefault()
       event.stopImmediatePropagation()
     }
@@ -260,10 +269,6 @@ export function AuthGate({ children }: { children: React.ReactNode }) {
         totpEnabled={status.totpEnabled !== false}
       />
     )
-  }
-
-  if (locked && !appMounted) {
-    return <LockScreen status={status} onUnlocked={unlock} onSignOut={signOut} />
   }
 
   return (

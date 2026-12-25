@@ -49,6 +49,22 @@ func (s *Server) RollbackProposal(id string) error {
 
 func (s *Server) executeProposal(p Proposal) (string, error) {
 	switch p.Operation {
+	case "feedback":
+		if s.feedbackCreate == nil {
+			return "", errors.New("feedback issue submission is not configured")
+		}
+		title := strings.TrimSpace(argStrDefault(p.Args, "title", ""))
+		body := strings.TrimSpace(argStrDefault(p.Args, "body", ""))
+		if title == "" || body == "" {
+			return "", errors.New("feedback title and body are required")
+		}
+		ctx, cancel := opCtx()
+		defer cancel()
+		url, err := s.feedbackCreate(ctx, title, body, p.CreatedBy)
+		if err != nil {
+			return "", err
+		}
+		return jsonStd(map[string]any{"submitted": true, "url": url, "title": title})
 	case "copy_collection":
 		result, err := performCopy(s, p.ConnectionID, p.Database, p.Collection, p.Args)
 		if err != nil {
@@ -294,6 +310,41 @@ func minInt64(a, b int64) int64 {
 // createProposal builds a preview and stores the original arguments for a
 // later admin-approved apply. It is called by write tools when propose=true.
 func (s *Server) createProposal(tool string, args map[string]any) (string, error) {
+	if tool == "mongoui_submit_feedback" {
+		title := strings.TrimSpace(argStrDefault(args, "title", ""))
+		body := strings.TrimSpace(argStrDefault(args, "body", ""))
+		if title == "" || body == "" {
+			return "", errors.New("feedback title and body are required")
+		}
+		storedArgs := cloneMap(args)
+		delete(storedArgs, "propose")
+		delete(storedArgs, "_actor")
+		delete(storedArgs, "_allowedConnections")
+		createdBy := argStrDefault(args, "_actor", "mcp")
+		preview, err := jsonStd(map[string]any{
+			"operation": "feedback",
+			"title":     title,
+			"body":      body,
+			"target":    "MongoUI GitHub repository",
+		})
+		if err != nil {
+			return "", err
+		}
+		p := &Proposal{
+			Tool:      tool,
+			Operation: "feedback",
+			Summary:   fmt.Sprintf("Submit MongoUI feedback issue: %s", title),
+			Preview:   json.RawMessage(preview),
+			Args:      storedArgs,
+			CreatedBy: createdBy,
+		}
+		s.proposals.create(p)
+		return jsonStd(map[string]any{
+			"status":   "pending_approval",
+			"proposal": p,
+			"message":  "Feedback issue proposal created. An administrator must approve and apply it before the issue is posted.",
+		})
+	}
 	connectionID, err := argStr(args, "connectionId")
 	if err != nil {
 		return "", err
@@ -604,6 +655,8 @@ func proposalOperation(tool string) string {
 		return "aggregate"
 	case "mongoui_copy_collection":
 		return "copy_collection"
+	case "mongoui_submit_feedback":
+		return "feedback"
 	default:
 		return ""
 	}

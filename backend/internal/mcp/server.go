@@ -83,13 +83,14 @@ var allScopes = []string{scopeRead, scopeWrite, "admin"}
 
 // Server exposes mongoUI operations as MCP tools.
 type Server struct {
-	store      *config.Store
-	mgr        *mongoclient.Manager
-	version    string
-	settings   *config.Settings
-	authorizer TokenAuthorizer
-	proposals  *proposalStore
-	auditSink  AuditSink
+	store          *config.Store
+	mgr            *mongoclient.Manager
+	version        string
+	settings       *config.Settings
+	authorizer     TokenAuthorizer
+	proposals      *proposalStore
+	auditSink      AuditSink
+	feedbackCreate FeedbackIssueFunc
 }
 
 // New creates an MCP server backed by the given connection store and manager.
@@ -126,6 +127,12 @@ func (s *Server) SetTokenAuthorizer(authorizer TokenAuthorizer) {
 // SetAuditSink attaches the server-side audit log for MCP write operations.
 func (s *Server) SetAuditSink(sink AuditSink) {
 	s.auditSink = sink
+}
+
+// SetFeedbackCreator wires the host application's GitHub issue creation for
+// approved mongoui_submit_feedback proposals.
+func (s *Server) SetFeedbackCreator(create FeedbackIssueFunc) {
+	s.feedbackCreate = create
 }
 
 // enabled reports whether the MCP server capability is switched on.

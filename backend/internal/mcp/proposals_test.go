@@ -1,6 +1,7 @@
 package mcp
 
 import (
+	"context"
 	"encoding/json"
 	"strings"
 	"testing"
@@ -184,5 +185,62 @@ func TestMCPWriteAudit(t *testing.T) {
 	})
 	if len(sink.events) != 1 {
 		t.Fatalf("read tool was audited: %#v", sink.events)
+	}
+}
+
+func TestFeedbackToolRequiresApproval(t *testing.T) {
+	s, _ := newTestServer(t, false)
+	var gotTitle, gotBody, gotActor string
+	s.SetFeedbackCreator(func(_ context.Context, title, body, actor string) (string, error) {
+		gotTitle, gotBody, gotActor = title, body, actor
+		return "https://github.com/example/mongoui/issues/42", nil
+	})
+	access := AgentAccess{Scopes: []string{"read", "write"}, Actor: "alice"}
+	defs := s.AgentToolDefs(access)
+	found := false
+	for _, def := range defs {
+		if def["name"] == "mongoui_submit_feedback" {
+			found = true
+		}
+	}
+	if !found {
+		t.Fatal("mongoui_submit_feedback missing from agent tools")
+	}
+
+	text, err := s.CallAgentTool(access, "mongoui_submit_feedback", map[string]any{
+		"title": "Crash on login",
+		"body":  "Steps to reproduce...",
+	})
+	if err != nil {
+		t.Fatalf("CallAgentTool: %v", err)
+	}
+	if !strings.Contains(text, `"status": "pending_approval"`) {
+		t.Fatalf("expected pending proposal, got: %s", text)
+	}
+	if gotTitle != "" || len(s.Proposals()) != 1 {
+		t.Fatalf("issue created before approval or proposal missing: %q proposals=%d", gotTitle, len(s.Proposals()))
+	}
+	p := s.Proposals()[0]
+	if p.Operation != "feedback" || p.Status != ProposalPending || p.CreatedBy != "alice" {
+		t.Fatalf("proposal = %#v", p)
+	}
+	if _, err := s.ApplyProposal(p.ID); err == nil {
+		t.Fatal("pending feedback proposal should not be applicable")
+	}
+	if err := s.ApproveProposal(p.ID, "admin"); err != nil {
+		t.Fatal(err)
+	}
+	result, err := s.ApplyProposal(p.ID)
+	if err != nil {
+		t.Fatalf("ApplyProposal: %v", err)
+	}
+	if gotTitle != "Crash on login" || gotBody != "Steps to reproduce..." || gotActor != "alice" {
+		t.Fatalf("creator args = %q / %q / %q", gotTitle, gotBody, gotActor)
+	}
+	if !strings.Contains(result, "issues/42") {
+		t.Fatalf("result = %s", result)
+	}
+	if _, err := s.CallAgentTool(access, "mongoui_submit_feedback", map[string]any{"title": "x"}); err == nil {
+		t.Fatal("missing body should be rejected")
 	}
 }

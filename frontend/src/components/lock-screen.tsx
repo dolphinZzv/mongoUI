@@ -43,6 +43,16 @@ export function LockScreen({ status, onUnlocked, onSignOut }: LockScreenProps) {
   const [busy, setBusy] = React.useState(false)
   const [signingOut, setSigningOut] = React.useState(false)
   const [error, setError] = React.useState("")
+  const passwordRef = React.useRef<HTMLInputElement>(null)
+  const codeRef = React.useRef<HTMLInputElement>(null)
+
+  React.useEffect(() => {
+    const timer = window.setTimeout(() => {
+      if (method === "password") passwordRef.current?.focus()
+      else codeRef.current?.focus()
+    }, 0)
+    return () => window.clearTimeout(timer)
+  }, [method])
 
   const submit = async (event: React.FormEvent) => {
     event.preventDefault()
@@ -145,6 +155,7 @@ export function LockScreen({ status, onUnlocked, onSignOut }: LockScreenProps) {
                 <div className="space-y-1">
                   <Label htmlFor="lock-password">{t("auth.passwordLabel")}</Label>
                   <Input
+                    ref={passwordRef}
                     id="lock-password"
                     type="password"
                     value={password}
@@ -157,8 +168,10 @@ export function LockScreen({ status, onUnlocked, onSignOut }: LockScreenProps) {
                 <div className="space-y-1">
                   <Label htmlFor="lock-code">{t("auth.codeLabel")}</Label>
                   <Input
+                    ref={codeRef}
                     id="lock-code"
                     value={code}
+                    maxLength={6}
                     onChange={(event) =>
                       setCode(event.target.value.replace(/\D/g, "").slice(0, 6))
                     }

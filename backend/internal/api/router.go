@@ -106,7 +106,12 @@ func (a *API) SetAgentConversationCollection(coll *mongo.Collection) {
 
 // SetMCP attaches the live MCP server so admin approval endpoints can inspect
 // and apply queued AI write proposals.
-func (a *API) SetMCP(server *mcp.Server) { a.mcpServer = server }
+func (a *API) SetMCP(server *mcp.Server) {
+	a.mcpServer = server
+	if server != nil {
+		server.SetFeedbackCreator(a.createAIFeedbackIssue)
+	}
+}
 
 // SetUpdater attaches the self-updater so the update endpoints can report and
 // trigger it. It may be nil (e.g. in tests), in which case those endpoints

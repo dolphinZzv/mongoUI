@@ -36,6 +36,11 @@ export function AIProposalPreview({ proposal, compact = false }: AIProposalPrevi
     return lineDiff(prettyJSON(updateDiff.before), prettyJSON(updateDiff.after))
   }, [updateDiff])
 
+  const feedbackTitle =
+    operation === "feedback" && typeof preview?.title === "string" ? preview.title : ""
+  const feedbackBody =
+    operation === "feedback" && typeof preview?.body === "string" ? preview.body : ""
+
   const copyText = prettyJSON(proposal.preview ?? {})
   const copy = async () => {
     if (await copyToClipboard(copyText)) {
@@ -76,7 +81,15 @@ export function AIProposalPreview({ proposal, compact = false }: AIProposalPrevi
         </Button>
       </div>
 
-      {updateDiff ? (
+      {operation === "feedback" ? (
+        <div className="bg-background space-y-2 rounded border p-2">
+          <p className="text-[11px] font-medium">{feedbackTitle}</p>
+          <p className="text-muted-foreground text-[10px]">{t("aiApprovals.feedbackTarget")}</p>
+          <pre className="scrollbar-thin bg-muted/30 max-h-48 overflow-auto rounded p-2 font-mono text-[10px] whitespace-pre-wrap">
+            {feedbackBody}
+          </pre>
+        </div>
+      ) : updateDiff ? (
         <>
           <div className={cn("grid gap-2", !compact && "md:grid-cols-2")}>
             <div>

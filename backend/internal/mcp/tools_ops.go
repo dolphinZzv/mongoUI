@@ -124,7 +124,7 @@ func toolListProposals(s *Server, args map[string]any) (string, error) {
 	all := s.proposals.list()
 	out := make([]Proposal, 0, len(all))
 	for _, proposal := range all {
-		if !connectionAllowed(allowed, proposal.ConnectionID) {
+		if proposal.Operation != "feedback" && !connectionAllowed(allowed, proposal.ConnectionID) {
 			continue
 		}
 		if status != "" && proposal.Status != status {

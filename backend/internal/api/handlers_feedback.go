@@ -30,13 +30,21 @@ const feedbackCooldown = time.Minute
 
 // allowFeedback prevents one account (or one unauthenticated client) from
 // using the server's gh credential to open GitHub issues in a tight loop.
-func (a *API) allowFeedback(r *http.Request) bool {
+func (a *API) feedbackKey(r *http.Request) string {
 	key := remoteIP(r)
 	if a.auth != nil {
 		if actor, _ := a.auth.AuditActor(r); actor != "" {
 			key = "user:" + actor
 		}
 	}
+	return key
+}
+
+func (a *API) allowFeedback(r *http.Request) bool {
+	return a.allowFeedbackKey(a.feedbackKey(r))
+}
+
+func (a *API) allowFeedbackKey(key string) bool {
 	now := time.Now()
 	a.feedbackMu.Lock()
 	defer a.feedbackMu.Unlock()
@@ -117,6 +125,40 @@ func (a *API) submitFeedback(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	ok(w, map[string]string{"url": issueURL})
+}
+
+// createAIFeedbackIssue posts a feedback issue only after an administrator has
+// approved and applied the AI proposal. It reuses the same gh CLI auth and
+// repository configuration as the manual feedback dialog.
+func (a *API) createAIFeedbackIssue(ctx context.Context, title, body, requestedBy string) (string, error) {
+	repo := feedbackRepo()
+	if !feedbackRepoTarget.MatchString(repo) {
+		return "", fmt.Errorf("invalid feedback repository %q", repo)
+	}
+	title = strings.TrimSpace(title)
+	body = strings.TrimSpace(body)
+	if title == "" || body == "" {
+		return "", errors.New("feedback title and body are required")
+	}
+	if len([]rune(title)) > feedbackMaxTitle {
+		return "", fmt.Errorf("feedback title must be at most %d characters", feedbackMaxTitle)
+	}
+	if len([]rune(body)) > feedbackMaxBody {
+		return "", fmt.Errorf("feedback details must be at most %d characters", feedbackMaxBody)
+	}
+	issueBody := body + "\n\n---\n\n" +
+		"Submitted from the MongoUI AI assistant after administrator approval.\n\n" +
+		fmt.Sprintf("- MongoUI version: %s\n", a.version)
+	if strings.TrimSpace(requestedBy) != "" {
+		issueBody += fmt.Sprintf("- Requested by: %s\n", strings.TrimSpace(requestedBy))
+	}
+	key := "ai:" + strings.TrimSpace(requestedBy)
+	if !a.allowFeedbackKey(key) {
+		return "", errors.New("feedback was submitted recently; try again in a minute")
+	}
+	issueCtx, cancel := context.WithTimeout(ctx, feedbackTimeout)
+	defer cancel()
+	return createIssue(issueCtx, repo, title, issueBody)
 }
 
 // feedbackRepo picks the GitHub repository that receives feedback. An explicit

@@ -106,7 +106,9 @@ export function AIProposalsDialog({ open, onOpenChange }: AIProposalsDialogProps
                     {t(`aiApprovals.status.${proposal.status}`)}
                   </Badge>
                   <span className="text-muted-foreground text-xs">
-                    {proposal.connectionId} / {proposal.database} / {proposal.collection}
+                    {proposal.operation === "feedback"
+                      ? t("aiApprovals.feedbackTargetShort")
+                      : `${proposal.connectionId} / ${proposal.database} / ${proposal.collection}`}
                   </span>
                   <span className="text-muted-foreground ml-auto text-xs">
                     {proposal.createdAt ? new Date(proposal.createdAt).toLocaleString() : ""}
@@ -116,6 +118,31 @@ export function AIProposalsDialog({ open, onOpenChange }: AIProposalsDialogProps
                   <p className="text-destructive text-xs">{proposal.error}</p>
                 ) : null}
                 <AIProposalPreview proposal={proposal} />
+                {proposal.result ? (
+                  <p className="text-muted-foreground text-[11px] break-all">
+                    {t("aiApprovals.result")}:{" "}
+                    {(() => {
+                      try {
+                        const parsed = JSON.parse(proposal.result) as { url?: unknown }
+                        if (typeof parsed.url === "string" && /^https?:\/\//.test(parsed.url)) {
+                          return (
+                            <a
+                              href={parsed.url}
+                              target="_blank"
+                              rel="noreferrer"
+                              className="text-primary underline"
+                            >
+                              {parsed.url}
+                            </a>
+                          )
+                        }
+                      } catch {
+                        /* plain result */
+                      }
+                      return proposal.result
+                    })()}
+                  </p>
+                ) : null}
                 <div className="flex flex-wrap items-center gap-2">
                   {proposal.count > 0 ? (
                     <span className="text-muted-foreground text-xs">

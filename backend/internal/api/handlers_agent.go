@@ -228,6 +228,7 @@ func buildAgentSystemPrompt(context map[string]any, customPrompt string, allowAg
 	} else {
 		b.WriteString("- Direct MongoDB script execution is disabled for this account. Do not attempt to run mongosh scripts; use structured tools instead (write tools create approval proposals).\n")
 	}
+	b.WriteString("- When the user asks to report a bug or suggest an improvement to MongoUI itself, use mongoui_submit_feedback with a concise title and detailed body. It never posts directly: it creates a pending proposal that an administrator must approve and apply. Never claim the issue was created until the proposal is applied.\n")
 	b.WriteString("- Only include a full table or code block when the user asked for an analysis that is not already visible on the page.\n")
 	b.WriteString("- Never invent document data or field names. Keep answers concise and structured.\n")
 	b.WriteString("- If a request is ambiguous, make the smallest safe assumption and explain it.\n")

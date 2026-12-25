@@ -181,6 +181,16 @@ func init() {
 			run:   toolDelete,
 		},
 		{
+			name:        "mongoui_submit_feedback",
+			description: "Submit a bug report or feature request as a GitHub issue on the MongoUI repository. This ALWAYS creates a pending proposal that an administrator must review and apply before the issue is posted.",
+			inputSchema: obj(map[string]any{
+				"title": strP("short issue title (max 160 characters)"),
+				"body":  strP("issue description with expected behavior and reproduction details (max 8000 characters)"),
+			}, "title", "body"),
+			group: writeGroup,
+			run:   toolSubmitFeedback,
+		},
+		{
 			name:        "mongoui_list_proposals",
 			description: "List queued write proposals (previews) awaiting approval or recently applied.",
 			inputSchema: obj(map[string]any{"status": strP("optional status filter")}),

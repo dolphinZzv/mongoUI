@@ -6,6 +6,7 @@ import {
   type FilterActions,
 } from "@/components/documents/filter-actions"
 import { useFilterDraft } from "@/hooks/useFilterDraft"
+import { shouldIgnoreGlobalShortcut } from "@/lib/keyboard"
 
 interface DocumentsToolbarProps {
   /** The applied filter, mirrored from the query hook. */
@@ -73,6 +74,7 @@ export function DocumentsToolbar({
   React.useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
       if (!event.altKey || !event.shiftKey || event.code !== "KeyF") return
+      if (shouldIgnoreGlobalShortcut(event)) return
       event.preventDefault()
       formatAll()
     }

@@ -43,6 +43,7 @@ import {
 import { useI18n } from "@/lib/i18n"
 import { renderMarkdown } from "@/lib/markdown"
 import { markOnboardingStep } from "@/lib/onboarding"
+import { hasOpenModal, shouldIgnoreGlobalShortcut } from "@/lib/keyboard"
 import type { AIProposal, AgentConversationSummary } from "@/lib/types"
 import { cn } from "@/lib/utils"
 
@@ -273,18 +274,13 @@ export function AgentChatDock({ contextLabel, routeContext }: AgentChatDockProps
 
   React.useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
+      if (event.defaultPrevented) return
       if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "j") {
+        if (shouldIgnoreGlobalShortcut(event)) return
         event.preventDefault()
         setOpen((value) => !value)
       } else if (event.key === "Escape" && open) {
-        const target = event.target as HTMLElement | null
-        if (
-          target &&
-          (target.tagName === "TEXTAREA" || target.tagName === "INPUT") &&
-          target.closest("[data-agent-dock]")
-        ) {
-          return
-        }
+        if (hasOpenModal()) return
         setOpen(false)
       }
     }

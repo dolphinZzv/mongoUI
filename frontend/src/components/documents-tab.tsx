@@ -31,6 +31,7 @@ import { mergeFilterText } from "@/lib/filterMerge"
 import { useRecentQueries } from "@/hooks/useRecentQueries"
 import { useDocumentsQuery } from "@/hooks/useDocumentsQuery"
 import { markOnboardingStep } from "@/lib/onboarding"
+import { shouldIgnoreGlobalShortcut } from "@/lib/keyboard"
 import { useDocumentsAgentCommands } from "@/hooks/useDocumentsAgentCommands"
 import { useFrozenColumns } from "@/hooks/useFrozenColumns"
 import { useColumnLayout } from "@/hooks/useColumnLayout"
@@ -323,7 +324,7 @@ export function DocumentsTab({
   React.useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
       if (!(event.metaKey || event.ctrlKey) || event.key.toLowerCase() !== "s") return
-      if (document.querySelector('[role="dialog"][data-state="open"]')) return
+      if (shouldIgnoreGlobalShortcut(event)) return
       event.preventDefault()
       setViewName("")
       setViewDialogOpen(true)

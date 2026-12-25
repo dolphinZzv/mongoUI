@@ -28,3 +28,32 @@ test("lock screen keeps inputs usable after a locked reload", async ({ page }) =
   await password.pressSequentially("reload-secret")
   await expect(password).toHaveValue("reload-secret")
 })
+
+test("lock screen accepts TOTP input when locked before app mount", async ({ page }) => {
+  await page.route("**/api/auth/status", async (route) => {
+    await route.fulfill({
+      status: 200,
+      contentType: "application/json",
+      body: JSON.stringify({
+        data: {
+          enabled: true,
+          authenticated: true,
+          locked: true,
+          needsSetup: false,
+          username: "admin",
+          source: "totp",
+          hasPassword: true,
+          hasTOTP: true,
+        },
+      }),
+    })
+  })
+  await page.goto("/")
+  const code = page.locator("#lock-code")
+  if (!(await code.isVisible())) {
+    await page.getByRole("button", { name: "Authenticator" }).click()
+  }
+  await expect(code).toBeVisible()
+  await code.pressSequentially("123456")
+  await expect(code).toHaveValue("123456")
+})

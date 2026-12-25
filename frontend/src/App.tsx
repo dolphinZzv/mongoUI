@@ -17,6 +17,7 @@ import { Toaster } from "@/components/ui/sonner"
 import { TooltipProvider } from "@/components/ui/tooltip"
 import { useAgentTools } from "@/hooks/useAgentTools"
 import { markOnboardingStep } from "@/lib/onboarding"
+import { shouldIgnoreGlobalShortcut } from "@/lib/keyboard"
 import { api } from "@/lib/api"
 import { listAgentCommands, registerAgentCommand } from "@/lib/agentCommands"
 import { useI18n } from "@/lib/i18n"
@@ -226,6 +227,7 @@ export default function App() {
   // Cmd/Ctrl+K opens the command palette.
   React.useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
+      if (shouldIgnoreGlobalShortcut(event)) return
       if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "k") {
         event.preventDefault()
         setPaletteOpen((prev) => !prev)
@@ -239,16 +241,7 @@ export default function App() {
   React.useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.metaKey || event.ctrlKey || event.altKey) return
-      const target = event.target as HTMLElement | null
-      if (
-        target &&
-        (target.isContentEditable ||
-          target.tagName === "INPUT" ||
-          target.tagName === "TEXTAREA" ||
-          target.tagName === "SELECT")
-      ) {
-        return
-      }
+      if (shouldIgnoreGlobalShortcut(event)) return
       if (event.key === "?") {
         event.preventDefault()
         setShortcutsOpen(true)
@@ -618,16 +611,7 @@ export default function App() {
   React.useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
       if (!event.altKey || event.metaKey || event.ctrlKey) return
-      const target = event.target as HTMLElement | null
-      if (
-        target &&
-        (target.isContentEditable ||
-          target.tagName === "INPUT" ||
-          target.tagName === "TEXTAREA" ||
-          target.tagName === "SELECT")
-      ) {
-        return
-      }
+      if (shouldIgnoreGlobalShortcut(event)) return
       if (event.code === "BracketRight" || event.code === "BracketLeft") {
         if (tabs.length === 0) return
         event.preventDefault()

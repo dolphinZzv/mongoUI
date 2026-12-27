@@ -10,17 +10,39 @@ type changelogChange struct {
 	Text string `json:"text"`
 }
 
+type changelogScreenshot struct {
+	URL     string `json:"url"`
+	Alt     string `json:"alt"`
+	Caption string `json:"caption,omitempty"`
+}
+
 type changelogEntry struct {
-	Version string            `json:"version"`
-	Date    string            `json:"date"`
-	Title   string            `json:"title"`
-	Changes []changelogChange `json:"changes"`
+	Version     string                `json:"version"`
+	Date        string                `json:"date"`
+	Title       string                `json:"title"`
+	Changes     []changelogChange     `json:"changes"`
+	Screenshots []changelogScreenshot `json:"screenshots,omitempty"`
 }
 
 // changelogEntries is the structured, user-facing release history embedded in
 // the binary. New releases should prepend an entry here so the UI and semantic
 // commands work without network access.
 var changelogEntries = []changelogEntry{
+	{
+		Version: "0.2.94",
+		Date:    "2026-12-27",
+		Title:   "Automatic QR codes for URLs in assistant messages",
+		Changes: []changelogChange{
+			{Kind: "fix", Text: "Assistant messages now render a scannable QR code automatically for URLs, even without an explicit qrcode code fence."},
+		},
+		Screenshots: []changelogScreenshot{
+			{
+				URL:     "/changelog/qr-chat.webp",
+				Alt:     "AI assistant chat showing a message with a URL and its rendered QR code",
+				Caption: "Chat assistant renders a QR code for a URL in the reply.",
+			},
+		},
+	},
 	{
 		Version: "0.2.93",
 		Date:    "2026-12-27",
@@ -31,6 +53,18 @@ var changelogEntries = []changelogEntry{
 			{Kind: "feature", Text: "Multiple encrypted BYOK profiles with list/add/select/delete commands and settings UI."},
 			{Kind: "feature", Text: "Multi-session assistant commands (list/new/switch/rename/delete/export) and a built-in changelog."},
 			{Kind: "fix", Text: "Streaming responses no longer stay stuck on “Thinking…” after long tool calls or missing terminal events."},
+		},
+		Screenshots: []changelogScreenshot{
+			{
+				URL:     "/changelog/dashboard.webp",
+				Alt:     "MongoUI dashboard with pinned chart cards",
+				Caption: "Dashboard layout, resizing and semantic chart/dashboard commands.",
+			},
+			{
+				URL:     "/changelog/agent-dock.webp",
+				Alt:     "MongoUI AI assistant dock with markdown-rendered reply",
+				Caption: "AI assistant: QR rendering, query highlighting and multi-session history.",
+			},
 		},
 	},
 	{

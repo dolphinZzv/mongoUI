@@ -435,11 +435,11 @@ jobs:
             echo "::error::binary grew past 16 MB ($binary bytes) — trim before merging"
             exit 1
           fi
-          # JSON previews, relationship graphs, onboarding and richer dialogs
-          # added reachable UI code; current gzipped payload is ~431 KB. Keep
+          # JSON previews, relationship graphs, onboarding, richer dialogs and
+          # changelog screenshots bring the gzipped payload to ~485 KB. Keep
           # headroom so the guard still catches meaningful regressions.
-          if [ "$ui" -gt 450000 ]; then
-            echo "::error::embedded UI grew past 450 KB ($ui bytes) — keep assets gzipped / trim the bundle"
+          if [ "$ui" -gt 510000 ]; then
+            echo "::error::embedded UI grew past 510 KB ($ui bytes) — keep assets gzipped / trim the bundle"
             exit 1
           fi
 

@@ -73,6 +73,25 @@ export function ChangelogPanel() {
                     </li>
                   ))}
                 </ul>
+                {entry.screenshots && entry.screenshots.length > 0 ? (
+                  <div className="mt-3 grid gap-2 sm:grid-cols-2">
+                    {entry.screenshots.map((shot) => (
+                      <figure key={shot.url} className="overflow-hidden rounded-md border">
+                        <img
+                          src={shot.url}
+                          alt={shot.alt}
+                          loading="lazy"
+                          className="bg-muted max-h-64 w-full object-cover"
+                        />
+                        {shot.caption ? (
+                          <figcaption className="text-muted-foreground border-t px-2 py-1 text-[10px]">
+                            {shot.caption}
+                          </figcaption>
+                        ) : null}
+                      </figure>
+                    ))}
+                  </div>
+                ) : null}
               </div>
             ))}
           </div>

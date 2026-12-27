@@ -359,11 +359,18 @@ export interface ChangelogChange {
   text: string
 }
 
+export interface ChangelogScreenshot {
+  url: string
+  alt: string
+  caption?: string
+}
+
 export interface ChangelogEntry {
   version: string
   date: string
   title: string
   changes: ChangelogChange[]
+  screenshots?: ChangelogScreenshot[]
 }
 
 export interface ChangelogResult {

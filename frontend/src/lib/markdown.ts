@@ -38,6 +38,25 @@ function qrMarkup(value: string): string | null {
   )
 }
 
+function extractUrls(text: string): string[] {
+  const found: string[] = []
+  const seen = new Set<string>()
+  const regex = /https?:\/\/[^\s<>"'\)\]]+/gi
+  for (const match of text.matchAll(regex)) {
+    let raw = match[0].replace(/[.,;!?]+$/g, "")
+    if (!raw || seen.has(raw)) continue
+    try {
+      new URL(raw)
+    } catch {
+      continue
+    }
+    seen.add(raw)
+    found.push(raw)
+    if (found.length >= 3) break
+  }
+  return found
+}
+
 function renderInline(text: string): string {
   const parts = text.split(/(`[^`\n]+`)/g)
   return parts
@@ -195,5 +214,24 @@ export function renderMarkdown(input: string, options: RenderMarkdownOptions = {
     }
     out.push(`<p>${paragraph.map(renderInline).join("<br>")}</p>`)
   }
-  return out.join("")
+  const html = out.join("")
+  // Match the issue contract: URLs in chat messages should render a scannable
+  // QR even when the model does not emit an explicit fenced block.
+  if (!html.includes("data-qr")) {
+    const qrBlocks = extractUrls(input)
+      .map((url) => qrMarkup(url))
+      .filter((markup): markup is string => Boolean(markup))
+    if (qrBlocks.length > 0) {
+      return (
+        html +
+        qrBlocks
+          .map(
+            (markup) =>
+              `<div data-qr-block="true" style="margin-top:8px">${markup}</div>`,
+          )
+          .join("")
+      )
+    }
+  }
+  return html
 }

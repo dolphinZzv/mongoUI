@@ -42,6 +42,22 @@ test.beforeAll(async () => {
         return
       }
       const lastUser = [...messages].reverse().find((message) => message.role === "user")
+      if (lastUser?.content?.includes("render qrcode")) {
+        res.writeHead(200, { "Content-Type": "application/json" })
+        res.end(
+          JSON.stringify({
+            choices: [
+              {
+                message: {
+                  role: "assistant",
+                  content: "Here is the link: https://example.com/qr-chat",
+                },
+              },
+            ],
+          }),
+        )
+        return
+      }
       if (stream && lastUser?.content?.includes("stream it")) {
         res.writeHead(200, { "Content-Type": "text/event-stream" })
         res.write(`data: ${JSON.stringify({ choices: [{ delta: { content: "Hello " } }] })}\n\n`)
@@ -185,4 +201,19 @@ test("collapses consecutive tool calls into a count", async ({ page }) => {
   await expect(group).toBeVisible()
   await group.click()
   await expect(dock.getByText("Tool: mongoui_list_connections")).toHaveCount(2)
+})
+
+test("renders a QR code for a URL in an assistant reply", async ({ page }) => {
+  await configureAI(page)
+  await page.goto("/")
+  const dock = page.locator("[data-agent-dock]")
+  await dock.getByRole("button", { name: "Expand" }).click()
+  await dock.locator("textarea").fill("render qrcode for this url")
+  await dock.getByRole("button", { name: "Send" }).click()
+  const qr = dock.locator('[data-qr="true"] svg')
+  await expect(qr).toBeVisible({ timeout: 15_000 })
+  const box = await qr.boundingBox()
+  expect(box?.width ?? 0).toBeGreaterThan(40)
+  expect(box?.height ?? 0).toBeGreaterThan(40)
+  await page.screenshot({ path: "/tmp/mongoui-qr-chat.png" })
 })

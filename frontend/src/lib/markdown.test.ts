@@ -28,6 +28,13 @@ describe("renderMarkdown", () => {
     expect(mongo).toContain('class="text-violet-600 dark:text-violet-400 font-medium"')
   })
 
+  it("auto-renders QR codes for URLs in plain assistant messages", () => {
+    const html = renderMarkdown("打开链接：https://example.com/qr-auto")
+    expect(html).toContain('data-qr-block="true"')
+    expect(html).toContain("<svg")
+    expect(html).toContain("https://example.com/qr-auto")
+  })
+
   it("renders QR fenced blocks and QR image syntax", () => {
     const fenced = renderMarkdown("```qrcode\nhttps://example.com/a\n```")
     expect(fenced).toContain('data-qr-block="true"')

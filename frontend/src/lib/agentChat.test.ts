@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest"
 
-import { handoffAgentChat, parseAgentSseFrame } from "@/lib/agentChat"
+import { handoffAgentChat, parseAgentSseFrame, streamAgentChat } from "@/lib/agentChat"
 
 describe("parseAgentSseFrame", () => {
   it("parses tool and client command events from one SSE frame", () => {
@@ -25,6 +25,39 @@ describe("parseAgentSseFrame", () => {
 
 afterEach(() => {
   vi.unstubAllGlobals()
+})
+
+describe("streamAgentChat", () => {
+  it("resolves after a done event and rejects streams without one", async () => {
+    const makeResponse = (body: string) =>
+      new Response(
+        new ReadableStream({
+          start(controller) {
+            controller.enqueue(new TextEncoder().encode(body))
+            controller.close()
+          },
+        }),
+        { status: 200, headers: { "Content-Type": "text/event-stream" } },
+      )
+    const events: string[] = []
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => makeResponse('data: {"type":"assistant","content":"ok"}\n\ndata: {"type":"done"}\n\n')),
+    )
+    await streamAgentChat(
+      { message: "hi", context: {} },
+      { onEvent: (event) => events.push(event.type) },
+    )
+    expect(events).toEqual(["assistant", "done"])
+
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => makeResponse('data: {"type":"assistant","content":"partial"}\n\n')),
+    )
+    await expect(
+      streamAgentChat({ message: "hi", context: {} }, { onEvent: () => undefined }),
+    ).rejects.toThrow("completion event")
+  })
 })
 
 describe("handoffAgentChat", () => {

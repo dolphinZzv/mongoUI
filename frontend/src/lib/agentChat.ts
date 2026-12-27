@@ -56,8 +56,12 @@ export async function streamAgentChat(
   if (!reader) throw new Error("Streaming response is not available")
   const decoder = new TextDecoder()
   let buffer = ""
+  let sawDone = false
   const consumeFrame = (frame: string) => {
-    for (const event of parseAgentSseFrame(frame)) options.onEvent(event)
+    for (const event of parseAgentSseFrame(frame)) {
+      if (event.type === "done") sawDone = true
+      options.onEvent(event)
+    }
   }
   while (true) {
     const { done, value } = await reader.read()
@@ -67,10 +71,23 @@ export async function streamAgentChat(
     while (boundary >= 0) {
       consumeFrame(buffer.slice(0, boundary))
       buffer = buffer.slice(boundary + 2)
+      if (sawDone) break
       boundary = buffer.indexOf("\n\n")
     }
+    if (sawDone) {
+      try {
+        await reader.cancel()
+      } catch {
+        /* the stream may already be closed */
+      }
+      break
+    }
   }
-  if (buffer.trim()) consumeFrame(buffer)
+  buffer += decoder.decode()
+  if (!sawDone && buffer.trim()) consumeFrame(buffer)
+  if (!sawDone) {
+    throw new Error("The assistant stream ended before its completion event; please retry.")
+  }
 }
 
 /** Parse one SSE frame into agent events, ignoring malformed data lines. */

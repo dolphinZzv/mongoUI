@@ -1,4 +1,6 @@
 import { safeLinkHref } from "@/lib/columnRender"
+import { highlightAgentFence } from "@/lib/agentCodeHighlight"
+import { qrSvgMarkup } from "@/lib/qr"
 
 /**
  * Small, dependency-free Markdown renderer for assistant chat messages.
@@ -16,6 +18,26 @@ function escapeHtml(text: string): string {
     .replace(/"/g, "&quot;")
 }
 
+export interface RenderMarkdownOptions {
+  /** Tool name from the current assistant turn, used to infer code block syntax. */
+  toolName?: string
+}
+
+function qrMarkup(value: string): string | null {
+  const raw = value.trim()
+  if (!raw) return null
+  const svg = qrSvgMarkup(raw)
+  if (!svg) return null
+  return (
+    `<span data-qr="true" style="display:inline-block;padding:6px;background:#fff;border-radius:6px;line-height:0">` +
+    svg.replace(
+      "<svg ",
+      '<svg style="display:block;width:140px;height:140px" aria-label="QR code" ',
+    ) +
+    `</span>`
+  )
+}
+
 function renderInline(text: string): string {
   const parts = text.split(/(`[^`\n]+`)/g)
   return parts
@@ -24,6 +46,10 @@ function renderInline(text: string): string {
         return `<code>${escapeHtml(part.slice(1, -1))}</code>`
       }
       let html = escapeHtml(part)
+      html = html.replace(/!\[([^\]]*)\]\(([^)\s]+)\)/g, (match, alt: string, url: string) => {
+        if (!/^(qr|qrcode|二维码)$/i.test(alt.trim())) return match
+        return qrMarkup(url.replace(/&amp;/g, "&")) ?? match
+      })
       html = html.replace(/\[([^\]]+)\]\(([^)\s]+)\)/g, (_, label: string, url: string) => {
         const safe = safeLinkHref(url.replace(/&amp;/g, "&"))
         if (!safe) return label
@@ -79,7 +105,7 @@ function renderTable(lines: string[]): string {
 
 const BLOCK_START = /^(#{1,4}\s|```|>\s?|\s*[-*+]\s|\s*\d+\.\s|\|)/
 
-export function renderMarkdown(input: string): string {
+export function renderMarkdown(input: string, options: RenderMarkdownOptions = {}): string {
   if (!input.trim()) return ""
   const lines = input.replace(/\r\n?/g, "\n").split("\n")
   const out: string[] = []
@@ -99,7 +125,17 @@ export function renderMarkdown(input: string): string {
         i++
       }
       if (i < lines.length) i++
-      out.push(`<pre><code>${escapeHtml(code.join("\n"))}</code></pre>`)
+      const language = fence[1] ?? ""
+      const rawCode = code.join("\n")
+      if (/^(qr|qrcode|二维码)$/i.test(language.trim())) {
+        const qr = qrMarkup(rawCode)
+        if (qr) {
+          out.push(`<div data-qr-block="true">${qr}</div>`)
+          continue
+        }
+      }
+      const highlighted = highlightAgentFence(rawCode, language, options.toolName)
+      out.push(`<pre><code>${highlighted ?? escapeHtml(rawCode)}</code></pre>`)
       continue
     }
     const heading = /^(#{1,4})\s+(.+)$/.exec(line)

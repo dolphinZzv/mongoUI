@@ -62,6 +62,9 @@ func TestAgentChatStreamsAssistantReply(t *testing.T) {
 	if !strings.Contains(body, `"type":"assistant"`) || !strings.Contains(body, "hello from agent") {
 		t.Fatalf("missing assistant event: %s", body)
 	}
+	if !strings.Contains(body, `"type":"done"`) {
+		t.Fatalf("missing terminal done event: %s", body)
+	}
 }
 
 func TestAgentAccessScopesReadOnlyAccount(t *testing.T) {

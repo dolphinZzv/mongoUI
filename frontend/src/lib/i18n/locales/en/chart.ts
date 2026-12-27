@@ -154,10 +154,11 @@ const dict: Record<string, string> = {
   // Chart pinning to the dashboard
   "chart.pinToDashboard": "Pin to dashboard",
   "chart.unpinFromDashboard": "Unpin from dashboard",
-  "chart.pinShort": "Pin",
+  "chart.pinShort": "Pin to dashboard",
   "chart.unpinShort": "Unpin",
   "chart.pinnedToDashboard": "Pinned to the dashboard",
   "chart.unpinnedFromDashboard": "Unpinned from the dashboard",
+  "chart.pinBusy": "A pin operation is already in progress",
   "chart.pinNoScope": "Open a collection before pinning to the dashboard",
   "chart.pinLocalViewHint": "Pin to dashboard (shares it with the team)",
   "chart.viewsLoading": "Loading team views…",

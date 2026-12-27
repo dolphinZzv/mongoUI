@@ -7,6 +7,19 @@ import { readSavedChartViews } from "@/lib/chartViewPrefs"
 import { useI18n } from "@/lib/i18n"
 import { normalizeChartConfig, type ChartConfig, type SavedChartView } from "@/lib/chart"
 
+export interface ChartPinResult {
+  ok: boolean
+  pinned: boolean
+  action: "pinned" | "unpinned" | "unchanged"
+  dashboard: string
+  scope?: string
+  chartId?: string
+  name?: string
+  config: ChartConfig
+  filter: string
+  error?: string
+}
+
 interface UseChartViewsOptions {
   scope?: string
   storageKey?: string
@@ -156,8 +169,27 @@ export function useChartViews({
 
   // One-click pin: reuses a deterministic view for the same config/filter, and
   // unpins every matching view when the chart is already on the dashboard.
-  const togglePin = async () => {
-    if (!scope || pinning) return
+  const togglePin = async (): Promise<ChartPinResult> => {
+    const targetId = pinnedView?.id ?? quickPinId
+    const targetName = pinnedView?.name ?? quickPinName
+    const base = {
+      dashboard: "default",
+      scope,
+      chartId: targetId,
+      name: targetName,
+      pinned: Boolean(pinnedView),
+      action: "unchanged" as const,
+      config,
+      filter: filterTextForView,
+    }
+    if (!scope) {
+      const error = t("chart.pinNoScope")
+      toast.error(error)
+      return { ...base, ok: false, action: "unchanged", pinned: false, error }
+    }
+    if (pinning) {
+      return { ...base, ok: false, action: "unchanged", error: t("chart.pinBusy") }
+    }
     setPinning(true)
     try {
       if (pinnedView) {
@@ -168,8 +200,9 @@ export function useChartViews({
         )
         if (await persistTeamViews(next)) {
           toast.success(t("chart.unpinnedFromDashboard"))
+          return { ...base, ok: true, pinned: false, action: "unpinned" }
         }
-        return
+        return { ...base, ok: false, pinned: true, action: "unchanged", error: t("chart.viewSaveFailed") }
       }
       const existing = teamViews.find((view) => view.id === quickPinId)
       const view: SavedChartView = {
@@ -185,7 +218,9 @@ export function useChartViews({
         : [...teamViews, view]
       if (await persistTeamViews(next)) {
         toast.success(t("chart.pinnedToDashboard"))
+        return { ...base, ok: true, pinned: true, action: "pinned" }
       }
+      return { ...base, ok: false, pinned: false, action: "unchanged", error: t("chart.viewSaveFailed") }
     } finally {
       setPinning(false)
     }

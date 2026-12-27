@@ -205,6 +205,24 @@ export function DashboardView({
     setRange(nextRange)
   }
 
+  React.useEffect(() => {
+    const onOpen = (event: Event) => {
+      const selector = String((event as CustomEvent<string>).detail ?? "").trim()
+      const list = dashboardsRef.current
+      const target =
+        list.find((item) => item.id === selector) ??
+        list.find((item) => item.name.toLowerCase() === selector.toLowerCase()) ??
+        list[0]
+      if (!target) return
+      setActiveId(target.id)
+      activeIdRef.current = target.id
+      applyDashboard(target, false)
+    }
+    window.addEventListener("mongoui-open-dashboard", onOpen)
+    return () => window.removeEventListener("mongoui-open-dashboard", onOpen)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
+
   type SaveResult = "saved" | "conflict" | "error"
 
   const persistDashboards = async (next: DashboardConfig[]): Promise<SaveResult> => {
@@ -306,7 +324,11 @@ export function DashboardView({
         versionRef.current = result.version ?? 0
         const urlId = new URLSearchParams(window.location.search).get("dashboard")
         const selected =
-          list.find((dashboard) => dashboard.id === urlId) ?? list[0]
+          list.find((dashboard) => dashboard.id === urlId) ??
+          list.find(
+            (dashboard) => dashboard.name.toLowerCase() === (urlId ?? "").toLowerCase(),
+          ) ??
+          list[0]
         if (selected) {
           dashboardsRef.current = list
           setDashboards(list)

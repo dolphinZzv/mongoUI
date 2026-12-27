@@ -14,6 +14,7 @@ import { useElementWidth } from "@/hooks/useElementWidth"
 import { useChartViews } from "@/hooks/useChartViews"
 import { useChartData } from "@/hooks/useChartData"
 import { copyToClipboard } from "@/lib/clipboard"
+import { registerAgentCommand } from "@/lib/agentCommands"
 import { csvField, csvSafe } from "@/lib/csv"
 import { inlineSVG } from "@/lib/chartSvg"
 import { chartConfigStorageKey, loadChartConfig } from "@/lib/chartViewPrefs"
@@ -160,6 +161,8 @@ export function ChartView({
     setPinView,
     pinning,
     pinnedView,
+    quickPinName,
+    quickPinId,
     saveView,
     applyView,
     deleteView,
@@ -176,6 +179,48 @@ export function ChartView({
     currentFilter,
     onApplyFilterText,
   })
+
+  const filterTextForView = currentFilter ?? "{}"
+  React.useEffect(() => {
+    if (!scope || compact) return
+    const cleanups = [
+      registerAgentCommand("chart.pin", async () => {
+        if (pinnedView) {
+          return {
+            ok: true,
+            pinned: true,
+            action: "unchanged",
+            dashboard: "default",
+            scope,
+            chartId: pinnedView.id,
+            name: pinnedView.name,
+            config,
+            filter: filterTextForView,
+          }
+        }
+        return await togglePin()
+      }),
+      registerAgentCommand("chart.unpin", async () => {
+        if (!pinnedView) {
+          return {
+            ok: true,
+            pinned: false,
+            action: "unchanged",
+            dashboard: "default",
+            scope,
+            chartId: quickPinId,
+            name: quickPinName,
+            config,
+            filter: filterTextForView,
+          }
+        }
+        return await togglePin()
+      }),
+    ]
+    return () => {
+      for (const cleanup of cleanups) cleanup()
+    }
+  }, [scope, compact, teamViewsReady, pinnedView, quickPinId, quickPinName, config, filterTextForView, togglePin])
 
   const [showTable, setShowTable] = React.useState(false)
   const [fieldQuery, setFieldQuery] = React.useState("")

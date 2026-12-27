@@ -16,6 +16,7 @@ import { Button } from "@/components/ui/button"
 import { Toaster } from "@/components/ui/sonner"
 import { TooltipProvider } from "@/components/ui/tooltip"
 import { useAgentTools } from "@/hooks/useAgentTools"
+import { useDashboardAgentCommands } from "@/hooks/useDashboardAgentCommands"
 import { markOnboardingStep } from "@/lib/onboarding"
 import { shouldIgnoreGlobalShortcut } from "@/lib/keyboard"
 import { api } from "@/lib/api"
@@ -88,6 +89,7 @@ export default function App() {
   const [connections, setConnections] = React.useState<Connection[]>([])
   const [loading, setLoading] = React.useState(true)
   const { selection, tab, docs, navigate } = useRouter()
+  useDashboardAgentCommands()
   const [dialogOpen, setDialogOpen] = React.useState(false)
   const [paletteOpen, setPaletteOpen] = React.useState(false)
   const [searchOpen, setSearchOpen] = React.useState(false)
@@ -414,11 +416,58 @@ export default function App() {
         readOnly: Boolean(selectedConnection?.readOnly),
       })),
       registerAgentCommand("navigate.open", async (args) => {
+        const openDashboard = async (selector: string) => {
+          const result = await api.getDashboards()
+          const dashboards = Array.isArray(result.dashboards) ? result.dashboards : []
+          const query = selector.trim()
+          const match = query
+            ? dashboards.find((item) => item.id === query) ??
+              dashboards.find((item) => item.name.toLowerCase() === query.toLowerCase())
+            : dashboards[0]
+          if (query && !match) throw new Error(`Dashboard not found: ${query}`)
+          const id = match?.id ?? ""
+          const target = id ? `/dashboard?dashboard=${encodeURIComponent(id)}` : "/dashboard"
+          const alreadyOnDashboard = window.location.pathname === "/dashboard"
+          window.history.pushState(null, "", target)
+          if (alreadyOnDashboard) {
+            window.dispatchEvent(
+              new CustomEvent("mongoui-open-dashboard", { detail: id || query }),
+            )
+          } else {
+            window.dispatchEvent(new PopStateEvent("popstate"))
+          }
+          return {
+            opened: true,
+            selection: { kind: "dashboard" },
+            dashboard: match ? { id: match.id, name: match.name } : undefined,
+          }
+        }
+        const dashboardSelector =
+          typeof args.dashboard === "string"
+            ? args.dashboard.trim()
+            : typeof args.dashboardId === "string"
+              ? args.dashboardId.trim()
+              : ""
+        if (typeof args.path === "string" && args.path.trim()) {
+          try {
+            const url = new URL(args.path.trim(), window.location.origin)
+            if (url.pathname === "/dashboard") {
+              return await openDashboard(
+                url.searchParams.get("dashboard") ?? dashboardSelector,
+              )
+            }
+          } catch {
+            /* fall through to the structured arguments */
+          }
+        }
         const connectionId =
           typeof args.connectionId === "string" ? args.connectionId.trim() : ""
         const database = typeof args.database === "string" ? args.database.trim() : ""
         const collection = typeof args.collection === "string" ? args.collection.trim() : ""
         const tab = typeof args.tab === "string" && args.tab ? args.tab : undefined
+        if (dashboardSelector) {
+          return await openDashboard(dashboardSelector)
+        }
         if (connectionId && database && collection) {
           const rawFilter = args.filter
           const filter =
@@ -447,8 +496,7 @@ export default function App() {
           return { opened: true, selection: { kind: "connection", connectionId } }
         }
         if (args.page === "dashboard") {
-          navigate({ kind: "dashboard" })
-          return { opened: true, selection: { kind: "dashboard" } }
+          return await openDashboard(dashboardSelector)
         }
         if (args.page === "welcome") {
           navigate({ kind: "welcome" })

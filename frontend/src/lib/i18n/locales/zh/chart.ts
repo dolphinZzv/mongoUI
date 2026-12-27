@@ -154,10 +154,11 @@ const dict: Record<string, string> = {
   // 图表固定到仪表盘
   "chart.pinToDashboard": "固定到仪表盘",
   "chart.unpinFromDashboard": "取消固定",
-  "chart.pinShort": "固定",
+  "chart.pinShort": "固定到仪表盘",
   "chart.unpinShort": "取消固定",
   "chart.pinnedToDashboard": "已固定到仪表盘",
   "chart.unpinnedFromDashboard": "已取消固定",
+  "chart.pinBusy": "正在固定图表，请稍候",
   "chart.pinNoScope": "请先打开一个集合，再固定到仪表盘",
   "chart.pinLocalViewHint": "固定到仪表盘（会共享给团队）",
   "chart.viewsLoading": "正在加载团队视图…",

@@ -11,7 +11,31 @@ describe("renderMarkdown", () => {
     expect(html).toContain("<code>code</code>")
     expect(html).toContain('href="https://example.com"')
     expect(html).toContain('target="_blank"')
-    expect(html).toContain('<pre><code>{&quot;a&quot;:1}</code></pre>')
+    expect(html).toContain("<pre><code>")
+    expect(html).toContain('<span class="text-sky-700 dark:text-sky-300">"a"</span>')
+    expect(html).toContain('<span class="text-amber-600 dark:text-amber-400">1</span>')
+  })
+
+  it("highlights SQL fences and infers syntax from the active tool", () => {
+    const sql = renderMarkdown("```sql\nSELECT COUNT(*) FROM orders WHERE status = 'open'\n```")
+    expect(sql).toContain('class="text-violet-600 dark:text-violet-400 font-medium"')
+    expect(sql).toContain("SELECT")
+    const inferred = renderMarkdown("```\nSELECT * FROM users\n```", { toolName: "mongoui_sql" })
+    expect(inferred).toContain('class="text-violet-600 dark:text-violet-400 font-medium"')
+    const mongo = renderMarkdown('```json\n[{"$match": {"status": "open"}}]\n```', {
+      toolName: "mongoui_aggregate",
+    })
+    expect(mongo).toContain('class="text-violet-600 dark:text-violet-400 font-medium"')
+  })
+
+  it("renders QR fenced blocks and QR image syntax", () => {
+    const fenced = renderMarkdown("```qrcode\nhttps://example.com/a\n```")
+    expect(fenced).toContain('data-qr-block="true"')
+    expect(fenced).toContain("<svg")
+    expect(fenced).toContain('aria-label="QR code"')
+    const image = renderMarkdown("![qr](https://example.com/b)")
+    expect(image).toContain('data-qr="true"')
+    expect(image).toContain("<svg")
   })
 
   it("renders lists, tables and headings", () => {

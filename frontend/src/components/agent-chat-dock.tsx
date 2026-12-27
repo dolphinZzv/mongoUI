@@ -52,6 +52,10 @@ interface AgentChatDockProps {
   routeContext: Record<string, unknown>
 }
 
+function lastToolName(steps?: ChatMessage["steps"]): string | undefined {
+  return [...(steps ?? [])].reverse().find((step) => step.kind === "tool" && step.name)?.name
+}
+
 /** Bottom floating chat dock for the built-in MongoUI AI agent. */
 export function AgentChatDock({ contextLabel, routeContext }: AgentChatDockProps) {
   const { t } = useI18n()
@@ -465,6 +469,10 @@ export function AgentChatDock({ contextLabel, routeContext }: AgentChatDockProps
             content: event.content ?? "",
             error: undefined,
           }))
+          break
+        case "done":
+          setBusy(false)
+          setStatusText("")
           break
         case "error":
           updateAssistant(assistantId, (message) => ({
@@ -949,7 +957,11 @@ export function AgentChatDock({ contextLabel, routeContext }: AgentChatDockProps
                       message.role === "assistant" ? (
                         <div
                           className="break-words [&_a]:text-primary [&_a]:underline [&_blockquote]:border-l-2 [&_blockquote]:pl-2 [&_blockquote]:text-muted-foreground [&_code]:bg-background/70 [&_code]:rounded [&_code]:px-1 [&_code]:py-0.5 [&_code]:font-mono [&_code]:text-[11px] [&_h1]:mb-1 [&_h1]:text-sm [&_h1]:font-semibold [&_h2]:mb-1 [&_h2]:text-xs [&_h2]:font-semibold [&_h3]:mb-1 [&_h3]:text-xs [&_h3]:font-semibold [&_hr]:my-2 [&_li]:my-0.5 [&_ol]:my-1 [&_ol]:list-decimal [&_ol]:pl-4 [&_p]:my-1 [&_pre]:my-1.5 [&_pre]:max-h-48 [&_pre]:overflow-auto [&_pre]:rounded [&_pre]:bg-background/70 [&_pre]:p-2 [&_pre]:font-mono [&_pre]:text-[10px] [&_pre_code]:bg-transparent [&_pre_code]:p-0 [&_table]:my-1.5 [&_table]:w-full [&_table]:border-collapse [&_table]:text-[11px] [&_td]:border [&_td]:px-1.5 [&_td]:py-0.5 [&_th]:border [&_th]:px-1.5 [&_th]:py-0.5 [&_th]:text-left [&_ul]:my-1 [&_ul]:list-disc [&_ul]:pl-4"
-                          dangerouslySetInnerHTML={{ __html: renderMarkdown(message.content) }}
+                          dangerouslySetInnerHTML={{
+                            __html: renderMarkdown(message.content, {
+                              toolName: lastToolName(message.steps),
+                            }),
+                          }}
                         />
                       ) : (
                         <div className="break-words whitespace-pre-wrap">{message.content}</div>

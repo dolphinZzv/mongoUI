@@ -12,6 +12,7 @@ import {
 import { Button } from "@/components/ui/button"
 import { useI18n } from "@/lib/i18n"
 import { renderMarkdown } from "@/lib/markdown"
+import { agentToolLanguage, highlightAgentCode } from "@/lib/agentCodeHighlight"
 import { groupAgentSteps } from "@/lib/agentChatSteps"
 import type { AgentStep, StepStatus } from "@/lib/agentChatTypes"
 import { AIProposalPreview } from "@/components/ai-proposal-preview"
@@ -104,9 +105,20 @@ export function AgentStepView({
               <div className="text-muted-foreground mb-1 text-[10px] uppercase">
                 {t("agentDock.args")}
               </div>
-              <pre className="scrollbar-thin bg-background/70 max-h-32 overflow-auto rounded p-1.5 font-mono text-[10px] whitespace-pre-wrap">
-                {prettyResult(JSON.stringify(step.args))}
-              </pre>
+              <pre
+                className="scrollbar-thin bg-background/70 max-h-32 overflow-auto rounded p-1.5 font-mono text-[10px] whitespace-pre-wrap"
+                dangerouslySetInnerHTML={{
+                  __html: (() => {
+                    const args = step.args as Record<string, unknown>
+                    if (step.kind === "tool" && step.name === "mongoui_sql" && typeof args?.query === "string" && args.query.trim()) {
+                      return highlightAgentCode(args.query, "sql")
+                    }
+                    const text = prettyResult(JSON.stringify(args))
+                    const language = agentToolLanguage(step.name) ?? "json"
+                    return highlightAgentCode(text, language)
+                  })(),
+                }}
+              />
             </div>
           ) : null}
           {step.error ? (

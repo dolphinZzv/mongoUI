@@ -22,6 +22,18 @@ type changelogEntry struct {
 // commands work without network access.
 var changelogEntries = []changelogEntry{
 	{
+		Version: "0.2.93",
+		Date:    "2026-12-27",
+		Title:   "AI streaming, chat QR, dashboard automation and multi-key profiles",
+		Changes: []changelogChange{
+			{Kind: "feature", Text: "Chat assistant renders QR codes, highlights SQL/Mongo queries by tool type and has explicit stream completion with heartbeats."},
+			{Kind: "feature", Text: "Dashboard drag-resize and semantic commands for reordering, resizing, pinning and inspecting dashboards/charts."},
+			{Kind: "feature", Text: "Multiple encrypted BYOK profiles with list/add/select/delete commands and settings UI."},
+			{Kind: "feature", Text: "Multi-session assistant commands (list/new/switch/rename/delete/export) and a built-in changelog."},
+			{Kind: "fix", Text: "Streaming responses no longer stay stuck on “Thinking…” after long tool calls or missing terminal events."},
+		},
+	},
+	{
 		Version: "0.2.92",
 		Date:    "2026-12-26",
 		Title:   "AI feedback workflow and streaming polish",

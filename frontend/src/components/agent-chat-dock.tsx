@@ -74,6 +74,7 @@ export function AgentChatDock({ contextLabel, routeContext }: AgentChatDockProps
   const [allowAgentScript, setAllowAgentScript] = React.useState(false)
   const allowAgentJSRef = React.useRef(false)
   const conversationRevisionRef = React.useRef<number | undefined>(undefined)
+  const conversationTitleRef = React.useRef("")
   const saveConflictRef = React.useRef(false)
   const [historyMode, setHistoryMode] = React.useState<"local" | "server">("local")
   const [savedConversations, setSavedConversations] = React.useState<AgentConversationSummary[]>([])
@@ -160,6 +161,7 @@ export function AgentChatDock({ contextLabel, routeContext }: AgentChatDockProps
       const conv = await api.getAgentConversation(id)
       skipServerSaveRef.current = true
       conversationRevisionRef.current = conv.revision
+      conversationTitleRef.current = conv.title ?? ""
       saveConflictRef.current = false
       conversationIdRef.current = conv.id
       setConversationId(conv.id)
@@ -209,6 +211,7 @@ export function AgentChatDock({ contextLabel, routeContext }: AgentChatDockProps
         if (cancelled) return
         skipServerSaveRef.current = true
         conversationRevisionRef.current = conv.revision
+        conversationTitleRef.current = conv.title ?? ""
         saveConflictRef.current = false
         conversationIdRef.current = conv.id
         setConversationId(conv.id)
@@ -231,7 +234,7 @@ export function AgentChatDock({ contextLabel, routeContext }: AgentChatDockProps
     }
     const timer = window.setTimeout(() => {
       const firstUser = messages.find((message) => message.role === "user")?.content?.trim() ?? ""
-      const title = firstUser.slice(0, 60) || t("agentDock.title")
+      const title = conversationTitleRef.current || firstUser.slice(0, 60) || t("agentDock.title")
       void api
         .saveAgentConversation(conversationId, {
           title,
@@ -240,6 +243,7 @@ export function AgentChatDock({ contextLabel, routeContext }: AgentChatDockProps
         })
         .then((conv) => {
           conversationRevisionRef.current = conv.revision
+          conversationTitleRef.current = conv.title ?? conversationTitleRef.current
           setSavedConversations((prev) => {
             const summary: AgentConversationSummary = {
               id: conv.id,
@@ -602,6 +606,7 @@ export function AgentChatDock({ contextLabel, routeContext }: AgentChatDockProps
     setMessages([])
     conversationIdRef.current = null
     conversationRevisionRef.current = undefined
+    conversationTitleRef.current = ""
     saveConflictRef.current = false
     setConversationId(null)
     setInput("")
@@ -764,6 +769,124 @@ export function AgentChatDock({ contextLabel, routeContext }: AgentChatDockProps
       void send()
     }
   }
+
+  React.useEffect(() => {
+    const requireServer = () => {
+      if (historyMode !== "server") {
+        throw new Error("Session management requires server chat history mode (Settings → AI)")
+      }
+    }
+    const findConversation = async (selector?: unknown) => {
+      const query = typeof selector === "string" ? selector.trim() : ""
+      const conversations = await refreshConversations()
+      const match = query
+        ? conversations.find((item) => item.id === query) ??
+          conversations.find((item) => item.title.toLowerCase() === query.toLowerCase())
+        : conversations.find((item) => item.id === conversationIdRef.current) ?? conversations[0]
+      if (!match) throw new Error(query ? `Conversation not found: ${query}` : "No conversations available")
+      return match
+    }
+    const cleanups = [
+      registerAgentCommand("session.list", async () => {
+        if (historyMode !== "server") {
+          const firstUser = messages.find((message) => message.role === "user")?.content?.trim() ?? ""
+          return {
+            historyMode,
+            activeConversationId: conversationIdRef.current,
+            conversations: conversationIdRef.current
+              ? [
+                  {
+                    id: conversationIdRef.current,
+                    title: conversationTitleRef.current || firstUser.slice(0, 60) || t("agentDock.title"),
+                    active: true,
+                  },
+                ]
+              : [],
+          }
+        }
+        const conversations = await refreshConversations()
+        return {
+          historyMode,
+          activeConversationId: conversationIdRef.current,
+          conversations: conversations.map((item) => ({
+            ...item,
+            active: item.id === conversationIdRef.current,
+          })),
+        }
+      }),
+      registerAgentCommand("session.new", () => {
+        newChat()
+        return { ok: true, created: true, activeConversationId: null }
+      }),
+      registerAgentCommand("session.switch", async (args) => {
+        requireServer()
+        const target = await findConversation(args.id ?? args.title ?? args.name)
+        await openConversation(target.id)
+        return { ok: true, switched: true, conversationId: target.id, title: target.title }
+      }),
+      registerAgentCommand("session.rename", async (args) => {
+        requireServer()
+        const title = typeof (args.title ?? args.name) === "string" ? String(args.title ?? args.name).trim() : ""
+        if (!title) throw new Error("session.rename requires a title")
+        const target = await findConversation(args.id ?? conversationIdRef.current)
+        const conv = await api.getAgentConversation(target.id)
+        const saved = await api.saveAgentConversation(target.id, {
+          title: title.slice(0, 120),
+          messages: Array.isArray(conv.messages) ? conv.messages : [],
+          revision: conv.revision,
+        })
+        if (conversationIdRef.current === target.id) {
+          conversationTitleRef.current = saved.title
+          conversationRevisionRef.current = saved.revision
+        }
+        await refreshConversations()
+        return { ok: true, conversationId: saved.id, title: saved.title }
+      }),
+      registerAgentCommand("session.delete", async (args) => {
+        requireServer()
+        const target = await findConversation(args.id ?? args.title ?? args.name)
+        await removeConversation(target.id)
+        return { ok: true, deleted: true, conversationId: target.id }
+      }),
+      registerAgentCommand("session.export", async (args) => {
+        const format = String(args.format ?? "markdown").toLowerCase() === "json" ? "json" : "markdown"
+        let id = typeof args.id === "string" ? args.id.trim() : conversationIdRef.current
+        let title = conversationTitleRef.current
+        let exportedMessages = messages
+        if (historyMode === "server") {
+          const target = await findConversation(id ?? undefined)
+          const conv = await api.getAgentConversation(target.id)
+          id = conv.id
+          title = conv.title
+          exportedMessages = Array.isArray(conv.messages) ? (conv.messages as ChatMessage[]) : []
+        }
+        if (!id && exportedMessages.length === 0) {
+          throw new Error("There is no conversation to export")
+        }
+        const content =
+          format === "json"
+            ? JSON.stringify({ id, title: title || t("agentDock.title"), messages: exportedMessages }, null, 2)
+            : exportedMessages
+                .map((message) => {
+                  const who = message.role === "user" ? "User" : "Assistant"
+                  const body = message.content?.trim() || (message.error ? `Error: ${message.error}` : "")
+                  return `## ${who}\n\n${body}`
+                })
+                .join("\n\n")
+        return {
+          ok: true,
+          conversationId: id,
+          title: title || t("agentDock.title"),
+          format,
+          content,
+        }
+      }),
+    ]
+    return () => {
+      for (const cleanup of cleanups) cleanup()
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [historyMode, messages, t])
 
   const dangerousTitle =
     allowAgentJS && allowAgentScript

@@ -17,6 +17,8 @@ import { Toaster } from "@/components/ui/sonner"
 import { TooltipProvider } from "@/components/ui/tooltip"
 import { useAgentTools } from "@/hooks/useAgentTools"
 import { useDashboardAgentCommands } from "@/hooks/useDashboardAgentCommands"
+import { useChangelogAgentCommands } from "@/hooks/useChangelogAgentCommands"
+import { useByokAgentCommands } from "@/hooks/useByokAgentCommands"
 import { markOnboardingStep } from "@/lib/onboarding"
 import { shouldIgnoreGlobalShortcut } from "@/lib/keyboard"
 import { api } from "@/lib/api"
@@ -90,6 +92,8 @@ export default function App() {
   const [loading, setLoading] = React.useState(true)
   const { selection, tab, docs, navigate } = useRouter()
   useDashboardAgentCommands()
+  useChangelogAgentCommands()
+  useByokAgentCommands()
   const [dialogOpen, setDialogOpen] = React.useState(false)
   const [paletteOpen, setPaletteOpen] = React.useState(false)
   const [searchOpen, setSearchOpen] = React.useState(false)

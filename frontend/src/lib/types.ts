@@ -354,6 +354,23 @@ export interface UpdateState {
   status: UpdateStatus | null
 }
 
+export interface ChangelogChange {
+  kind: string
+  text: string
+}
+
+export interface ChangelogEntry {
+  version: string
+  date: string
+  title: string
+  changes: ChangelogChange[]
+}
+
+export interface ChangelogResult {
+  currentVersion: string
+  entries: ChangelogEntry[]
+}
+
 export interface FeedbackInput {
   title: string
   body: string
@@ -450,6 +467,51 @@ export interface AISettingsInput {
   handoffTranscriptMaxChars?: number
   handoffSummaryMaxChars?: number
   aiRequestTimeoutSeconds?: number
+}
+
+export interface AIProfile {
+  id: string
+  name: string
+  provider: AIProvider | ""
+  baseURL: string
+  model: string
+  apiMode: OpenAIAPIMode | ""
+  adkEndpoint: string
+  adkAppName: string
+  adkUserID: string
+  openCodeSessionID: string
+  hasAPIKey: boolean
+  hasADKToken: boolean
+  apiKeyMasked: string
+  adkTokenMasked: string
+  updatedAt: string
+}
+
+export interface AIProfileInput {
+  id?: string
+  name: string
+  provider: AIProvider | ""
+  baseURL?: string
+  model?: string
+  apiMode?: OpenAIAPIMode | ""
+  apiKey?: string
+  clearAPIKey?: boolean
+  adkEndpoint?: string
+  adkAppName?: string
+  adkUserID?: string
+  adkToken?: string
+  clearADKToken?: boolean
+  openCodeSessionID?: string
+}
+
+export interface AIProfileList {
+  activeProfileId: string
+  profiles: AIProfile[]
+}
+
+export interface AIProfileSelectResult {
+  activeProfileId: string
+  settings: AISettings
 }
 
 export interface AgentConversationSummary {

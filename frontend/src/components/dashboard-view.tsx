@@ -40,6 +40,7 @@ import {
   SelectValue,
 } from "@/components/ui/select"
 import { ApiError, api } from "@/lib/api"
+import { registerAgentCommand } from "@/lib/agentCommands"
 import { copyToClipboard } from "@/lib/clipboard"
 import { useChartFilter } from "@/hooks/useChartFilter"
 import { useI18n } from "@/lib/i18n"
@@ -525,6 +526,82 @@ export function DashboardView({
     const span = Number(value) as DashboardChartSpan
     updateLayout(setDashboardChartSpan(layoutRef.current, key, span))
   }
+
+  React.useEffect(() => {
+    const resolveKey = (raw: unknown): string => {
+      const text = typeof raw === "string" ? raw.trim() : ""
+      if (!text) return ""
+      const entry = entries.find(
+        (item) =>
+          item.key === text ||
+          item.chart.view.id === text ||
+          item.chart.view.name === text ||
+          item.chart.view.config.title === text,
+      )
+      return entry?.key ?? ""
+    }
+    const resolveIndex = (raw: unknown): string => {
+      const index = typeof raw === "number" ? raw : Number(raw)
+      if (!Number.isInteger(index)) return ""
+      return orderedEntries[index]?.key ?? ""
+    }
+    const cleanups = [
+      registerAgentCommand("dashboard.reorder", (args) => {
+        if (Array.isArray(args.order)) {
+          const requested = args.order.map((item) => resolveKey(item))
+          if (requested.some((key) => !key)) {
+            throw new Error("dashboard.reorder order contains an unknown chart")
+          }
+          const current = normalizeDashboardOrder(keys, layoutRef.current)
+          const nextOrder = [
+            ...requested,
+            ...current.filter((key) => !requested.includes(key)),
+          ]
+          updateLayout({ ...layoutRef.current, order: nextOrder })
+          return { ok: true, order: nextOrder }
+        }
+        const sourceRaw = args.source ?? args.from ?? args.chart
+        const targetRaw = args.target ?? args.to
+        const sourceKey = resolveKey(sourceRaw) || resolveIndex(sourceRaw)
+        const targetKey = resolveKey(targetRaw) || resolveIndex(targetRaw)
+        if (!sourceKey || !targetKey) {
+          throw new Error("dashboard.reorder requires source and target chart ids or names")
+        }
+        if (sourceKey === targetKey) {
+          return { ok: true, unchanged: true, order: layoutRef.current.order, source: sourceKey, target: targetKey }
+        }
+        const next = reorderDashboardCharts(layoutRef.current, keys, sourceKey, targetKey)
+        updateLayout(next)
+        return { ok: true, order: next.order, source: sourceKey, target: targetKey }
+      }),
+      registerAgentCommand("dashboard.resize", (args) => {
+        const key =
+          resolveKey(args.chart ?? args.id ?? args.name ?? args.key) ||
+          resolveIndex(args.chart ?? args.id ?? args.name ?? args.key)
+        if (!key) throw new Error("dashboard.resize requires chart id, key or name")
+        const rawSpan = args.span ?? args.width
+        let span: DashboardChartSpan
+        if (rawSpan === "full" || rawSpan === "row" || rawSpan === "3" || rawSpan === 3) span = 3
+        else if (rawSpan === "half" || rawSpan === "2" || rawSpan === 2) span = 2
+        else if (rawSpan === "1" || rawSpan === 1 || rawSpan === "third") span = 1
+        else throw new Error("dashboard.resize span must be 1, 2 or 3")
+        updateLayout(setDashboardChartSpan(layoutRef.current, key, span))
+        const entry = entries.find((item) => item.key === key)
+        return {
+          ok: true,
+          key,
+          chart: entry
+            ? { id: entry.chart.view.id, name: entry.chart.view.name }
+            : undefined,
+          span,
+        }
+      }),
+    ]
+    return () => {
+      for (const cleanup of cleanups) cleanup()
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [entries, keys, orderedEntries])
   const toggleHidden = (key: string) => {
     updateLayout(toggleDashboardChartHidden(layoutRef.current, key))
   }

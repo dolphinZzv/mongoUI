@@ -1,5 +1,5 @@
 import * as React from "react"
-import { Loader2, RefreshCw, TriangleAlert } from "lucide-react"
+import { Loader2, RefreshCw, Trash2, TriangleAlert } from "lucide-react"
 import { toast } from "sonner"
 
 import { Panel } from "@/components/settings/panel"
@@ -31,6 +31,7 @@ import { AI_PROVIDER_PRESETS, newOpenCodeSessionId } from "@/lib/aiProviderPrese
 import { useI18n } from "@/lib/i18n"
 import type {
   AIModel,
+  AIProfile,
   AIProvider,
   AISettings,
   AISettingsInput,
@@ -145,6 +146,10 @@ export function AISettingsPanel() {
   const [presetId, setPresetId] = React.useState("")
   const autoFetchedModels = React.useRef("")
   const [pendingDanger, setPendingDanger] = React.useState<"js" | "script" | null>(null)
+  const [profiles, setProfiles] = React.useState<AIProfile[]>([])
+  const [activeProfileId, setActiveProfileId] = React.useState("")
+  const [profileName, setProfileName] = React.useState("")
+  const [profileBusy, setProfileBusy] = React.useState(false)
 
   const apply = React.useCallback((settings: AISettings) => {
     setAI(settings)
@@ -164,9 +169,20 @@ export function AISettingsPanel() {
     }
   }, [apply, t])
 
+  const refreshProfiles = React.useCallback(async () => {
+    try {
+      const result = await api.listAIProfiles()
+      setProfiles(Array.isArray(result.profiles) ? result.profiles : [])
+      setActiveProfileId(result.activeProfileId ?? "")
+    } catch {
+      /* profiles are optional and should not block the AI settings form */
+    }
+  }, [])
+
   React.useEffect(() => {
     void refresh()
-  }, [refresh])
+    void refreshProfiles()
+  }, [refresh, refreshProfiles])
 
   const input = (): AISettingsInput => ({
     provider: form.provider,
@@ -290,6 +306,63 @@ export function AISettingsPanel() {
     }))
   }
 
+  const saveCurrentProfile = async () => {
+    const name = profileName.trim()
+    if (!name || !form.provider || profileBusy) return
+    setProfileBusy(true)
+    try {
+      await api.saveAIProfile({
+        name,
+        provider: form.provider,
+        baseURL: form.baseURL,
+        model: form.model,
+        apiMode: form.apiMode,
+        apiKey: apiKey.trim() || undefined,
+        adkEndpoint: form.adkEndpoint,
+        adkAppName: form.adkAppName,
+        adkUserID: form.adkUserID,
+        adkToken: adkToken.trim() || undefined,
+        openCodeSessionID: form.openCodeSessionID,
+      })
+      setProfileName("")
+      await refreshProfiles()
+      toast.success(t("ai.profileSaved"))
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : t("ai.profileSaveFailed"))
+    } finally {
+      setProfileBusy(false)
+    }
+  }
+
+  const selectProfile = async (id: string) => {
+    if (profileBusy) return
+    setProfileBusy(true)
+    try {
+      const result = await api.selectAIProfile(id)
+      apply(result.settings)
+      await refreshProfiles()
+      toast.success(t("ai.profileSelected"))
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : t("ai.profileSelectFailed"))
+    } finally {
+      setProfileBusy(false)
+    }
+  }
+
+  const removeProfile = async (id: string) => {
+    if (profileBusy) return
+    setProfileBusy(true)
+    try {
+      await api.deleteAIProfile(id)
+      await refreshProfiles()
+      toast.success(t("ai.profileDeleted"))
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : t("ai.profileDeleteFailed"))
+    } finally {
+      setProfileBusy(false)
+    }
+  }
+
   return (
     <Panel title={t("settings.section.ai")} description={t("ai.desc")}>
       {ai === null ? (
@@ -298,6 +371,84 @@ export function AISettingsPanel() {
         </p>
       ) : (
         <div className="space-y-4">
+          <div className="grid gap-2 rounded-lg border p-3">
+            <div className="space-y-1">
+              <Label>{t("ai.profilesTitle")}</Label>
+              <p className="text-muted-foreground text-xs">{t("ai.profilesHint")}</p>
+            </div>
+            {profiles.length === 0 ? (
+              <p className="text-muted-foreground text-xs">{t("ai.profilesEmpty")}</p>
+            ) : (
+              <div className="space-y-1.5">
+                {profiles.map((profile) => {
+                  const active = profile.id === activeProfileId
+                  const masked = profile.apiKeyMasked || profile.adkTokenMasked
+                  return (
+                    <div
+                      key={profile.id}
+                      className="flex flex-wrap items-center gap-2 rounded-md border px-2 py-1.5 text-xs"
+                    >
+                      <span className="min-w-0 flex-1 truncate font-medium">
+                        {profile.name}
+                        <span className="text-muted-foreground ml-1 font-normal">
+                          {profile.provider}
+                          {profile.model ? ` / ${profile.model}` : ""}
+                        </span>
+                      </span>
+                      {masked ? (
+                        <span className="text-muted-foreground font-mono text-[10px]">{masked}</span>
+                      ) : null}
+                      {active ? (
+                        <Badge variant="secondary" className="px-1.5 py-0 text-[10px]">
+                          {t("ai.activeProfile")}
+                        </Badge>
+                      ) : (
+                        <Button
+                          type="button"
+                          variant="outline"
+                          size="sm"
+                          className="h-6 px-2 text-[11px]"
+                          disabled={profileBusy}
+                          onClick={() => void selectProfile(profile.id)}
+                        >
+                          {t("ai.useProfile")}
+                        </Button>
+                      )}
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="icon-sm"
+                        className="h-6 w-6"
+                        disabled={profileBusy}
+                        onClick={() => void removeProfile(profile.id)}
+                        title={t("ai.deleteProfile")}
+                        aria-label={t("ai.deleteProfile")}
+                      >
+                        <Trash2 className="size-3.5" />
+                      </Button>
+                    </div>
+                  )
+                })}
+              </div>
+            )}
+            <div className="flex flex-wrap gap-2">
+              <Input
+                value={profileName}
+                onChange={(event) => setProfileName(event.target.value)}
+                placeholder={t("ai.profilePlaceholder")}
+                className="max-w-xs"
+              />
+              <Button
+                type="button"
+                variant="outline"
+                onClick={() => void saveCurrentProfile()}
+                disabled={!profileName.trim() || !form.provider || profileBusy}
+              >
+                {profileBusy ? <Loader2 className="animate-spin" /> : null}
+                {t("ai.saveProfile")}
+              </Button>
+            </div>
+          </div>
           <div className="grid gap-1.5">
             <Label>{t("ai.providerPreset")}</Label>
             <Select value={presetId || "custom"} onValueChange={applyPreset}>

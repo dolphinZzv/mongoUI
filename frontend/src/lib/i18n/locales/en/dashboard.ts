@@ -37,6 +37,7 @@ const dict: Record<string, string> = {
   "dashboard.connectionErrors": "Some connections failed to load",
   "dashboard.retry": "Retry",
   "dashboard.dragCard": "Drag to reorder",
+  "dashboard.resizeCard": "Drag to resize width",
   "dashboard.moveUp": "Move up",
   "dashboard.moveDown": "Move down",
   "dashboard.loadFailed": "Failed to load the dashboard",

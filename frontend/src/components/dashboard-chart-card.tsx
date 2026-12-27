@@ -12,7 +12,12 @@ import {
   SelectValue,
 } from "@/components/ui/select"
 import { collectionLabel, databaseLabel, useAliases } from "@/lib/aliases"
-import { dashboardChartSpan, isDashboardChartHidden, type DashboardLayout } from "@/lib/dashboardLayout"
+import {
+  dashboardChartSpan,
+  isDashboardChartHidden,
+  type DashboardChartSpan,
+  type DashboardLayout,
+} from "@/lib/dashboardLayout"
 import { useInView } from "@/hooks/useInView"
 import { mergeFilters, type DashboardChart } from "@/lib/dashboardViewHelpers"
 import { useI18n } from "@/lib/i18n"
@@ -59,11 +64,40 @@ export function DashboardChartCard({
   const { ref: chartRef, inView, visible } = useInView<HTMLDivElement>()
   const [dragOver, setDragOver] = React.useState(false)
   const [dragging, setDragging] = React.useState(false)
+  const [resizeSpan, setResizeSpan] = React.useState<DashboardChartSpan | null>(null)
   const { connection, scope, view } = chart
   const [, database, collection] = scope.split("::")
   if (!database || !collection) return null
   const span = dashboardChartSpan(layout, chartKey)
+  const shownSpan = resizeSpan ?? span
   const hidden = isDashboardChartHidden(layout, chartKey)
+  const startResize = (event: React.PointerEvent) => {
+    if (!editing) return
+    event.preventDefault()
+    event.stopPropagation()
+    const startX = event.clientX
+    const startSpan = span
+    const grid = (event.currentTarget as HTMLElement).closest(".grid") as HTMLElement | null
+    const columns = window.matchMedia("(min-width: 1536px)").matches
+      ? 3
+      : window.matchMedia("(min-width: 1024px)").matches
+        ? 2
+        : 1
+    const columnWidth = Math.max(120, (grid?.clientWidth ?? 720) / columns)
+    let nextSpan: DashboardChartSpan = startSpan
+    const onMove = (moveEvent: PointerEvent) => {
+      const delta = Math.round((moveEvent.clientX - startX) / columnWidth)
+      nextSpan = Math.max(1, Math.min(3, startSpan + delta)) as DashboardChartSpan
+      setResizeSpan(nextSpan)
+    }
+    const onUp = () => {
+      window.removeEventListener("pointermove", onMove)
+      setResizeSpan(null)
+      if (nextSpan !== startSpan) onChangeSpan(chartKey, String(nextSpan))
+    }
+    window.addEventListener("pointermove", onMove)
+    window.addEventListener("pointerup", onUp, { once: true })
+  }
   return (
     <div
       draggable={editing}
@@ -93,14 +127,14 @@ export function DashboardChartCard({
         if (source && source !== chartKey) onReorder(source, chartKey)
       }}
       className={cn(
-        "rounded-lg border p-2 transition-all hover:border-primary/40 hover:shadow-sm",
+        "relative rounded-lg border p-2 transition-all hover:border-primary/40 hover:shadow-sm",
         hidden && "opacity-60",
         editing && "cursor-grab active:cursor-grabbing",
         dragging && "opacity-40",
         dragOver && "border-primary ring-primary/30 ring-2",
-        span === 3
+        shownSpan === 3
           ? "lg:col-span-2 2xl:col-span-3"
-          : span === 2
+          : shownSpan === 2
             ? "lg:col-span-2 2xl:col-span-2"
             : "",
       )}
@@ -181,6 +215,17 @@ export function DashboardChartCard({
           </Button>
         )}
       </div>
+      {editing ? (
+        <button
+          type="button"
+          onPointerDown={startResize}
+          title={t("dashboard.resizeCard")}
+          aria-label={t("dashboard.resizeCard")}
+          className="text-muted-foreground hover:text-foreground absolute right-1 bottom-1 z-10 cursor-nwse-resize touch-none rounded p-1"
+        >
+          <GripVertical className="size-3.5 rotate-45" />
+        </button>
+      ) : null}
       <div ref={chartRef} style={{ minHeight: 220 }}>
         {inView ? (
           <ChartView

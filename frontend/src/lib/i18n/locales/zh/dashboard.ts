@@ -37,6 +37,7 @@ const dict: Record<string, string> = {
   "dashboard.connectionErrors": "部分连接加载失败",
   "dashboard.retry": "重试",
   "dashboard.dragCard": "拖动调整顺序",
+  "dashboard.resizeCard": "拖动调整宽度",
   "dashboard.moveUp": "上移",
   "dashboard.moveDown": "下移",
   "dashboard.loadFailed": "加载仪表盘失败",

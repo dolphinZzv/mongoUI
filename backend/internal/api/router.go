@@ -157,6 +157,7 @@ func (a *API) Router(webHandler http.Handler) http.Handler {
 			})
 		})
 		r.Get("/telemetry", a.getTelemetrySettings)
+		r.Get("/changelog", a.getChangelog)
 
 		if a.auth != nil {
 			// Audit auth writes too: failed logins, password changes and token
@@ -204,6 +205,10 @@ func (a *API) Router(webHandler http.Handler) http.Handler {
 			r.Put("/ai", a.updateAISettings)
 			r.Post("/ai/test", a.testAISettings)
 			r.Post("/ai/models", a.listAIModels)
+			r.Get("/ai/profiles", a.listAIProfiles)
+			r.Post("/ai/profiles", a.saveAIProfile)
+			r.Delete("/ai/profiles/{id}", a.deleteAIProfile)
+			r.Post("/ai/profiles/{id}/select", a.selectAIProfile)
 			r.Post("/ai/filter", a.generateAIFilter)
 			r.Post("/ai/fix-mql", a.fixAIFilter)
 			r.Post("/ai/agent/chat", a.agentChat)

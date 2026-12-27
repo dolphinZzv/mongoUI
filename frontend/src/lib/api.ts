@@ -21,6 +21,10 @@ import type {
   AITestResult,
   AliasState,
   AliasUpdate,
+  AIProfile,
+  AIProfileInput,
+  AIProfileList,
+  AIProfileSelectResult,
   AIProposal,
   AuditEntry,
   AuthRole,
@@ -36,6 +40,7 @@ import type {
   CollectionInfo,
   Connection,
   ConnectionInput,
+  ChangelogResult,
   CopyResult,
   DashboardList,
   DashboardConfig,
@@ -593,6 +598,10 @@ export const api = {
     }),
 
   // self-update -----------------------------------------------------------------
+  getChangelog: (limit?: number) =>
+    request<ChangelogResult>(`/changelog${limit ? `?limit=${encodeURIComponent(String(limit))}` : ""}`, {
+      cache: "no-store",
+    }),
   getUpdate: () => request<UpdateState>("/update"),
   updateUpdateSettings: (input: Partial<UpdateSettings>) =>
     request<UpdateSettings>("/update", { method: "PUT", body: JSON.stringify(input) }),
@@ -614,6 +623,18 @@ export const api = {
     request<AISettings>("/ai", { method: "PUT", body: JSON.stringify(input) }),
   testAISettings: (input: AISettingsInput) =>
     request<AITestResult>("/ai/test", { method: "POST", body: JSON.stringify(input) }),
+  listAIProfiles: () => request<AIProfileList>("/ai/profiles", { cache: "no-store" }),
+  saveAIProfile: (input: AIProfileInput) =>
+    request<{ profile: AIProfile; activeProfileId: string }>("/ai/profiles", {
+      method: "POST",
+      body: JSON.stringify(input),
+    }),
+  deleteAIProfile: (id: string) =>
+    request<{ deleted: boolean; activeProfileId: string }>(`/ai/profiles/${enc(id)}`, {
+      method: "DELETE",
+    }),
+  selectAIProfile: (id: string) =>
+    request<AIProfileSelectResult>(`/ai/profiles/${enc(id)}/select`, { method: "POST" }),
   listAIModels: (input: AISettingsInput) =>
     request<{ provider: string; models: AIModel[] }>("/ai/models", {
       method: "POST",

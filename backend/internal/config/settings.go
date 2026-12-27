@@ -18,9 +18,14 @@ type Settings struct {
 	MCP       MCPSettings    `json:"mcp"`
 	Update    UpdateSettings `json:"update"`
 	Aliases   AliasSettings  `json:"aliases"`
-	// AIByUser holds one BYOK profile per account ID. Auth-disabled installs
-	// use the "local" key.
+	// AIByUser holds the active BYOK profile per account ID. Auth-disabled
+	// installs use the "local" key.
 	AIByUser map[string]AISettings `json:"aiByUser,omitempty"`
+	// AIProfiles stores named, encrypted BYOK profiles per account so users can
+	// keep multiple keys/endpoints and switch the active one without re-entering.
+	AIProfiles map[string][]AIProfile `json:"aiProfiles,omitempty"`
+	// AIProfileActive records the selected profile ID per account.
+	AIProfileActive map[string]string `json:"aiProfileActive,omitempty"`
 	// LegacyAI is the pre-per-user server-wide profile. It is migrated into
 	// AIByUser["local"] on load and never written back.
 	LegacyAI *AISettings `json:"ai,omitempty"`
@@ -55,6 +60,8 @@ func NewSettings(mcp MCPSettings) *Settings {
 		Update:              DefaultUpdateSettings(),
 		Aliases:             emptyAliases(),
 		AIByUser:            map[string]AISettings{},
+		AIProfiles:          map[string][]AIProfile{},
+		AIProfileActive:     map[string]string{},
 		ChartViews:          map[string][]ChartView{},
 		ChartViewsVersion:   map[string]int64{},
 		SavedQueries:        map[string][]SavedQuery{},
@@ -76,6 +83,12 @@ func (s *Settings) ensureMapsLocked() {
 	}
 	if s.AIByUser == nil {
 		s.AIByUser = map[string]AISettings{}
+	}
+	if s.AIProfiles == nil {
+		s.AIProfiles = map[string][]AIProfile{}
+	}
+	if s.AIProfileActive == nil {
+		s.AIProfileActive = map[string]string{}
 	}
 	if s.ChartViews == nil {
 		s.ChartViews = map[string][]ChartView{}

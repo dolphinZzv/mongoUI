@@ -436,11 +436,12 @@ jobs:
             echo "::error::binary grew past 16.5 MB ($binary bytes) — trim before merging"
             exit 1
           fi
-          # JSON previews, relationship graphs, onboarding, richer dialogs and
-          # changelog screenshots bring the gzipped payload to ~485 KB. Keep
-          # headroom so the guard still catches meaningful regressions.
-          if [ "$ui" -gt 510000 ]; then
-            echo "::error::embedded UI grew past 510 KB ($ui bytes) — keep assets gzipped / trim the bundle"
+          # JSON previews, relationship graphs, onboarding, richer dialogs,
+          # enhanced mongosh console and changelog screenshots bring the
+          # embedded payload close to 498 KB. Keep modest headroom so the guard
+          # still catches meaningful regressions.
+          if [ "$ui" -gt 520000 ]; then
+            echo "::error::embedded UI grew past 520 KB ($ui bytes) — keep assets gzipped / trim the bundle"
             exit 1
           fi
 

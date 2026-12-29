@@ -378,6 +378,25 @@ export interface ChangelogResult {
   entries: ChangelogEntry[]
 }
 
+export interface MemorySettings {
+  enabled: boolean
+  path: string
+  maxChars: number
+}
+
+export interface MemoryState {
+  content: string
+  settings: MemorySettings
+  path: string
+}
+
+export interface MemoryUpdateInput {
+  content?: string
+  enabled?: boolean
+  path?: string
+  maxChars?: number
+}
+
 export interface FeedbackInput {
   title: string
   body: string

@@ -108,7 +108,9 @@ export function AIProposalsDialog({ open, onOpenChange }: AIProposalsDialogProps
                   <span className="text-muted-foreground text-xs">
                     {proposal.operation === "feedback"
                       ? t("aiApprovals.feedbackTargetShort")
-                      : `${proposal.connectionId} / ${proposal.database} / ${proposal.collection}`}
+                      : proposal.operation === "memory_update"
+                        ? t("aiApprovals.memoryTargetShort")
+                        : `${proposal.connectionId} / ${proposal.database} / ${proposal.collection}`}
                   </span>
                   <span className="text-muted-foreground ml-auto text-xs">
                     {proposal.createdAt ? new Date(proposal.createdAt).toLocaleString() : ""}

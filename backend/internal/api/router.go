@@ -205,6 +205,8 @@ func (a *API) Router(webHandler http.Handler) http.Handler {
 			r.Put("/ai", a.updateAISettings)
 			r.Post("/ai/test", a.testAISettings)
 			r.Post("/ai/models", a.listAIModels)
+			r.Get("/memory", a.getMemory)
+			r.Put("/memory", a.updateMemory)
 			r.Get("/ai/profiles", a.listAIProfiles)
 			r.Post("/ai/profiles", a.saveAIProfile)
 			r.Delete("/ai/profiles/{id}", a.deleteAIProfile)

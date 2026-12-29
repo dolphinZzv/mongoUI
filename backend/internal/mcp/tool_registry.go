@@ -283,6 +283,22 @@ func init() {
 			run:   toolCopyCollection,
 		},
 		{
+			name:        "mongoui_read_memory",
+			description: "Read the persistent AI memory.md notes (project conventions, user preferences, useful context). Always check this before answering questions that may depend on long-term preferences.",
+			inputSchema: obj(map[string]any{}),
+			run:         toolReadMemory,
+		},
+		{
+			name:        "mongoui_update_memory",
+			description: "Propose an update to the persistent AI memory.md file. Pass content to replace the file or append to add a note. This ALWAYS creates a pending proposal that an administrator must approve before the memory changes.",
+			inputSchema: obj(map[string]any{
+				"content": strP("replacement memory.md content"),
+				"append":  strP("text to append as a new line to the existing memory"),
+			}),
+			group: writeGroup,
+			run:   toolUpdateMemory,
+		},
+		{
 			name:        "mongoui_explain",
 			description: "Return the execution plan (explain) for a find query or an aggregation pipeline. Use verbosity=executionStats to see examined/returned counts.",
 			inputSchema: obj(map[string]any{

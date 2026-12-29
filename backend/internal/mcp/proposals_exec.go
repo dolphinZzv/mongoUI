@@ -65,6 +65,17 @@ func (s *Server) executeProposal(p Proposal) (string, error) {
 			return "", err
 		}
 		return jsonStd(map[string]any{"submitted": true, "url": url, "title": title})
+	case "memory_update":
+		content := argStrDefault(p.Args, "content", "")
+		if err := s.memory.Write(content); err != nil {
+			return "", err
+		}
+		cfg, _, _ := s.memory.Info()
+		return jsonStd(map[string]any{
+			"updated": true,
+			"path":    cfg.Path,
+			"chars":   len([]rune(content)),
+		})
 	case "copy_collection":
 		result, err := performCopy(s, p.ConnectionID, p.Database, p.Collection, p.Args)
 		if err != nil {
@@ -310,6 +321,51 @@ func minInt64(a, b int64) int64 {
 // createProposal builds a preview and stores the original arguments for a
 // later admin-approved apply. It is called by write tools when propose=true.
 func (s *Server) createProposal(tool string, args map[string]any) (string, error) {
+	if tool == "mongoui_update_memory" {
+		content := argStrDefault(args, "content", "")
+		if strings.TrimSpace(content) == "" {
+			return "", errors.New("memory content is required")
+		}
+		cfg, _, err := s.memory.Info()
+		if err != nil {
+			return "", err
+		}
+		if !cfg.Enabled {
+			return "", errors.New("AI memory is disabled")
+		}
+		if len([]rune(content)) > cfg.MaxChars {
+			return "", errors.New("memory content exceeds the configured character limit")
+		}
+		previous, _, _ := s.memory.Read()
+		storedArgs := cloneMap(args)
+		delete(storedArgs, "propose")
+		delete(storedArgs, "_actor")
+		delete(storedArgs, "_allowedConnections")
+		createdBy := argStrDefault(args, "_actor", "mcp")
+		preview, err := jsonStd(map[string]any{
+			"operation": "memory_update",
+			"path":      cfg.Path,
+			"content":   content,
+			"previous":  previous,
+		})
+		if err != nil {
+			return "", err
+		}
+		p := &Proposal{
+			Tool:      tool,
+			Operation: "memory_update",
+			Summary:   "Update AI memory.md",
+			Preview:   json.RawMessage(preview),
+			Args:      storedArgs,
+			CreatedBy: createdBy,
+		}
+		s.proposals.create(p)
+		return jsonStd(map[string]any{
+			"status":   "pending_approval",
+			"proposal": p,
+			"message":  "Memory update proposal created. An administrator must approve and apply it before memory.md changes.",
+		})
+	}
 	if tool == "mongoui_submit_feedback" {
 		title := strings.TrimSpace(argStrDefault(args, "title", ""))
 		body := strings.TrimSpace(argStrDefault(args, "body", ""))
@@ -657,6 +713,8 @@ func proposalOperation(tool string) string {
 		return "copy_collection"
 	case "mongoui_submit_feedback":
 		return "feedback"
+	case "mongoui_update_memory":
+		return "memory_update"
 	default:
 		return ""
 	}

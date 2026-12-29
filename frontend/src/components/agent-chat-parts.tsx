@@ -144,7 +144,9 @@ export function AgentStepView({
               <div className="text-muted-foreground font-mono text-[10px]">
                 {proposal.operation === "feedback"
                   ? t("aiApprovals.feedbackTargetShort")
-                  : `${proposal.connectionId} / ${proposal.database} / ${proposal.collection}`}
+                  : proposal.operation === "memory_update"
+                    ? t("aiApprovals.memoryTargetShort")
+                    : `${proposal.connectionId} / ${proposal.database} / ${proposal.collection}`}
               </div>
               {proposal.count > 0 ? (
                 <div className="text-muted-foreground">

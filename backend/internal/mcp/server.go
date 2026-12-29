@@ -25,6 +25,7 @@ import (
 	"go.mongodb.org/mongo-driver/mongo"
 
 	"mongoui/internal/config"
+	"mongoui/internal/memory"
 	"mongoui/internal/mongoclient"
 )
 
@@ -91,6 +92,7 @@ type Server struct {
 	proposals      *proposalStore
 	auditSink      AuditSink
 	feedbackCreate FeedbackIssueFunc
+	memory         *memory.Store
 }
 
 // New creates an MCP server backed by the given connection store and manager.
@@ -101,11 +103,14 @@ func New(store *config.Store, mgr *mongoclient.Manager, version string, settings
 		settings = config.NewSettings(config.DefaultMCPSettings())
 	}
 	server := &Server{store: store, mgr: mgr, version: version, settings: settings, proposals: newProposalStore()}
+	dataDir := ""
 	if store != nil {
 		if dir := store.Dir(); dir != "" {
+			dataDir = dir
 			server.proposals.configureLocal(filepath.Join(dir, "proposals.bson"), store.Cipher())
 		}
 	}
+	server.memory = memory.New(settings, dataDir)
 	return server
 }
 

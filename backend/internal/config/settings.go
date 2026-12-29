@@ -49,6 +49,8 @@ type Settings struct {
 	SMTP     SMTPSettings          `json:"smtp,omitempty"`
 	// ErrorTracking controls Catch reporting for both the API and the SPA.
 	ErrorTracking bool `json:"errorTracking"`
+	// Memory configures the persistent AI memory.md file.
+	Memory MemorySettings `json:"memory"`
 }
 
 // NewSettings returns an in-memory settings holder. Updates are not persisted
@@ -69,6 +71,7 @@ func NewSettings(mcp MCPSettings) *Settings {
 		Alerts:              map[string]AlertRule{},
 		Runbooks:            map[string]Runbook{},
 		Reports:             map[string]ReportRule{},
+		Memory:              DefaultMemorySettings(),
 	}
 }
 
@@ -141,6 +144,9 @@ func LoadSettings(path string, def MCPSettings) (*Settings, error) {
 			s.AIByUser[LocalAIUser] = *s.LegacyAI
 		}
 		s.LegacyAI = nil
+	}
+	if s.Memory.Path == "" && s.Memory.MaxChars == 0 && !s.Memory.Enabled {
+		s.Memory = DefaultMemorySettings()
 	}
 	return s, nil
 }

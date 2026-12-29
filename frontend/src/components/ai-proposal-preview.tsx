@@ -40,6 +40,14 @@ export function AIProposalPreview({ proposal, compact = false }: AIProposalPrevi
     operation === "feedback" && typeof preview?.title === "string" ? preview.title : ""
   const feedbackBody =
     operation === "feedback" && typeof preview?.body === "string" ? preview.body : ""
+  const memoryContent =
+    operation === "memory_update" && typeof preview?.content === "string" ? preview.content : ""
+  const memoryPrevious =
+    operation === "memory_update" && typeof preview?.previous === "string" ? preview.previous : ""
+  const memoryDiff = React.useMemo(() => {
+    if (operation !== "memory_update") return []
+    return lineDiff(memoryPrevious, memoryContent)
+  }, [operation, memoryPrevious, memoryContent])
 
   const copyText = prettyJSON(proposal.preview ?? {})
   const copy = async () => {
@@ -88,6 +96,31 @@ export function AIProposalPreview({ proposal, compact = false }: AIProposalPrevi
           <pre className="scrollbar-thin bg-muted/30 max-h-48 overflow-auto rounded p-2 font-mono text-[10px] whitespace-pre-wrap">
             {feedbackBody}
           </pre>
+        </div>
+      ) : operation === "memory_update" ? (
+        <div className="bg-background space-y-2 rounded border p-2">
+          <p className="text-muted-foreground text-[10px]">{String(preview?.path ?? "memory.md")}</p>
+          {memoryDiff.length > 0 ? (
+            <div className="scrollbar-thin max-h-56 overflow-auto rounded font-mono text-[10px] whitespace-pre">
+              {memoryDiff.map((line, index) => (
+                <div
+                  key={index}
+                  className={cn(
+                    "px-1",
+                    line.type === "add" && "bg-emerald-500/10 text-emerald-700 dark:text-emerald-300",
+                    line.type === "del" && "bg-destructive/10 text-destructive",
+                  )}
+                >
+                  {line.type === "add" ? "+ " : line.type === "del" ? "- " : "  "}
+                  {line.text}
+                </div>
+              ))}
+            </div>
+          ) : (
+            <pre className="scrollbar-thin bg-muted/30 max-h-48 overflow-auto rounded p-2 font-mono text-[10px] whitespace-pre-wrap">
+              {memoryContent}
+            </pre>
+          )}
         </div>
       ) : updateDiff ? (
         <>

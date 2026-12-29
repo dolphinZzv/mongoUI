@@ -64,6 +64,7 @@ const dict: Record<string, string> = {
   "aiApprovals.copyPreview": "复制预览 JSON",
   "aiApprovals.feedbackTarget": "审核通过并执行后，会在 MongoUI 仓库创建一个 GitHub Issue。",
   "aiApprovals.feedbackTargetShort": "MongoUI GitHub 仓库",
+  "aiApprovals.memoryTargetShort": "AI 记忆文件 memory.md",
   "aiApprovals.result": "执行结果",
   "aiApprovals.approve": "批准",
   "aiApprovals.reject": "拒绝",

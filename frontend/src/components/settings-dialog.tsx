@@ -1,6 +1,7 @@
 import * as React from "react"
 import {
   BotIcon,
+  Brain,
   DatabaseBackup,
   History,
   KeyRound,
@@ -51,6 +52,7 @@ import { ActionRow } from "@/components/settings/rows"
 import { MCPSettingsPanel } from "@/components/settings/mcp-panel"
 import { UpdatesPanel } from "@/components/settings/updates-panel"
 import { ChangelogPanel } from "@/components/settings/changelog-panel"
+import { MemoryPanel } from "@/components/settings/memory-panel"
 import { useAuth } from "@/components/auth-gate"
 import { LazyMount } from "@/components/lazy-mount"
 import { api } from "@/lib/api"
@@ -84,6 +86,7 @@ type SettingsSectionId =
   | "mcp"
   | "updates"
   | "changelog"
+  | "memory"
   | "ai"
   | "automation"
   | "admin"
@@ -128,6 +131,7 @@ export function SettingsDialog({ authEnabled, onFeedback }: SettingsDialogProps)
       // own BYOK profile.
       { id: "ai", label: t("settings.section.ai"), icon: <Sparkles /> },
       { id: "changelog", label: t("settings.section.changelog"), icon: <History /> },
+      { id: "memory", label: t("settings.section.memory"), icon: <Brain /> },
     )
     if (isAdmin) {
       items.push(
@@ -344,6 +348,7 @@ export function SettingsDialog({ authEnabled, onFeedback }: SettingsDialogProps)
 
               {section === "updates" && isAdmin ? <UpdatesPanel /> : null}
               {section === "changelog" ? <ChangelogPanel /> : null}
+              {section === "memory" ? <MemoryPanel /> : null}
 
               {section === "ai" ? <AISettingsPanel /> : null}
 

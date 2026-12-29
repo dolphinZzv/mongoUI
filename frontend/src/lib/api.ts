@@ -60,6 +60,8 @@ import type {
   IndexStat,
   ValidatorState,
   MCPSettings,
+  MemoryState,
+  MemoryUpdateInput,
   MongoDocument,
   OIDCConfig,
   ProfileResult,
@@ -598,6 +600,9 @@ export const api = {
     }),
 
   // self-update -----------------------------------------------------------------
+  getMemory: () => request<MemoryState>("/memory", { cache: "no-store" }),
+  updateMemory: (input: MemoryUpdateInput) =>
+    request<MemoryState>("/memory", { method: "PUT", body: JSON.stringify(input) }),
   getChangelog: (limit?: number) =>
     request<ChangelogResult>(`/changelog${limit ? `?limit=${encodeURIComponent(String(limit))}` : ""}`, {
       cache: "no-store",

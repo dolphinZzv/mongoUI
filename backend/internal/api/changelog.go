@@ -29,6 +29,24 @@ type changelogEntry struct {
 // commands work without network access.
 var changelogEntries = []changelogEntry{
 	{
+		Version: "0.2.95",
+		Date:    "2026-12-30",
+		Title:   "Product-ready mongosh script console",
+		Changes: []changelogChange{
+			{Kind: "feature", Text: "mongosh console supports variables, expressions, if/else, for/for...of, while, break/continue, print/printjson and JSON/Math builtins."},
+			{Kind: "feature", Text: "Expanded collection/database methods and options: cursor explain chains, findOneAnd*, pipeline updates, bulkWrite, createIndexes, runCommand and more."},
+			{Kind: "improvement", Text: "Syntax-highlighted editor with stop/cancel, print output panel, result export, plus step/size/result-byte guards."},
+			{Kind: "fix", Text: "Write detection now walks nested control flow and conservatively treats dynamic aggregate pipelines as writes."},
+		},
+		Screenshots: []changelogScreenshot{
+			{
+				URL:     "/changelog/mongosh.webp",
+				Alt:     "MongoDB script console running a mongosh script with syntax highlighting and print output",
+				Caption: "Expanded mongosh console with variables, loops and stdout.",
+			},
+		},
+	},
+	{
 		Version: "0.2.94",
 		Date:    "2026-12-27",
 		Title:   "Automatic QR codes for URLs in assistant messages",

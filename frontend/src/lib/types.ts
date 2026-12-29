@@ -168,6 +168,7 @@ export interface ScriptResult {
   results: ScriptStatementResult[]
   summary: string
   wrote: boolean
+  stdout?: string[]
 }
 
 export type TransferFormat = "json" | "csv"

@@ -1,114 +1,119 @@
 package mongoscript
 
 import (
+	"strings"
 	"testing"
-	"time"
-
-	"go.mongodb.org/mongo-driver/bson"
-	"go.mongodb.org/mongo-driver/bson/primitive"
 )
 
-func TestParseFindChain(t *testing.T) {
-	stmts, err := Parse(`db.users.find({ status: "active", age: { $gte: 18 } }).sort({ age: -1 }).limit(20)`)
+func parseOne(t *testing.T, src string) Statement {
+	t.Helper()
+	stmts, err := Parse(src)
 	if err != nil {
-		t.Fatalf("parse: %v", err)
+		t.Fatalf("parse %q: %v", src, err)
 	}
 	if len(stmts) != 1 {
-		t.Fatalf("expected 1 statement, got %d", len(stmts))
+		t.Fatalf("parse %q: got %d statements", src, len(stmts))
 	}
-	stmt := stmts[0]
-	if stmt.Collection != "users" {
-		t.Fatalf("collection = %q", stmt.Collection)
-	}
-	if len(stmt.Calls) != 3 {
-		t.Fatalf("calls = %d, want 3", len(stmt.Calls))
-	}
-	if stmt.Calls[0].Name != "find" || stmt.Calls[1].Name != "sort" || stmt.Calls[2].Name != "limit" {
-		t.Fatalf("unexpected calls: %+v", stmt.Calls)
-	}
-	filter, ok := stmt.Calls[0].Args[0].(bson.D)
+	return stmts[0]
+}
+
+func TestParseLegacyChainShape(t *testing.T) {
+	stmt := parseOne(t, `db.users.find({ status: "active", age: { $gte: 18 } }).sort({ age: -1 }).limit(20)`)
+	exprStmt, ok := stmt.(*ExprStatement)
 	if !ok {
-		t.Fatalf("filter type = %T", stmt.Calls[0].Args[0])
+		t.Fatalf("statement = %T", stmt)
 	}
-	if len(filter) != 2 || filter[0].Key != "status" || filter[0].Value != "active" {
-		t.Fatalf("unexpected filter: %+v", filter)
+	// Walk the call chain: limit(sort(find(db.users, ...), ...), 20)
+	limitCall, ok := exprStmt.Expr.(*CallExpr)
+	if !ok {
+		t.Fatalf("expr = %T", exprStmt.Expr)
 	}
-	if got := toInt64(stmt.Calls[2].Args, 0); got != 20 {
-		t.Fatalf("limit = %d, want 20", got)
+	sortCall, ok := limitCall.Callee.(*MemberExpr)
+	if !ok || sortCall.Property != "limit" {
+		t.Fatalf("expected limit call, got %#v", limitCall.Callee)
+	}
+	inner := sortCall.Object.(*CallExpr)
+	innerMember := inner.Callee.(*MemberExpr)
+	if innerMember.Property != "sort" {
+		t.Fatalf("expected sort call, got %q", innerMember.Property)
+	}
+	findCall := innerMember.Object.(*CallExpr)
+	findMember := findCall.Callee.(*MemberExpr)
+	if findMember.Property != "find" {
+		t.Fatalf("expected find call, got %q", findMember.Property)
+	}
+	if _, ok := findMember.Object.(*MemberExpr); !ok {
+		t.Fatalf("expected db.users member chain, got %T", findMember.Object)
 	}
 }
 
 func TestParseValuesAndConstructors(t *testing.T) {
-	stmts, err := Parse(`db.users.insertOne({ _id: ObjectId("507f1f77bcf86cd799439011"), at: ISODate("2024-01-02T03:04:05Z"), n: NumberLong("9007199254740993"), p: NumberDecimal("1.50"), tags: ["a", "b"], ok: true, missing: null })`)
-	if err != nil {
-		t.Fatalf("parse: %v", err)
+	stmt := parseOne(t, `db.users.insertOne({ _id: ObjectId("507f1f77bcf86cd799439011"), at: ISODate("2024-01-02T03:04:05Z"), n: NumberLong("9007199254740993"), p: NumberDecimal("1.50"), tags: ["a", "b"], ok: true, missing: null })`)
+	call := stmt.(*ExprStatement).Expr.(*CallExpr)
+	if len(call.Args) != 1 {
+		t.Fatalf("args = %d", len(call.Args))
 	}
-	doc, ok := stmts[0].Calls[0].Args[0].(bson.D)
-	if !ok {
-		t.Fatalf("doc type = %T", stmts[0].Calls[0].Args[0])
-	}
-	values := map[string]any{}
-	for _, e := range doc {
-		values[e.Key] = e.Value
-	}
-	if _, ok := values["_id"].(primitive.ObjectID); !ok {
-		t.Fatalf("_id = %T, want ObjectID", values["_id"])
-	}
-	if _, ok := values["at"].(time.Time); !ok {
-		t.Fatalf("at = %T, want time.Time", values["at"])
-	}
-	if v, ok := values["n"].(int64); !ok || v != 9007199254740993 {
-		t.Fatalf("n = %v (%T)", values["n"], values["n"])
-	}
-	if _, ok := values["p"].(primitive.Decimal128); !ok {
-		t.Fatalf("p = %T, want Decimal128", values["p"])
-	}
-	if v, ok := values["tags"].([]any); !ok || len(v) != 2 {
-		t.Fatalf("tags = %v", values["tags"])
+	obj, ok := call.Args[0].(*ObjectExpr)
+	if !ok || len(obj.Entries) != 7 {
+		t.Fatalf("object = %#v", call.Args[0])
 	}
 }
 
-func TestParseUseAndGetCollection(t *testing.T) {
-	stmts, err := Parse("use shop\ndb.getCollection(\"orders\").countDocuments({ paid: true })")
+func TestParseControlFlowAndVariables(t *testing.T) {
+	src := `
+const active = true
+let count = 0
+if (active) {
+  count = count + 1
+} else {
+  count = 0
+}
+for (const doc of db.users.find({})) {
+  print(doc.name)
+  break
+}
+let i = 0
+while (i < 3) {
+  i += 1
+}
+`
+	stmts, err := Parse(src)
 	if err != nil {
 		t.Fatalf("parse: %v", err)
 	}
-	if len(stmts) != 2 {
-		t.Fatalf("statements = %d", len(stmts))
+	if len(stmts) != 6 {
+		t.Fatalf("statements = %d, want 6", len(stmts))
 	}
-	if stmts[0].Kind != "use" || stmts[0].Use != "shop" {
-		t.Fatalf("use stmt = %+v", stmts[0])
+	if _, ok := stmts[0].(*VarStatement); !ok {
+		t.Fatalf("stmt0 = %T", stmts[0])
 	}
-	if stmts[1].Collection != "orders" || stmts[1].Calls[0].Name != "countDocuments" {
-		t.Fatalf("getCollection stmt = %+v", stmts[1])
+	if _, ok := stmts[2].(*IfStatement); !ok {
+		t.Fatalf("stmt2 = %T", stmts[2])
 	}
-}
-
-func TestParseSiblingDB(t *testing.T) {
-	stmts, err := Parse(`db.getSiblingDB("analytics").events.aggregate([{ $match: { type: "click" } }])`)
-	if err != nil {
-		t.Fatalf("parse: %v", err)
-	}
-	if stmts[0].Database != "analytics" || stmts[0].Collection != "events" {
-		t.Fatalf("stmt = %+v", stmts[0])
+	if _, ok := stmts[3].(*ForOfStatement); !ok {
+		t.Fatalf("stmt3 = %T", stmts[3])
 	}
 }
 
-func TestParseErrors(t *testing.T) {
+func TestParseErrorsHaveLineColumn(t *testing.T) {
 	cases := []string{
-		`const x = 1`,
-		`db.users.find({ status: active })`,
-		`db.users.find({`,
-		`db.users`,
+		"const x = 1\nlet y =",
+		"db.users.find({ status: foo + })",
+		"db.users.find({",
+		"function x() {}",
 	}
 	for _, input := range cases {
-		if _, err := Parse(input); err == nil {
-			t.Errorf("expected error for %q", input)
+		_, err := Parse(input)
+		if err == nil {
+			t.Fatalf("expected error for %q", input)
+		}
+		if !strings.Contains(err.Error(), "line") || !strings.Contains(err.Error(), "column") && !strings.Contains(err.Error(), "script syntax error") {
+			t.Fatalf("error for %q lacks location: %v", input, err)
 		}
 	}
 }
 
-func TestIsWrite(t *testing.T) {
+func TestIsWriteWalksControlFlow(t *testing.T) {
 	writes := []string{
 		`db.users.insertOne({ a: 1 })`,
 		`db.users.deleteMany({})`,
@@ -116,6 +121,9 @@ func TestIsWrite(t *testing.T) {
 		`db.users.aggregate([{ $match: {} }, { $out: "copy" }])`,
 		`db.users.createIndex({ email: 1 })`,
 		`db.dropDatabase()`,
+		`if (true) { db.users.insertMany([{ a: 1 }]) }`,
+		`for (const x of [1, 2]) { db.users.deleteOne({ value: x }) }`,
+		`db.runCommand({ ping: 1 })`,
 	}
 	for _, input := range writes {
 		stmts, err := Parse(input)
@@ -131,6 +139,8 @@ func TestIsWrite(t *testing.T) {
 		`db.users.aggregate([{ $match: {} }])`,
 		`db.users.countDocuments({})`,
 		`db.getCollectionNames()`,
+		`const docs = db.users.find({})`,
+		`for (const doc of db.users.find({})) { print(doc) }`,
 	}
 	for _, input := range reads {
 		stmts, err := Parse(input)

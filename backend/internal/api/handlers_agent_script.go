@@ -84,10 +84,12 @@ func (a *API) agentScriptTool(access mcp.AgentAccess, timeout time.Duration) age
 	return agent.Tool{
 		Name: "mongoui_run_script",
 		Description: "Execute a mongosh-style MongoDB JavaScript script directly against a database. " +
-			"Only the documented mongosh subset supported by MongoUI's script console is accepted " +
-			"(e.g. db.<collection>.find/findOne/aggregate/countDocuments/distinct/insertOne/insertMany/updateOne/updateMany/replaceOne/deleteOne/deleteMany/createIndex/dropIndex/drop, " +
-			"db.getCollectionNames/getCollectionInfos/stats/version/createCollection/dropDatabase, use <db>, ISODate/ObjectId). " +
-			"Variables, loops, functions and conditionals are NOT supported. " +
+			"Supports const/let/var bindings, if/else, for...of, while, break/continue, print/printjson, " +
+			"expressions, BSON constructors (ObjectId/ISODate/NumberLong/...), and collection methods such as " +
+			"find/findOne/aggregate/countDocuments/distinct/insertOne/insertMany/updateOne/updateMany/replaceOne/deleteOne/deleteMany/" +
+			"findOneAndUpdate/findOneAndReplace/findOneAndDelete/createIndex/createIndexes/dropIndex/drop/bulkWrite, plus db.getCollectionNames/" +
+			"getCollectionInfos/stats/version/createCollection/dropDatabase/runCommand, use <db> and cursor chains (sort/skip/limit/projection/toArray/count/explain). " +
+			"Function and class definitions are NOT supported. " +
 			"When the account has enabled direct script execution, write statements run immediately without approval or automatic rollback. " +
 			"The connection must already be open (call mongoui_connect first).",
 		Parameters: map[string]any{

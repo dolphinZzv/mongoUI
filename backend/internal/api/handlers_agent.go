@@ -231,7 +231,7 @@ func buildAgentSystemPrompt(context map[string]any, customPrompt string, allowAg
 		b.WriteString("- Browser JS execution is disabled for this account. Do not call js.eval; use semantic ui_command commands or structured tools instead.\n")
 	}
 	if allowAgentScript {
-		b.WriteString("- Direct MongoDB script execution is ENABLED for this account. You may use mongoui_run_script to execute the supported mongosh-style subset directly (including writes, without approval or automatic rollback). It does not support variables, loops, functions or conditionals; use separate statements or structured tools for those. Open the connection first with mongoui_connect, keep scripts minimal and safe, respect read-only connections and permissions, and clearly summarize what ran and what changed. Prefer structured tools for simple writes when possible.\n")
+		b.WriteString("- Direct MongoDB script execution is ENABLED for this account. You may use mongoui_run_script to execute the supported mongosh-style subset directly (including writes, without approval or automatic rollback). It supports const/let/var bindings, if/else, for...of, while, break/continue, print/printjson, expressions, constructors, cursor chains and collection/database helpers; function/class definitions are not supported. Prefer separate statements or structured tools for simple work. Open the connection first with mongoui_connect, keep scripts minimal and safe, respect read-only connections and permissions, and clearly summarize what ran and what changed.\n")
 	} else {
 		b.WriteString("- Direct MongoDB script execution is disabled for this account. Do not attempt to run mongosh scripts; use structured tools instead (write tools create approval proposals).\n")
 	}

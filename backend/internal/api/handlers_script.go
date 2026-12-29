@@ -2,7 +2,9 @@ package api
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
+	"fmt"
 	"net/http"
 	"strings"
 
@@ -10,6 +12,11 @@ import (
 	"go.mongodb.org/mongo-driver/mongo"
 
 	"mongoui/internal/mongoscript"
+)
+
+const (
+	scriptMaxBytes       = 256 << 10
+	maxScriptResultBytes = 8 << 20
 )
 
 type scriptRequest struct {
@@ -35,6 +42,10 @@ func (a *API) runScript(w http.ResponseWriter, r *http.Request) {
 	}
 	if strings.TrimSpace(req.Script) == "" {
 		badRequest(w, errors.New("script is required"))
+		return
+	}
+	if len(req.Script) > scriptMaxBytes {
+		badRequest(w, fmt.Errorf("script must be at most %d KiB", scriptMaxBytes>>10))
 		return
 	}
 
@@ -109,9 +120,15 @@ func executeScriptStatements(ctx context.Context, client *mongo.Client, database
 		payload = append(payload, item)
 	}
 
-	return map[string]any{
+	response := map[string]any{
 		"results": payload,
 		"summary": mongoscript.Summary(stmts),
 		"wrote":   mongoscript.IsWrite(stmts),
-	}, nil
+		"stdout":  runner.Stdout,
+	}
+	raw, err := json.Marshal(response)
+	if err == nil && len(raw) > maxScriptResultBytes {
+		return nil, fmt.Errorf("script result exceeded %d MiB; reduce limit/projection or narrow the query", maxScriptResultBytes>>20)
+	}
+	return response, nil
 }

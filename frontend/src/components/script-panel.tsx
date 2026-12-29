@@ -1,14 +1,27 @@
 import * as React from "react"
-import { BookOpen, Eraser, Loader2, Play, ShieldAlert, SquareTerminal, X } from "lucide-react"
+import {
+  BookOpen,
+  Copy,
+  Download,
+  Eraser,
+  Loader2,
+  Play,
+  ShieldAlert,
+  Square,
+  SquareTerminal,
+  X,
+} from "lucide-react"
 import { toast } from "sonner"
 
 import { Button } from "@/components/ui/button"
 import { Badge } from "@/components/ui/badge"
 import { JsonView } from "@/components/json-view"
+import { MongoshEditor } from "@/components/mongosh-editor"
 import { RunbooksDialog } from "@/components/runbooks-dialog"
 import { RecentQueries } from "@/components/recent-queries"
-import { Textarea } from "@/components/ui/textarea"
-import { api } from "@/lib/api"
+import { api, isAbortError } from "@/lib/api"
+import { copyToClipboard } from "@/lib/clipboard"
+import { downloadText } from "@/lib/download"
 import { useI18n } from "@/lib/i18n"
 import { useRecentQueries } from "@/hooks/useRecentQueries"
 import type { ScriptResult } from "@/lib/types"
@@ -46,6 +59,10 @@ function templates(collection: string | undefined) {
     },
     { key: "script.template.names", script: "db.getCollectionNames()" },
     { key: "script.template.stats", script: "db.stats()" },
+    {
+      key: "script.template.variables",
+      script: `const active = db.${c}.find({}).limit(5).toArray()\nprint("active", active.length)\nfor (const doc of active) {\n  print(doc._id)\n}`,
+    },
   ]
 }
 
@@ -57,23 +74,56 @@ export function ScriptPanel({ connectionId, database, collection, readOnly, onCl
   const [loading, setLoading] = React.useState(false)
   const [runbooksOpen, setRunbooksOpen] = React.useState(false)
   const { items: recent, push, clear, metaFor: recentMeta } = useRecentQueries(`script:${connectionId}:${database}`)
+  const abortRef = React.useRef<AbortController | null>(null)
+
+  React.useEffect(() => () => abortRef.current?.abort(), [])
 
   const run = React.useCallback(async () => {
     if (!script.trim()) {
       toast.error(t("script.writeFirst"))
       return
     }
+    abortRef.current?.abort()
+    const controller = new AbortController()
+    abortRef.current = controller
     setLoading(true)
     try {
-      const res = await api.runScript(connectionId, database, script)
+      const res = await api.runScript(connectionId, database, script, undefined, controller.signal)
+      if (controller.signal.aborted) return
       setResult(res)
       push(script)
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : t("script.failed"))
+      if (!isAbortError(err)) {
+        toast.error(err instanceof Error ? err.message : t("script.failed"))
+      }
     } finally {
-      setLoading(false)
+      if (abortRef.current === controller) {
+        abortRef.current = null
+        setLoading(false)
+      }
     }
   }, [connectionId, database, script, t, push])
+
+  const stop = () => {
+    if (!abortRef.current) return
+    abortRef.current.abort()
+    abortRef.current = null
+    setLoading(false)
+    toast.info(t("script.stopped"))
+  }
+
+  const copyResult = async () => {
+    if (!result || !(await copyToClipboard(JSON.stringify(result, null, 2)))) {
+      toast.error(t("common.copyFailed"))
+      return
+    }
+    toast.success(t("common.copied"))
+  }
+
+  const downloadResult = () => {
+    if (!result) return
+    downloadText(`script-result-${Date.now()}.json`, JSON.stringify(result, null, 2), "application/json")
+  }
 
   const onKeyDown = (event: React.KeyboardEvent<HTMLTextAreaElement>) => {
     if ((event.metaKey || event.ctrlKey) && event.key === "Enter") {
@@ -129,6 +179,12 @@ export function ScriptPanel({ connectionId, database, collection, readOnly, onCl
             {loading ? <Loader2 className="animate-spin" /> : <Play />}
             {t("script.run")}
           </Button>
+          {loading ? (
+            <Button variant="outline" size="sm" onClick={stop} title={t("script.stop")}>
+              <Square />
+              {t("script.stop")}
+            </Button>
+          ) : null}
           <Button
             variant="outline"
             size="icon"
@@ -149,14 +205,12 @@ export function ScriptPanel({ connectionId, database, collection, readOnly, onCl
             className="ml-auto"
           />
         </div>
-        <Textarea
+        <MongoshEditor
           value={script}
-          onChange={(event) => setScript(event.target.value)}
+          onChange={setScript}
           onKeyDown={onKeyDown}
           placeholder={t("script.placeholder")}
-          spellCheck={false}
-          className="min-h-40 resize-y font-mono text-xs"
-          data-testid="script-editor"
+          testId="script-editor"
         />
         {readOnly ? (
           <p className="text-muted-foreground flex items-center gap-1.5 text-xs">
@@ -164,14 +218,52 @@ export function ScriptPanel({ connectionId, database, collection, readOnly, onCl
             {t("script.readOnly")}
           </p>
         ) : null}
-        <p className="text-muted-foreground text-[11px] leading-relaxed">{t("script.help")}</p>
+        <p className="text-muted-foreground text-[11px] leading-relaxed break-words">{t("script.help")}</p>
       </div>
 
       <div className="min-h-0 flex-1 overflow-auto p-3">
-        <p className="text-muted-foreground mb-2 text-[10px] tracking-wide uppercase">
-          {t("script.results")}
-        </p>
+        <div className="mb-2 flex items-center gap-2">
+          <p className="text-muted-foreground text-[10px] tracking-wide uppercase">
+            {t("script.results")}
+          </p>
+          {result ? (
+            <span className="ml-auto flex items-center gap-1">
+              <Button
+                variant="ghost"
+                size="icon-sm"
+                className="h-6 w-6"
+                onClick={() => void copyResult()}
+                title={t("script.copyResult")}
+                aria-label={t("script.copyResult")}
+              >
+                <Copy className="size-3.5" />
+              </Button>
+              <Button
+                variant="ghost"
+                size="icon-sm"
+                className="h-6 w-6"
+                onClick={downloadResult}
+                title={t("script.downloadResult")}
+                aria-label={t("script.downloadResult")}
+              >
+                <Download className="size-3.5" />
+              </Button>
+            </span>
+          ) : null}
+        </div>
+        {result?.stdout && result.stdout.length > 0 ? (
+          <div className="mb-2 rounded-md border border-emerald-500/30 bg-emerald-500/5">
+            <div className="text-muted-foreground border-b border-emerald-500/20 px-2 py-1 text-[10px] uppercase">
+              {t("script.stdout")}
+            </div>
+            <pre className="scrollbar-thin max-h-40 overflow-auto p-2 font-mono text-[11px] whitespace-pre-wrap">
+              {result.stdout.join("\n")}
+            </pre>
+          </div>
+        ) : null}
         {!result ? (
+          <p className="text-muted-foreground text-xs">{t("script.noResults")}</p>
+        ) : result.results.length === 0 && !(result.stdout && result.stdout.length > 0) ? (
           <p className="text-muted-foreground text-xs">{t("script.noResults")}</p>
         ) : (
           <div className="space-y-2">

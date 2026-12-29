@@ -397,7 +397,7 @@ db.getCollection("scripts").distinct("active")
 	}
 
 	// A syntax error is a 400.
-	status, _ = doJSON(t, handler, http.MethodPost, scriptPath, `{"script":"const x = 1"}`)
+	status, _ = doJSON(t, handler, http.MethodPost, scriptPath, `{"script":"db.users.find({ status: })"}`)
 	if status != http.StatusBadRequest {
 		t.Fatalf("bad script: status %d, want 400", status)
 	}

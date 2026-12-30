@@ -1,3 +1,4 @@
+import { storageGet, storageSet } from "@/lib/storage"
 import * as React from "react"
 import { KeyRound, Loader2, LogIn, ShieldCheck } from "lucide-react"
 import { toast } from "sonner"
@@ -41,7 +42,7 @@ const MAX_AUTOLOCK_SECONDS = 24 * 60 * 60
 
 function readAutoLockSeconds(): number {
   try {
-    const raw = localStorage.getItem(AUTOLOCK_KEY)
+    const raw = storageGet(AUTOLOCK_KEY)
     if (raw === null) return DEFAULT_AUTOLOCK_SECONDS
     const value = Number(raw)
     if (!Number.isFinite(value) || value <= 0) return DEFAULT_AUTOLOCK_SECONDS
@@ -102,11 +103,7 @@ export function AuthGate({ children }: { children: React.ReactNode }) {
   // Other tabs share the session cookie. Let them refresh their lock state when
   // one tab locks or unlocks.
   const broadcastLockChange = React.useCallback(() => {
-    try {
-      localStorage.setItem(LOCK_SYNC_KEY, `${Date.now()}-${Math.random()}`)
-    } catch {
-      /* storage may be unavailable */
-    }
+    storageSet(LOCK_SYNC_KEY, `${Date.now()}-${Math.random()}`)
   }, [])
 
   React.useEffect(() => {
@@ -128,11 +125,7 @@ export function AuthGate({ children }: { children: React.ReactNode }) {
       ? Math.min(MAX_AUTOLOCK_SECONDS, Math.max(0, Math.floor(seconds)))
       : DEFAULT_AUTOLOCK_SECONDS
     setAutoLockSecondsState(next)
-    try {
-      localStorage.setItem(AUTOLOCK_KEY, String(next))
-    } catch {
-      /* storage may be unavailable */
-    }
+    storageSet(AUTOLOCK_KEY, String(next))
   }, [])
 
   const lock = React.useCallback(async () => {

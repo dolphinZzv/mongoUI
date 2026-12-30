@@ -1,5 +1,7 @@
 import * as React from "react"
 
+import { storageGet, storageSet } from "@/lib/storage"
+
 export type OnboardingStep = "connection" | "collection" | "query" | "chart"
 
 export interface OnboardingState {
@@ -16,10 +18,9 @@ function read(): OnboardingState {
     steps: { connection: false, collection: false, query: false, chart: false },
     dismissed: false,
   }
+  const raw = storageGet(KEY)
+  if (!raw) return fallback
   try {
-    if (typeof localStorage === "undefined") return fallback
-    const raw = localStorage.getItem(KEY)
-    if (!raw) return fallback
     const parsed = JSON.parse(raw) as Partial<OnboardingState>
     return {
       steps: {
@@ -36,11 +37,7 @@ function read(): OnboardingState {
 }
 
 function write(state: OnboardingState) {
-  try {
-    localStorage.setItem(KEY, JSON.stringify(state))
-  } catch {
-    /* storage may be unavailable */
-  }
+  storageSet(KEY, JSON.stringify(state))
   window.dispatchEvent(new Event(EVENT))
 }
 

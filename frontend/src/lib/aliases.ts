@@ -1,3 +1,4 @@
+import { storageGet, storageSet } from "@/lib/storage"
 import * as React from "react"
 
 import { api } from "@/lib/api"
@@ -63,7 +64,7 @@ function normalizeState(value: unknown): AliasState {
 
 function readLocalAliases(): AliasState {
   try {
-    const raw = localStorage.getItem(ALIASES_KEY)
+    const raw = storageGet(ALIASES_KEY)
     if (!raw) return EMPTY_ALIASES
     return normalizeState(JSON.parse(raw))
   } catch {
@@ -72,11 +73,7 @@ function readLocalAliases(): AliasState {
 }
 
 function readMode(): AliasMode {
-  try {
-    return localStorage.getItem(MODE_KEY) === "team" ? "team" : "local"
-  } catch {
-    return "local"
-  }
+  return storageGet(MODE_KEY) === "team" ? "team" : "local"
 }
 
 let localAliases = readLocalAliases()
@@ -107,11 +104,7 @@ function emit() {
 
 function persistLocal(next: AliasState) {
   localAliases = next
-  try {
-    localStorage.setItem(ALIASES_KEY, JSON.stringify(next))
-  } catch {
-    /* storage may be unavailable */
-  }
+  storageSet(ALIASES_KEY, JSON.stringify(next))
   emit()
 }
 
@@ -195,11 +188,7 @@ export function setAliasMode(next: AliasMode): void {
   mode = next
   teamError = null
   if (next === "team") teamAttempted = false
-  try {
-    localStorage.setItem(MODE_KEY, next)
-  } catch {
-    /* storage may be unavailable */
-  }
+  storageSet(MODE_KEY, next)
   emit()
   if (next === "team") void ensureTeamAliases().catch(() => undefined)
 }

@@ -4,6 +4,8 @@
  * Kept separate from `columnPrefs` so a result table does not inherit
  * per-collection widths.
  */
+import { storageGet, storageSet } from "@/lib/storage"
+
 const PREFIX = "mongoui-result-pinned:"
 
 /** Result tables freeze `_id` by default, matching the documents browser. */
@@ -32,11 +34,11 @@ function stringList(value: unknown): string[] {
 }
 
 export function readResultTablePrefs(key: string): ResultTablePrefs {
+  const raw = storageGet(key)
+  // No stored value means "never configured" -> default; a stored `[]` is an
+  // explicit "unpin everything" and must be preserved.
+  if (raw === null) return defaultPrefs()
   try {
-    const raw = localStorage.getItem(key)
-    // No stored value means "never configured" -> default; a stored `[]` is an
-    // explicit "unpin everything" and must be preserved.
-    if (raw === null) return defaultPrefs()
     const parsed = JSON.parse(raw) as unknown
     // Legacy format: a bare array stored only the pinned columns.
     if (Array.isArray(parsed)) return { order: [], pinned: stringList(parsed), hidden: [] }
@@ -55,9 +57,5 @@ export function readResultTablePrefs(key: string): ResultTablePrefs {
 }
 
 export function writeResultTablePrefs(key: string, prefs: ResultTablePrefs): void {
-  try {
-    localStorage.setItem(key, JSON.stringify(prefs))
-  } catch {
-    /* storage may be unavailable */
-  }
+  storageSet(key, JSON.stringify(prefs))
 }

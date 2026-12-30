@@ -23,6 +23,7 @@ import (
 	"mongoui/internal/config"
 	"mongoui/internal/mcp"
 	"mongoui/internal/mongoclient"
+	"mongoui/internal/service"
 )
 
 // API holds shared dependencies for all HTTP handlers.
@@ -37,10 +38,13 @@ type API struct {
 	settings        *config.Settings
 	updater         *autoupdate.Updater
 	audit           *auditLog
-	backups         *backupManager
+	backups         *service.BackupService
 	automation      *automation.Manager
 	automationStore *automation.Store
+	automationSvc   *service.AutomationService
 	agentManager    *agent.Manager
+	aiSvc           *service.AIService
+	agentSvc        *service.AgentService
 
 	feedbackMu   sync.Mutex
 	feedbackLast map[string]time.Time
@@ -73,9 +77,10 @@ func New(store *config.Store, mgr *mongoclient.Manager, uiEmbedded bool, version
 		}
 		agentManager.ConfigureLocal(filepath.Join(dataDir, "agent_conversations.json"), cipher)
 	}
-	api := &API{store: store, mgr: mgr, uiEmbedded: uiEmbedded, version: version, mcpHandler: mcpHandler, auth: authManager, settings: s, audit: newAuditLog(dataDir), feedbackLast: map[string]time.Time{}, agentManager: agentManager, schemaCache: map[string]apiCacheEntry{}, statsCache: map[string]apiCacheEntry{}}
+	api := &API{store: store, mgr: mgr, uiEmbedded: uiEmbedded, version: version, mcpHandler: mcpHandler, auth: authManager, settings: s, audit: newAuditLog(dataDir), feedbackLast: map[string]time.Time{}, agentManager: agentManager, aiSvc: service.NewAI(s), schemaCache: map[string]apiCacheEntry{}, statsCache: map[string]apiCacheEntry{}}
 	api.automationStore = automation.NewStore(s, nil)
-	api.backups = newBackupManager(dataDir, api)
+	api.automationSvc = service.NewAutomation(store, api.automationStore, nil)
+	api.backups = service.NewBackupService(dataDir, mgr, store, nil)
 	return api
 }
 
@@ -83,9 +88,13 @@ func New(store *config.Store, mgr *mongoclient.Manager, uiEmbedded bool, version
 // and runbook endpoints.
 func (a *API) SetAutomation(m *automation.Manager, store *automation.Store) {
 	a.automation = m
+	if a.backups != nil && m != nil {
+		a.backups.SetLeaser(m)
+	}
 	if store != nil {
 		a.automationStore = store
 	}
+	a.automationSvc = service.NewAutomation(a.store, a.automationStore, m)
 }
 
 // SetSharedSettingsCollection switches team dashboards and chart views to the
@@ -108,6 +117,9 @@ func (a *API) SetAgentConversationCollection(coll *mongo.Collection) {
 // and apply queued AI write proposals.
 func (a *API) SetMCP(server *mcp.Server) {
 	a.mcpServer = server
+	if a.agentSvc != nil {
+		a.agentSvc.SetMCP(server)
+	}
 	if server != nil {
 		server.SetFeedbackCreator(a.createAIFeedbackIssue)
 	}

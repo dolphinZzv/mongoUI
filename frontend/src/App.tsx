@@ -16,13 +16,22 @@ import { Button } from "@/components/ui/button"
 import { Toaster } from "@/components/ui/sonner"
 import { TooltipProvider } from "@/components/ui/tooltip"
 import { useAgentTools } from "@/hooks/useAgentTools"
+import { useAppAgentCommands } from "@/hooks/useAppAgentCommands"
+import {
+  SCRIPT_DEFAULT,
+  SCRIPT_MAX,
+  SCRIPT_MIN,
+  SIDEBAR_DEFAULT,
+  SIDEBAR_MAX,
+  SIDEBAR_MIN,
+  useAppLayout,
+} from "@/hooks/useAppLayout"
 import { useDashboardAgentCommands } from "@/hooks/useDashboardAgentCommands"
 import { useChangelogAgentCommands } from "@/hooks/useChangelogAgentCommands"
 import { useByokAgentCommands } from "@/hooks/useByokAgentCommands"
 import { markOnboardingStep } from "@/lib/onboarding"
 import { shouldIgnoreGlobalShortcut } from "@/lib/keyboard"
 import { api } from "@/lib/api"
-import { listAgentCommands, registerAgentCommand } from "@/lib/agentCommands"
 import { useI18n } from "@/lib/i18n"
 import { DOCS_QUERY_DEFAULTS, useRouter, type DocsQueryState } from "@/lib/router"
 import { normalizeChartConfig } from "@/lib/chart"
@@ -60,31 +69,6 @@ const AgentChatDock = React.lazy(() =>
   import("@/components/agent-chat-dock").then((m) => ({ default: m.AgentChatDock })),
 )
 
-function useIsDesktop() {
-  const [isDesktop, setIsDesktop] = React.useState(
-    () => typeof window !== "undefined" && window.matchMedia("(min-width: 768px)").matches,
-  )
-  React.useEffect(() => {
-    const mq = window.matchMedia("(min-width: 768px)")
-    const onChange = () => setIsDesktop(mq.matches)
-    mq.addEventListener("change", onChange)
-    return () => mq.removeEventListener("change", onChange)
-  }, [])
-  return isDesktop
-}
-
-const SIDEBAR_KEY = "mongoui-sidebar-width"
-const SIDEBAR_COLLAPSED_KEY = "mongoui-sidebar-collapsed"
-const SIDEBAR_DEFAULT = 288
-const SIDEBAR_MIN = 200
-const SIDEBAR_MAX = 520
-
-const SCRIPT_OPEN_KEY = "mongoui-script-open"
-const SCRIPT_WIDTH_KEY = "mongoui-script-width"
-const SCRIPT_DEFAULT = 420
-const SCRIPT_MIN = 320
-const SCRIPT_MAX = 760
-
 export default function App() {
   const { t } = useI18n()
   const { enabled: authEnabled } = useAuth()
@@ -107,125 +91,24 @@ export default function App() {
   // Last closed tab, for Alt+Shift+T (reopen).
   const lastClosedTabRef = React.useRef<CollectionTab | null>(null)
   const [editingConnection, setEditingConnection] = React.useState<Connection | null>(null)
-  const [sidebarOpen, setSidebarOpen] = React.useState(false)
-  const isDesktop = useIsDesktop()
-  const [sidebarCollapsed, setSidebarCollapsed] = React.useState(() => {
-    try {
-      return localStorage.getItem(SIDEBAR_COLLAPSED_KEY) === "1"
-    } catch {
-      return false
-    }
-  })
-  const [sidebarWidth, setSidebarWidth] = React.useState(() => {
-    try {
-      const raw = Number(localStorage.getItem(SIDEBAR_KEY))
-      return Number.isFinite(raw) && raw >= SIDEBAR_MIN && raw <= SIDEBAR_MAX
-        ? raw
-        : SIDEBAR_DEFAULT
-    } catch {
-      return SIDEBAR_DEFAULT
-    }
-  })
-  const sidebarRef = React.useRef<HTMLDivElement>(null)
-  const [scriptOpen, setScriptOpen] = React.useState(() => {
-    try {
-      return localStorage.getItem(SCRIPT_OPEN_KEY) === "1"
-    } catch {
-      return false
-    }
-  })
-  const [scriptWidth, setScriptWidth] = React.useState(() => {
-    try {
-      const raw = Number(localStorage.getItem(SCRIPT_WIDTH_KEY))
-      return Number.isFinite(raw) && raw >= SCRIPT_MIN && raw <= SCRIPT_MAX
-        ? raw
-        : SCRIPT_DEFAULT
-    } catch {
-      return SCRIPT_DEFAULT
-    }
-  })
-
-  React.useEffect(() => {
-    try {
-      localStorage.setItem(SIDEBAR_COLLAPSED_KEY, sidebarCollapsed ? "1" : "0")
-    } catch {
-      /* storage may be unavailable */
-    }
-  }, [sidebarCollapsed])
-
-  React.useEffect(() => {
-    try {
-      localStorage.setItem(SIDEBAR_KEY, String(sidebarWidth))
-    } catch {
-      /* storage may be unavailable */
-    }
-  }, [sidebarWidth])
-
-  React.useEffect(() => {
-    try {
-      localStorage.setItem(SCRIPT_OPEN_KEY, scriptOpen ? "1" : "0")
-    } catch {
-      /* storage may be unavailable */
-    }
-  }, [scriptOpen])
-
-  React.useEffect(() => {
-    try {
-      localStorage.setItem(SCRIPT_WIDTH_KEY, String(scriptWidth))
-    } catch {
-      /* storage may be unavailable */
-    }
-  }, [scriptWidth])
-
-  // The script console is bound to a collection; close it when there is none.
-  React.useEffect(() => {
-    if (selection.kind !== "collection") setScriptOpen(false)
-  }, [selection])
-
-  const toggleSidebar = () => {
-    if (isDesktop) setSidebarCollapsed((prev) => !prev)
-    else setSidebarOpen((prev) => !prev)
-  }
-
-  const clampSidebarWidth = (value: number) =>
-    Math.min(SIDEBAR_MAX, Math.max(SIDEBAR_MIN, value))
-  const clampScriptWidth = (value: number) =>
-    Math.min(SCRIPT_MAX, Math.max(SCRIPT_MIN, value))
-
-  const startResize = (event: React.MouseEvent) => {
-    event.preventDefault()
-    const onMove = (e: MouseEvent) => {
-      const left = sidebarRef.current?.getBoundingClientRect().left ?? 0
-      setSidebarWidth(Math.min(SIDEBAR_MAX, Math.max(SIDEBAR_MIN, e.clientX - left)))
-    }
-    const onUp = () => {
-      document.removeEventListener("mousemove", onMove)
-      document.removeEventListener("mouseup", onUp)
-      document.body.style.userSelect = ""
-    }
-    document.body.style.userSelect = "none"
-    document.addEventListener("mousemove", onMove)
-    document.addEventListener("mouseup", onUp)
-  }
-
-  const startScriptResize = (event: React.MouseEvent) => {
-    event.preventDefault()
-    const onMove = (e: MouseEvent) => {
-      // The panel is anchored to the right edge, so its width is the distance
-      // from the pointer to the viewport's right edge.
-      setScriptWidth(
-        Math.min(SCRIPT_MAX, Math.max(SCRIPT_MIN, window.innerWidth - e.clientX)),
-      )
-    }
-    const onUp = () => {
-      document.removeEventListener("mousemove", onMove)
-      document.removeEventListener("mouseup", onUp)
-      document.body.style.userSelect = ""
-    }
-    document.body.style.userSelect = "none"
-    document.addEventListener("mousemove", onMove)
-    document.addEventListener("mouseup", onUp)
-  }
+  const {
+    isDesktop,
+    sidebarOpen,
+    setSidebarOpen,
+    sidebarCollapsed,
+    sidebarWidth,
+    setSidebarWidth,
+    sidebarRef,
+    scriptOpen,
+    setScriptOpen,
+    scriptWidth,
+    setScriptWidth,
+    toggleSidebar,
+    clampSidebarWidth,
+    clampScriptWidth,
+    startResize,
+    startScriptResize,
+  } = useAppLayout(selection.kind === "collection")
 
   // Expose the agent tools on window.mongouiAgent when the user opts in.
   useAgentTools()
@@ -375,147 +258,14 @@ export default function App() {
   }, [])
 
   const activeTabKey = selection.kind === "collection" ? tabKey(selection) : null
-  const agentRouteContext = React.useMemo(() => {
-    if (selection.kind === "collection") {
-      return {
-        page: "collection",
-        tab: tab ?? "documents",
-        connectionId: selection.connectionId,
-        connectionName: selectedConnection?.name,
-        database: selection.database,
-        collection: selection.collection,
-        readOnly: Boolean(selectedConnection?.readOnly),
-        filter: docs?.filter ?? "{}",
-        sort: docs?.sort,
-        projection: docs?.projection,
-        limit: docs?.limit,
-        skip: docs?.skip,
-      }
-    }
-    if (selection.kind === "connection") {
-      return {
-        page: "connection",
-        connectionId: selection.connectionId,
-        connectionName: selectedConnection?.name,
-      }
-    }
-    if (selection.kind === "dashboard") return { page: "dashboard" }
-    return { page: "welcome" }
-  }, [selection, tab, docs, selectedConnection])
-  const agentContextLabel =
-    selection.kind === "collection"
-      ? `${selection.database}.${selection.collection}`
-      : selection.kind === "connection"
-        ? (selectedConnection?.name ?? selection.connectionId)
-        : selection.kind === "dashboard"
-          ? "Dashboard"
-          : "MongoUI"
-
-  React.useEffect(() => {
-    const cleanups = [
-      registerAgentCommand("context.get", () => ({
-        ...agentRouteContext,
-        commands: listAgentCommands(),
-        connectionName: selectedConnection?.name,
-        readOnly: Boolean(selectedConnection?.readOnly),
-      })),
-      registerAgentCommand("navigate.open", async (args) => {
-        const openDashboard = async (selector: string) => {
-          const result = await api.getDashboards()
-          const dashboards = Array.isArray(result.dashboards) ? result.dashboards : []
-          const query = selector.trim()
-          const match = query
-            ? dashboards.find((item) => item.id === query) ??
-              dashboards.find((item) => item.name.toLowerCase() === query.toLowerCase())
-            : dashboards[0]
-          if (query && !match) throw new Error(`Dashboard not found: ${query}`)
-          const id = match?.id ?? ""
-          const target = id ? `/dashboard?dashboard=${encodeURIComponent(id)}` : "/dashboard"
-          const alreadyOnDashboard = window.location.pathname === "/dashboard"
-          window.history.pushState(null, "", target)
-          if (alreadyOnDashboard) {
-            window.dispatchEvent(
-              new CustomEvent("mongoui-open-dashboard", { detail: id || query }),
-            )
-          } else {
-            window.dispatchEvent(new PopStateEvent("popstate"))
-          }
-          return {
-            opened: true,
-            selection: { kind: "dashboard" },
-            dashboard: match ? { id: match.id, name: match.name } : undefined,
-          }
-        }
-        const dashboardSelector =
-          typeof args.dashboard === "string"
-            ? args.dashboard.trim()
-            : typeof args.dashboardId === "string"
-              ? args.dashboardId.trim()
-              : ""
-        if (typeof args.path === "string" && args.path.trim()) {
-          try {
-            const url = new URL(args.path.trim(), window.location.origin)
-            if (url.pathname === "/dashboard") {
-              return await openDashboard(
-                url.searchParams.get("dashboard") ?? dashboardSelector,
-              )
-            }
-          } catch {
-            /* fall through to the structured arguments */
-          }
-        }
-        const connectionId =
-          typeof args.connectionId === "string" ? args.connectionId.trim() : ""
-        const database = typeof args.database === "string" ? args.database.trim() : ""
-        const collection = typeof args.collection === "string" ? args.collection.trim() : ""
-        const tab = typeof args.tab === "string" && args.tab ? args.tab : undefined
-        if (dashboardSelector) {
-          return await openDashboard(dashboardSelector)
-        }
-        if (connectionId && database && collection) {
-          const rawFilter = args.filter
-          const filter =
-            rawFilter === undefined
-              ? undefined
-              : typeof rawFilter === "string"
-                ? rawFilter
-                : JSON.stringify(rawFilter, null, 2)
-          navigate(
-            { kind: "collection", connectionId, database, collection },
-            tab,
-            filter !== undefined
-              ? { docs: { ...DOCS_QUERY_DEFAULTS, filter } }
-              : undefined,
-          )
-          setSidebarOpen(false)
-          return {
-            opened: true,
-            selection: { kind: "collection", connectionId, database, collection },
-            tab: tab ?? "documents",
-          }
-        }
-        if (connectionId) {
-          navigate({ kind: "connection", connectionId })
-          setSidebarOpen(false)
-          return { opened: true, selection: { kind: "connection", connectionId } }
-        }
-        if (args.page === "dashboard") {
-          return await openDashboard(dashboardSelector)
-        }
-        if (args.page === "welcome") {
-          navigate({ kind: "welcome" })
-          return { opened: true, selection: { kind: "welcome" } }
-        }
-        throw new Error(
-          "navigate.open requires connectionId (and database + collection to open a collection)",
-        )
-      }),
-    ]
-    return () => {
-      for (const cleanup of cleanups) cleanup()
-    }
-  }, [agentRouteContext, selectedConnection, navigate])
-
+  const { agentRouteContext, agentContextLabel } = useAppAgentCommands({
+    selection,
+    tab,
+    docs,
+    selectedConnection,
+    navigate,
+    setSidebarOpen,
+  })
 
   // Record the active collection (with its tab and documents query) as an open
   // tab, updating it as the router state changes.

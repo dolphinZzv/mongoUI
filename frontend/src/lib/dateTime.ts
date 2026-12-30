@@ -1,5 +1,7 @@
 import * as React from "react"
 
+import { storageGet, storageSet } from "@/lib/storage"
+
 /** Stored value meaning "use the browser's time zone". */
 export const LOCAL_TIME_ZONE = "local"
 export const UTC_TIME_ZONE = "utc"
@@ -41,19 +43,11 @@ export function supportedTimeZones(): string[] {
 }
 
 export function readDateTimeZone(): string {
-  try {
-    return localStorage.getItem(STORAGE_KEY) || LOCAL_TIME_ZONE
-  } catch {
-    return LOCAL_TIME_ZONE
-  }
+  return storageGet(STORAGE_KEY) || LOCAL_TIME_ZONE
 }
 
 export function writeDateTimeZone(timeZone: string): void {
-  try {
-    localStorage.setItem(STORAGE_KEY, timeZone)
-  } catch {
-    /* storage may be unavailable */
-  }
+  storageSet(STORAGE_KEY, timeZone)
   try {
     window.dispatchEvent(new CustomEvent(CHANGE_EVENT))
   } catch {

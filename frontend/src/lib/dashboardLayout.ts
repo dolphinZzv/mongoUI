@@ -1,3 +1,5 @@
+import { storageGet, storageSet } from "@/lib/storage"
+
 /** Per-browser dashboard card layout: order, column span and hidden cards. */
 export type DashboardChartSpan = 1 | 2 | 3
 
@@ -17,23 +19,15 @@ function isSpan(value: unknown): value is DashboardChartSpan {
   return value === 1 || value === 2 || value === 3
 }
 
-function defaultStorage(): Storage | null {
-  try {
-    return typeof localStorage === "undefined" ? null : localStorage
-  } catch {
-    return null
-  }
-}
-
 export function dashboardChartKey(connectionId: string, scope: string, viewId: string): string {
   return `${connectionId}:${scope}:${viewId}`
 }
 
 export function readDashboardLayout(
-  storage: Pick<Storage, "getItem"> | null = defaultStorage(),
+  storage?: Pick<Storage, "getItem"> | null,
 ): DashboardLayout {
   try {
-    const raw = storage?.getItem(DASHBOARD_LAYOUT_KEY)
+    const raw = storage ? storage.getItem(DASHBOARD_LAYOUT_KEY) : storageGet(DASHBOARD_LAYOUT_KEY)
     if (!raw) return emptyDashboardLayout()
     const parsed = JSON.parse(raw) as Partial<DashboardLayout>
     const order = Array.isArray(parsed.order)
@@ -60,13 +54,18 @@ export function readDashboardLayout(
 
 export function writeDashboardLayout(
   layout: DashboardLayout,
-  storage: Pick<Storage, "setItem"> | null = defaultStorage(),
+  storage?: Pick<Storage, "setItem"> | null,
 ): void {
-  try {
-    storage?.setItem(DASHBOARD_LAYOUT_KEY, JSON.stringify(layout))
-  } catch {
-    /* storage may be unavailable or full */
+  const raw = JSON.stringify(layout)
+  if (storage) {
+    try {
+      storage.setItem(DASHBOARD_LAYOUT_KEY, raw)
+    } catch {
+      /* storage may be unavailable or full */
+    }
+    return
   }
+  storageSet(DASHBOARD_LAYOUT_KEY, raw)
 }
 
 /** Keep the saved order for known cards, drop stale keys, append new cards. */

@@ -1,3 +1,4 @@
+import { storageRemove, storageSet } from "@/lib/storage"
 import * as React from "react"
 import { toast } from "sonner"
 
@@ -63,12 +64,8 @@ export function useFilterDraft({
 
   React.useEffect(() => {
     if (draftStorageKey) {
-      try {
-        if (draft.trim() === value.trim()) localStorage.removeItem(draftStorageKey)
-        else localStorage.setItem(draftStorageKey, draft)
-      } catch {
-        /* storage may be unavailable */
-      }
+      if (draft.trim() === value.trim()) storageRemove(draftStorageKey)
+      else storageSet(draftStorageKey, draft)
     }
     onDirtyChange?.(draft.trim() !== value.trim())
   }, [draft, value, draftStorageKey, onDirtyChange])

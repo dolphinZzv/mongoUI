@@ -1,7 +1,11 @@
 import * as React from "react"
 import { toast } from "sonner"
 
-import { listAgentCommands, registerAgentCommand } from "@/lib/agentCommands"
+import {
+  listAgentCommands,
+  registerAgentCommand,
+  type AgentCommandHandler,
+} from "@/lib/agentCommands"
 import {
   normalizeChartConfig,
   suggestChartConfig,
@@ -85,12 +89,15 @@ export function useDocumentsAgentCommands({
 }: DocumentsAgentCommandsOptions) {
   // Expose semantic UI actions to the built-in agent (bottom chat dock).
   React.useEffect(() => {
+    const owner = `documents:${connectionId}:${database}:${collection}`
+    const register = (name: string, handler: AgentCommandHandler) =>
+      registerAgentCommand(name, handler, { scope: "page", owner })
     const applyFilter = async (next: string) => {
       setFilter(next)
       return await load({ skip: 0, filter: next })
     }
     const cleanups = [
-      registerAgentCommand("context.get", () => ({
+      register("context.get", () => ({
         connectionId,
         database,
         collection,
@@ -111,7 +118,7 @@ export function useDocumentsAgentCommands({
           }
         }),
       })),
-      registerAgentCommand("filter.apply", async (args) => {
+      register("filter.apply", async (args) => {
         const raw = args.filter
         const text = typeof raw === "string" ? raw : JSON.stringify(raw ?? {}, null, 2)
         const parsed = JSON.parse(text.trim() || "{}")
@@ -128,7 +135,7 @@ export function useDocumentsAgentCommands({
           hasMore: result?.hasMore,
         }
       }),
-      registerAgentCommand("filter.append", async (args) => {
+      register("filter.append", async (args) => {
         const condition = args.filter ?? args.condition
         if (!condition || typeof condition !== "object" || Array.isArray(condition)) {
           throw new Error("condition must be a JSON object")
@@ -143,7 +150,7 @@ export function useDocumentsAgentCommands({
           hasMore: result?.hasMore,
         }
       }),
-      registerAgentCommand("query.run", async (args) => {
+      register("query.run", async (args) => {
         const nextFilter =
           typeof args.filter === "string"
             ? args.filter
@@ -189,7 +196,7 @@ export function useDocumentsAgentCommands({
           hasMore: result?.hasMore,
         }
       }),
-      registerAgentCommand("chart.open", (args) => {
+      register("chart.open", (args) => {
         const rawFilter = args.filter
         const nextFilter =
           typeof rawFilter === "string"
@@ -219,7 +226,7 @@ export function useDocumentsAgentCommands({
           filter: nextFilter,
         }
       }),
-      registerAgentCommand("chart.update", (args) => {
+      register("chart.update", (args) => {
         if (args.config !== undefined && (!args.config || typeof args.config !== "object" || Array.isArray(args.config))) {
           throw new Error("chart config must be an object")
         }
@@ -240,7 +247,7 @@ export function useDocumentsAgentCommands({
         setChartOpen(true)
         return { updated: true, open: true, config: nextConfig, filter: nextFilter }
       }),
-      registerAgentCommand("chart.get", () => ({
+      register("chart.get", () => ({
         open: chartOpen || visualizeOpen,
         dialogOpen: chartOpen,
         panelOpen: visualizeOpen,
@@ -249,17 +256,17 @@ export function useDocumentsAgentCommands({
         columns: allColumns,
         selectedColumns: [...selectedColumns],
       })),
-      registerAgentCommand("chart.close", () => {
+      register("chart.close", () => {
         setChartOpen(false)
         setChartConfig(undefined)
         setVisualizeOpen(false)
         return { closed: true }
       }),
-      registerAgentCommand("chart.refresh", () => {
+      register("chart.refresh", () => {
         setChartRefreshSignal((value) => value + 1)
         return { refreshed: true, open: chartOpen || visualizeOpen }
       }),
-      registerAgentCommand("chart.drilldown", (args) => {
+      register("chart.drilldown", (args) => {
         const condition = args.filter ?? args.condition
         if (!condition || typeof condition !== "object" || Array.isArray(condition)) {
           throw new Error("condition must be a JSON object")
@@ -270,7 +277,7 @@ export function useDocumentsAgentCommands({
         setChartOpen(true)
         return { applied: true, filter: JSON.parse(next) }
       }),
-      registerAgentCommand("view.save", (args) => {
+      register("view.save", (args) => {
         const requested = typeof args.name === "string" ? args.name.trim() : ""
         const name = requested || `AI view ${new Date().toLocaleString()}`
         setViews((prev) => [
@@ -287,7 +294,7 @@ export function useDocumentsAgentCommands({
         toast.success(t("views.saved", { name }))
         return { saved: true, name }
       }),
-      registerAgentCommand("selection.get", () => ({
+      register("selection.get", () => ({
         ids: Array.from(selected).map((raw) => {
           try {
             return JSON.parse(raw)

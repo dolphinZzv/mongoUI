@@ -1,5 +1,7 @@
 import * as React from "react"
 
+import { storageGet, storageSet } from "@/lib/storage"
+
 import en from "./en"
 import zh from "./zh"
 
@@ -16,7 +18,7 @@ const dictionaries: Record<Locale, Record<string, string>> = { en, zh }
 
 function detect(): Locale {
   try {
-    const stored = localStorage.getItem(STORAGE_KEY)
+    const stored = storageGet(STORAGE_KEY)
     if (stored === "en" || stored === "zh") return stored
   } catch {
     /* storage may be unavailable */
@@ -39,7 +41,7 @@ export function I18nProvider({ children }: { children: React.ReactNode }) {
   const setLocale = React.useCallback((next: Locale) => {
     setLocaleState(next)
     try {
-      localStorage.setItem(STORAGE_KEY, next)
+      storageSet(STORAGE_KEY, next)
     } catch {
       /* storage may be unavailable */
     }

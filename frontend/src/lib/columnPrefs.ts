@@ -2,6 +2,8 @@
  * Per-collection table column preferences (order, visibility, widths, pinned),
  * persisted in localStorage so a collection looks the same on the next visit.
  */
+import { storageGet, storageSet } from "@/lib/storage"
+
 export interface ColumnDictionaryEntry {
   value: string
   label: string
@@ -266,7 +268,7 @@ function widthMap(value: unknown): Record<string, number> {
 
 export function readColumnPrefs(key: string): ColumnPrefs {
   try {
-    const raw = localStorage.getItem(key)
+    const raw = storageGet(key)
     if (!raw) return emptyPrefs()
     const parsed = JSON.parse(raw) as Partial<ColumnPrefs>
     return {
@@ -286,9 +288,5 @@ export function readColumnPrefs(key: string): ColumnPrefs {
 }
 
 export function writeColumnPrefs(key: string, prefs: ColumnPrefs): void {
-  try {
-    localStorage.setItem(key, JSON.stringify(prefs))
-  } catch {
-    /* storage may be unavailable */
-  }
+  storageSet(key, JSON.stringify(prefs))
 }

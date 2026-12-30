@@ -1,3 +1,4 @@
+import { storageGet, storageSet } from "@/lib/storage"
 import * as React from "react"
 import { Loader2, Play, Save, Trash2 } from "lucide-react"
 import { toast } from "sonner"
@@ -37,7 +38,7 @@ function storageKey(connectionId: string, database: string): string {
 
 function readRunbooks(key: string): Runbook[] {
   try {
-    const parsed = JSON.parse(localStorage.getItem(key) ?? "[]") as Runbook[]
+    const parsed = JSON.parse(storageGet(key) ?? "[]") as Runbook[]
     return Array.isArray(parsed) ? parsed.filter((item) => item && item.name && item.script) : []
   } catch {
     return []
@@ -70,11 +71,7 @@ export function RunbooksDialog({
 
   const persist = (next: Runbook[]) => {
     setRunbooks(next)
-    try {
-      localStorage.setItem(key, JSON.stringify(next))
-    } catch {
-      /* storage may be unavailable */
-    }
+    storageSet(key, JSON.stringify(next))
   }
 
   const save = () => {

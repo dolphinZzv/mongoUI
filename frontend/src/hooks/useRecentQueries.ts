@@ -1,3 +1,4 @@
+import { storageGet, storageRemove, storageSet } from "@/lib/storage"
 import * as React from "react"
 
 const RECENT_PREFIX = "mongoui-recent:"
@@ -13,7 +14,7 @@ export interface RecentQueryMeta {
 
 function read(key: string): string[] {
   try {
-    const raw = localStorage.getItem(key)
+    const raw = storageGet(key)
     const parsed = raw ? JSON.parse(raw) : []
     return Array.isArray(parsed) ? parsed.filter((x): x is string => typeof x === "string") : []
   } catch {
@@ -23,7 +24,7 @@ function read(key: string): string[] {
 
 function readMeta(key: string): Record<string, RecentQueryMeta> {
   try {
-    const raw = localStorage.getItem(key)
+    const raw = storageGet(key)
     if (!raw) return {}
     const parsed = JSON.parse(raw) as unknown
     if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) return {}
@@ -34,11 +35,7 @@ function readMeta(key: string): Record<string, RecentQueryMeta> {
 }
 
 function write(key: string, value: unknown) {
-  try {
-    localStorage.setItem(key, JSON.stringify(value))
-  } catch {
-    /* storage may be unavailable */
-  }
+  storageSet(key, JSON.stringify(value))
 }
 
 /**
@@ -83,12 +80,8 @@ export function useRecentQueries(context: string, limit = 10) {
   const clear = React.useCallback(() => {
     setItems([])
     setMeta({})
-    try {
-      localStorage.removeItem(storageKey)
-      localStorage.removeItem(metaKey)
-    } catch {
-      /* storage may be unavailable */
-    }
+    storageRemove(storageKey)
+    storageRemove(metaKey)
   }, [storageKey, metaKey])
 
   const toggleFavorite = React.useCallback(

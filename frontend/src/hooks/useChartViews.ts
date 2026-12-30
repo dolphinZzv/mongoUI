@@ -1,6 +1,8 @@
 import * as React from "react"
 import { toast } from "sonner"
 
+import { storageSet } from "@/lib/storage"
+
 import { ApiError, api } from "@/lib/api"
 import { chartViewMatches, quickPinViewId, quickPinViewName } from "@/lib/chartPin"
 import { readSavedChartViews } from "@/lib/chartViewPrefs"
@@ -55,11 +57,7 @@ export function useChartViews({
 
   React.useEffect(() => {
     if (!viewsKey) return
-    try {
-      localStorage.setItem(viewsKey, JSON.stringify(views))
-    } catch {
-      /* storage may be unavailable */
-    }
+    storageSet(viewsKey, JSON.stringify(views))
   }, [views, viewsKey])
 
   React.useEffect(() => {

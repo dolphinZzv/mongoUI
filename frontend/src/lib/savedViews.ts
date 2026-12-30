@@ -1,3 +1,4 @@
+import { storageGet, storageSet } from "@/lib/storage"
 /**
  * Named views: a saved filter + sort + projection + limit for one collection,
  * persisted in localStorage. Applying a view restores the whole query state.
@@ -32,7 +33,7 @@ function isSavedView(value: unknown): value is SavedView {
 
 export function readViews(key: string): SavedView[] {
   try {
-    const raw = localStorage.getItem(key)
+    const raw = storageGet(key)
     if (!raw) return []
     const parsed = JSON.parse(raw)
     return Array.isArray(parsed) ? parsed.filter(isSavedView) : []
@@ -42,11 +43,7 @@ export function readViews(key: string): SavedView[] {
 }
 
 export function writeViews(key: string, views: SavedView[]): void {
-  try {
-    localStorage.setItem(key, JSON.stringify(views))
-  } catch {
-    /* storage may be unavailable */
-  }
+  storageSet(key, JSON.stringify(views))
 }
 
 export function newViewId(): string {

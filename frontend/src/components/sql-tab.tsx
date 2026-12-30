@@ -1,3 +1,4 @@
+import { storageGet, storageSet } from "@/lib/storage"
 import * as React from "react"
 import { Loader2, Play } from "lucide-react"
 import { toast } from "sonner"
@@ -31,11 +32,7 @@ function quoteIdent(name: string): string {
 }
 
 function readStored(key: string, fallback: string): string {
-  try {
-    return localStorage.getItem(key) || fallback
-  } catch {
-    return fallback
-  }
+  return storageGet(key) || fallback
 }
 
 function templates(collection: string): { labelKey: string; sql: string }[] {
@@ -145,11 +142,7 @@ export function SqlTab({ connectionId, database, collection, modeSwitch }: SqlTa
   }, [queryStorageKey])
 
   React.useEffect(() => {
-    try {
-      localStorage.setItem(queryStorageKey, query)
-    } catch {
-      /* storage may be unavailable */
-    }
+    storageSet(queryStorageKey, query)
   }, [query, queryStorageKey])
 
   React.useEffect(() => () => abortRef.current?.abort(), [])

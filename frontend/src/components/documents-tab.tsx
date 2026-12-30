@@ -5,14 +5,12 @@ import {
   LineChart,
   Pin,
   PinOff,
-  X,
 } from "lucide-react"
 import { toast } from "sonner"
 
 import { Button } from "@/components/ui/button"
 import { QueryLibrary } from "@/components/query-library"
 import { RecentQueries } from "@/components/recent-queries"
-import { AsyncProgress } from "@/components/async-progress"
 import { ColumnsPicker } from "@/components/documents/columns-picker"
 import { DocumentsPagination } from "@/components/documents/documents-pagination"
 import { CellContextMenu } from "@/components/documents/cell"
@@ -24,9 +22,11 @@ import { LiveTailPanel } from "@/components/live-tail-panel"
 import { DocumentsResults } from "@/components/documents/documents-results"
 import { DocumentDetailDrawer } from "@/components/documents/document-detail-drawer"
 import { DocumentsMoreMenu } from "@/components/documents/documents-more-menu"
+import { DocumentsQueryStatus } from "@/components/documents/query-status"
 import { SortProjectionDialog } from "@/components/documents/sort-projection-dialog"
 import { ViewsMenu } from "@/components/documents/views-menu"
 import { api } from "@/lib/api"
+import { storageGet } from "@/lib/storage"
 import { mergeFilterText } from "@/lib/filterMerge"
 import { useRecentQueries } from "@/hooks/useRecentQueries"
 import { useDocumentsQuery } from "@/hooks/useDocumentsQuery"
@@ -85,37 +85,6 @@ interface DocumentsTabProps {
 }
 
 
-
-/** A compact, dismissible summary of one active query part. */
-function QueryChip({
-  label,
-  value,
-  clearLabel,
-  onClear,
-}: {
-  label: string
-  value: string
-  clearLabel: string
-  onClear: () => void
-}) {
-  return (
-    <span className="bg-muted/60 inline-flex max-w-[26rem] items-center gap-1 rounded-full border py-0.5 pr-0.5 pl-2 text-[11px]">
-      <span className="text-muted-foreground shrink-0">{label}</span>
-      <span className="truncate font-mono" title={value}>
-        {value}
-      </span>
-      <button
-        type="button"
-        onClick={onClear}
-        aria-label={clearLabel}
-        title={clearLabel}
-        className="hover:bg-background focus-visible:ring-ring rounded-full p-1 focus-visible:ring-1"
-      >
-        <X className="size-3" />
-      </button>
-    </span>
-  )
-}
 
 export function DocumentsTab({
   connectionId,
@@ -292,13 +261,7 @@ export function DocumentsTab({
   })
 
   const draftStorageKey = `mongoui-filter-draft:${connectionId}:${database}:${collection}`
-  const [initialFilterDraft] = React.useState(() => {
-    try {
-      return localStorage.getItem(draftStorageKey) ?? filter
-    } catch {
-      return filter
-    }
-  })
+  const [initialFilterDraft] = React.useState(() => storageGet(draftStorageKey) ?? filter)
 
   const openChart = React.useCallback(() => {
     markOnboardingStep("chart")
@@ -1203,44 +1166,19 @@ export function DocumentsTab({
           </div>
         </DocumentsToolbar>
 
-        {filterActive || sortActive || projectionActive || queryDirty ? (
-          <div className="mt-2 flex flex-wrap items-center gap-1.5">
-            {filterActive ? (
-              <QueryChip
-                label={t("docs.filterChip")}
-                value={filter}
-                clearLabel={t("docs.clearChip", { name: t("docs.filterChip") })}
-                onClear={clearFilter}
-              />
-            ) : null}
-            {sortActive ? (
-              <QueryChip
-                label={t("docs.sortChip")}
-                value={sort}
-                clearLabel={t("docs.clearChip", { name: t("docs.sortChip") })}
-                onClear={clearSort}
-              />
-            ) : null}
-            {projectionActive ? (
-              <QueryChip
-                label={t("docs.projectionChip")}
-                value={projection}
-                clearLabel={t("docs.clearChip", { name: t("docs.projectionChip") })}
-                onClear={clearProjection}
-              />
-            ) : null}
-            {queryDirty ? (
-              <span
-                className="rounded-full border border-amber-500/40 bg-amber-500/10 px-2 py-0.5 text-[11px] text-amber-700 dark:text-amber-300"
-                title={t("docs.unappliedHint")}
-              >
-                {t("docs.unapplied")}
-              </span>
-            ) : null}
-          </div>
-        ) : null}
-
-        {loading ? <AsyncProgress active label={t("docs.loading")} className="mt-2" /> : null}
+        <DocumentsQueryStatus
+          filter={filter}
+          sort={sort}
+          projection={projection}
+          filterActive={filterActive}
+          sortActive={sortActive}
+          projectionActive={projectionActive}
+          queryDirty={queryDirty}
+          loading={loading}
+          onClearFilter={clearFilter}
+          onClearSort={clearSort}
+          onClearProjection={clearProjection}
+        />
       </div>
 
       <div ref={splitRef} className="relative flex min-h-0 flex-1">

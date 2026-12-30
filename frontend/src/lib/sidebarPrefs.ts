@@ -3,6 +3,13 @@
  * so the tree UI does not also own localStorage concerns.
  */
 
+import {
+  storageGet,
+  storageGetBool,
+  storageSet,
+  storageSetBool,
+} from "@/lib/storage"
+
 export const dbKey = (connectionId: string, database: string) =>
   `${connectionId}::${database}`
 
@@ -16,9 +23,9 @@ export interface ExpandedState {
 }
 
 export function readExpanded(): ExpandedState {
+  const raw = storageGet(EXPANDED_KEY)
+  if (!raw) return { conns: {}, dbs: {} }
   try {
-    const raw = localStorage.getItem(EXPANDED_KEY)
-    if (!raw) return { conns: {}, dbs: {} }
     const parsed = JSON.parse(raw) as Partial<ExpandedState>
     return { conns: parsed.conns ?? {}, dbs: parsed.dbs ?? {} }
   } catch {
@@ -27,11 +34,7 @@ export function readExpanded(): ExpandedState {
 }
 
 export function writeExpanded(state: ExpandedState): void {
-  try {
-    localStorage.setItem(EXPANDED_KEY, JSON.stringify(state))
-  } catch {
-    /* storage may be unavailable */
-  }
+  storageSet(EXPANDED_KEY, JSON.stringify(state))
 }
 
 // --- system databases / collections ------------------------------------------
@@ -49,35 +52,19 @@ export const isSystemDatabase = (name: string) =>
   SYSTEM_DATABASES.has(name.trim().toLowerCase())
 
 export function readShowSystemCollections(): boolean {
-  try {
-    return localStorage.getItem(SHOW_SYSTEM_COLLECTIONS_KEY) === "1"
-  } catch {
-    return false
-  }
+  return storageGetBool(SHOW_SYSTEM_COLLECTIONS_KEY)
 }
 
 export function writeShowSystemCollections(show: boolean): void {
-  try {
-    localStorage.setItem(SHOW_SYSTEM_COLLECTIONS_KEY, show ? "1" : "0")
-  } catch {
-    /* storage may be unavailable */
-  }
+  storageSetBool(SHOW_SYSTEM_COLLECTIONS_KEY, show)
 }
 
 export function readShowSystemDatabases(): boolean {
-  try {
-    return localStorage.getItem(SHOW_SYSTEM_DATABASES_KEY) === "1"
-  } catch {
-    return false
-  }
+  return storageGetBool(SHOW_SYSTEM_DATABASES_KEY)
 }
 
 export function writeShowSystemDatabases(show: boolean): void {
-  try {
-    localStorage.setItem(SHOW_SYSTEM_DATABASES_KEY, show ? "1" : "0")
-  } catch {
-    /* storage may be unavailable */
-  }
+  storageSetBool(SHOW_SYSTEM_DATABASES_KEY, show)
 }
 
 // --- pinned connections / databases / collections ---------------------------
@@ -91,9 +78,9 @@ export const colPin = (connectionId: string, database: string, collection: strin
   `x:${connectionId}::${database}::${collection}`
 
 export function readPinned(): Set<string> {
+  const raw = storageGet(PINNED_KEY)
+  if (!raw) return new Set()
   try {
-    const raw = localStorage.getItem(PINNED_KEY)
-    if (!raw) return new Set()
     const parsed = JSON.parse(raw)
     return new Set(Array.isArray(parsed) ? (parsed as string[]) : [])
   } catch {
@@ -102,11 +89,7 @@ export function readPinned(): Set<string> {
 }
 
 export function writePinned(pinned: Set<string>): void {
-  try {
-    localStorage.setItem(PINNED_KEY, JSON.stringify([...pinned]))
-  } catch {
-    /* storage may be unavailable */
-  }
+  storageSet(PINNED_KEY, JSON.stringify([...pinned]))
 }
 
 /** Stable sort that floats pinned keys to the top. */

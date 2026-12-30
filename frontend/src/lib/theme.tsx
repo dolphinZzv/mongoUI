@@ -1,5 +1,7 @@
 import * as React from "react"
 
+import { storageGet, storageSet } from "@/lib/storage"
+
 export type Theme = "light" | "dark" | "system"
 type ResolvedTheme = "light" | "dark"
 
@@ -21,7 +23,7 @@ function systemTheme(): ResolvedTheme {
 
 function readStoredTheme(fallback: Theme): Theme {
   if (typeof window === "undefined") return fallback
-  const stored = window.localStorage.getItem(STORAGE_KEY)
+  const stored = storageGet(STORAGE_KEY)
   if (stored === "light" || stored === "dark" || stored === "system") return stored
   return fallback
 }
@@ -47,11 +49,7 @@ export function ThemeProvider({ children, defaultTheme = "system" }: ThemeProvid
 
   React.useEffect(() => {
     setResolvedTheme(applyTheme(theme))
-    try {
-      window.localStorage.setItem(STORAGE_KEY, theme)
-    } catch {
-      /* storage may be unavailable */
-    }
+    storageSet(STORAGE_KEY, theme)
   }, [theme])
 
   // Follow the OS preference while in "system" mode.

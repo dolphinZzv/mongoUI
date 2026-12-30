@@ -169,6 +169,8 @@ export function ChartDialog({
               ? `${connectionId}::${database}::${collection}`
               : undefined
           }
+          agentCommandScope="dialog"
+          agentCommandOwner="chart-dialog"
           currentFilter={filterText}
           onApplyFilterText={(next) => {
             setFilterText(next)

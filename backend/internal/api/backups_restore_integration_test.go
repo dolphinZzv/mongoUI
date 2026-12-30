@@ -12,6 +12,7 @@ import (
 
 	"mongoui/internal/config"
 	"mongoui/internal/mongoclient"
+	"mongoui/internal/service"
 )
 
 func TestRestoreBackupIntegration(t *testing.T) {
@@ -19,7 +20,8 @@ func TestRestoreBackupIntegration(t *testing.T) {
 	if uri == "" {
 		t.Skip("set MONGOUI_TEST_MONGO_URI to run the MongoDB integration tests")
 	}
-	store, err := config.NewStore(filepath.Join(t.TempDir(), "connections.json"))
+	dataDir := t.TempDir()
+	store, err := config.NewStore(filepath.Join(dataDir, "connections.json"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -40,26 +42,31 @@ func TestRestoreBackupIntegration(t *testing.T) {
 
 	api := New(store, mgr, true, "test", nil, nil)
 	defer api.backups.Close()
-	task := BackupTask{ID: "manual", ConnectionID: conn.ID, Database: dbName, Collection: "items", Format: "json"}
-	api.backups.mu.Lock()
-	api.backups.dir = t.TempDir()
-	api.backups.tasks = []BackupTask{task}
-	api.backups.mu.Unlock()
+	handler := api.Router(nil)
+	status, env := doJSON(t, handler, http.MethodPost, "/api/backups",
+		`{"name":"manual","connectionId":"`+conn.ID+`","database":"`+dbName+`","collection":"items","format":"json","enabled":false}`)
+	if status != http.StatusOK {
+		t.Fatalf("create backup task = %d %#v", status, env)
+	}
+	taskID := dataOf(t, env)["id"].(string)
 	if _, err := client.Database(dbName).Collection("items").InsertOne(ctx, map[string]any{"name": "stale"}); err != nil {
 		t.Fatal(err)
 	}
 	content := []byte(`[{"name":"Alice","n":1},{"name":"Bob","n":2}]`)
-	backupPath := filepath.Join(api.backups.dir, "manual."+dbName+".items.json")
+	backupName := taskID + "." + dbName + ".items.json"
+	backupPath := filepath.Join(dataDir, "backups", backupName)
+	if err := os.MkdirAll(filepath.Dir(backupPath), 0o700); err != nil {
+		t.Fatal(err)
+	}
 	if err := os.WriteFile(backupPath, content, 0o600); err != nil {
 		t.Fatal(err)
 	}
 	sum := sha256.Sum256(content)
-	if err := writeBackupChecksum(backupPath, sum[:]); err != nil {
+	if err := service.WriteBackupChecksum(backupPath, sum[:]); err != nil {
 		t.Fatal(err)
 	}
-	handler := api.Router(nil)
-	status, env := doJSON(t, handler, http.MethodPost, "/api/backups/manual/restore",
-		`{"file":"manual.`+dbName+`.items.json","drop":true}`)
+	status, env = doJSON(t, handler, http.MethodPost, "/api/backups/"+taskID+"/restore",
+		`{"file":"`+backupName+`","drop":true}`)
 	if status != http.StatusOK {
 		t.Fatalf("restore = %d %#v", status, env)
 	}

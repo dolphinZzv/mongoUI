@@ -1,3 +1,4 @@
+import { storageGet } from "@/lib/storage"
 import type { ChatMessage } from "@/lib/agentChatTypes"
 
 export interface PersistedState {
@@ -16,9 +17,9 @@ export interface DockPosition {
 }
 
 export function loadPosition(): DockPosition | null {
+  const raw = storageGet(POSITION_KEY)
+  if (!raw) return null
   try {
-    const raw = localStorage.getItem(POSITION_KEY)
-    if (!raw) return null
     const parsed = JSON.parse(raw) as Partial<DockPosition>
     if (typeof parsed.x !== "number" || typeof parsed.y !== "number") return null
     if (!Number.isFinite(parsed.x) || !Number.isFinite(parsed.y)) return null
@@ -36,9 +37,9 @@ export function uid(prefix: string): string {
 }
 
 export function loadPersisted(): PersistedState {
+  const raw = storageGet(STORAGE_KEY)
+  if (!raw) return { conversationId: null, messages: [] }
   try {
-    const raw = localStorage.getItem(STORAGE_KEY)
-    if (!raw) return { conversationId: null, messages: [] }
     const parsed = JSON.parse(raw) as Partial<PersistedState>
     return {
       conversationId: typeof parsed.conversationId === "string" ? parsed.conversationId : null,

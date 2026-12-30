@@ -1,3 +1,4 @@
+import { storageGetBool, storageRemove, storageSetBool } from "@/lib/storage"
 import { useEffect, useState } from "react"
 
 import { agentTools, callAgentTool } from "@/lib/agentTools"
@@ -31,22 +32,14 @@ let agentEnabled = readPref()
 const prefListeners = new Set<(v: boolean) => void>()
 
 function readPref(): boolean {
-  try {
-    return localStorage.getItem(PREF_KEY) === "1"
-  } catch {
-    return false
-  }
+  return storageGetBool(PREF_KEY)
 }
 
 export function setAgentEnabled(value: boolean): void {
   if (agentEnabled === value) return
   agentEnabled = value
-  try {
-    if (value) localStorage.setItem(PREF_KEY, "1")
-    else localStorage.removeItem(PREF_KEY)
-  } catch {
-    /* storage may be unavailable */
-  }
+  if (value) storageSetBool(PREF_KEY, true)
+  else storageRemove(PREF_KEY)
   for (const listener of prefListeners) listener(value)
 }
 

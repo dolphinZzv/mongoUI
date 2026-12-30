@@ -1,4 +1,5 @@
 import type { DocsQueryState } from "@/lib/router"
+import { storageGet, storageSet } from "@/lib/storage"
 
 /**
  * Collection tabs: the collections opened in the main area, with the tab and
@@ -37,9 +38,9 @@ function isTab(value: unknown): value is CollectionTab {
 }
 
 export function readTabs(): CollectionTab[] {
+  const raw = storageGet(STORAGE_KEY)
+  if (!raw) return []
   try {
-    const raw = localStorage.getItem(STORAGE_KEY)
-    if (!raw) return []
     const parsed = JSON.parse(raw)
     return Array.isArray(parsed) ? parsed.filter(isTab) : []
   } catch {
@@ -48,9 +49,5 @@ export function readTabs(): CollectionTab[] {
 }
 
 export function writeTabs(tabs: CollectionTab[]): void {
-  try {
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(tabs))
-  } catch {
-    /* storage may be unavailable */
-  }
+  storageSet(STORAGE_KEY, JSON.stringify(tabs))
 }

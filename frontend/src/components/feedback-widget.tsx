@@ -1,3 +1,4 @@
+import { storageGetBool, storageSetBool } from "@/lib/storage"
 import * as React from "react"
 import { Loader2, MessageSquare, Send, X } from "lucide-react"
 import { toast } from "sonner"
@@ -20,19 +21,11 @@ import { useI18n } from "@/lib/i18n"
 const DISMISSED_KEY = "mongoui-feedback-dismissed"
 
 function readDismissed(): boolean {
-  try {
-    return localStorage.getItem(DISMISSED_KEY) === "1"
-  } catch {
-    return false
-  }
+  return storageGetBool(DISMISSED_KEY)
 }
 
 function writeDismissed(dismissed: boolean): void {
-  try {
-    localStorage.setItem(DISMISSED_KEY, dismissed ? "1" : "0")
-  } catch {
-    /* storage may be unavailable */
-  }
+  storageSetBool(DISMISSED_KEY, dismissed)
 }
 
 interface FeedbackWidgetProps {

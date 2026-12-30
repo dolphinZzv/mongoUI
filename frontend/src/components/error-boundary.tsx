@@ -1,3 +1,4 @@
+import { storageGet } from "@/lib/storage"
 import * as React from "react"
 import { AlertTriangle, RefreshCw } from "lucide-react"
 
@@ -10,7 +11,7 @@ import zh from "@/lib/i18n/zh"
 function labels(): (key: string) => string {
   let locale: "en" | "zh" = "en"
   try {
-    const stored = localStorage.getItem("mongoui-lang")
+    const stored = storageGet("mongoui-lang")
     if (stored === "zh" || stored === "en") locale = stored
     else if (/^zh/i.test(navigator.language)) locale = "zh"
   } catch {

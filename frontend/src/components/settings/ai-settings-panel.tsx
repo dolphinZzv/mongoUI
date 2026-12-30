@@ -1,7 +1,8 @@
 import * as React from "react"
-import { Loader2, RefreshCw, Trash2, TriangleAlert } from "lucide-react"
+import { Loader2, RefreshCw, TriangleAlert } from "lucide-react"
 import { toast } from "sonner"
 
+import { AIProfilesSection } from "@/components/settings/ai-profiles-section"
 import { Panel } from "@/components/settings/panel"
 import {
   AlertDialog,
@@ -371,84 +372,17 @@ export function AISettingsPanel() {
         </p>
       ) : (
         <div className="space-y-4">
-          <div className="grid gap-2 rounded-lg border p-3">
-            <div className="space-y-1">
-              <Label>{t("ai.profilesTitle")}</Label>
-              <p className="text-muted-foreground text-xs">{t("ai.profilesHint")}</p>
-            </div>
-            {profiles.length === 0 ? (
-              <p className="text-muted-foreground text-xs">{t("ai.profilesEmpty")}</p>
-            ) : (
-              <div className="space-y-1.5">
-                {profiles.map((profile) => {
-                  const active = profile.id === activeProfileId
-                  const masked = profile.apiKeyMasked || profile.adkTokenMasked
-                  return (
-                    <div
-                      key={profile.id}
-                      className="flex flex-wrap items-center gap-2 rounded-md border px-2 py-1.5 text-xs"
-                    >
-                      <span className="min-w-0 flex-1 truncate font-medium">
-                        {profile.name}
-                        <span className="text-muted-foreground ml-1 font-normal">
-                          {profile.provider}
-                          {profile.model ? ` / ${profile.model}` : ""}
-                        </span>
-                      </span>
-                      {masked ? (
-                        <span className="text-muted-foreground font-mono text-[10px]">{masked}</span>
-                      ) : null}
-                      {active ? (
-                        <Badge variant="secondary" className="px-1.5 py-0 text-[10px]">
-                          {t("ai.activeProfile")}
-                        </Badge>
-                      ) : (
-                        <Button
-                          type="button"
-                          variant="outline"
-                          size="sm"
-                          className="h-6 px-2 text-[11px]"
-                          disabled={profileBusy}
-                          onClick={() => void selectProfile(profile.id)}
-                        >
-                          {t("ai.useProfile")}
-                        </Button>
-                      )}
-                      <Button
-                        type="button"
-                        variant="ghost"
-                        size="icon-sm"
-                        className="h-6 w-6"
-                        disabled={profileBusy}
-                        onClick={() => void removeProfile(profile.id)}
-                        title={t("ai.deleteProfile")}
-                        aria-label={t("ai.deleteProfile")}
-                      >
-                        <Trash2 className="size-3.5" />
-                      </Button>
-                    </div>
-                  )
-                })}
-              </div>
-            )}
-            <div className="flex flex-wrap gap-2">
-              <Input
-                value={profileName}
-                onChange={(event) => setProfileName(event.target.value)}
-                placeholder={t("ai.profilePlaceholder")}
-                className="max-w-xs"
-              />
-              <Button
-                type="button"
-                variant="outline"
-                onClick={() => void saveCurrentProfile()}
-                disabled={!profileName.trim() || !form.provider || profileBusy}
-              >
-                {profileBusy ? <Loader2 className="animate-spin" /> : null}
-                {t("ai.saveProfile")}
-              </Button>
-            </div>
-          </div>
+          <AIProfilesSection
+            profiles={profiles}
+            activeProfileId={activeProfileId}
+            profileName={profileName}
+            onProfileNameChange={setProfileName}
+            profileBusy={profileBusy}
+            provider={form.provider}
+            onSave={() => void saveCurrentProfile()}
+            onSelect={(id) => void selectProfile(id)}
+            onDelete={(id) => void removeProfile(id)}
+          />
           <div className="grid gap-1.5">
             <Label>{t("ai.providerPreset")}</Label>
             <Select value={presetId || "custom"} onValueChange={applyPreset}>

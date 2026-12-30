@@ -1,6 +1,7 @@
 import * as React from "react"
 
 import { POSITION_KEY, loadPosition, type DockPosition } from "@/lib/agentChatStorage"
+import { storageRemove, storageSet } from "@/lib/storage"
 
 /** Draggable floating dock position with localStorage persistence and clamping. */
 export function useAgentDockDrag(open: boolean) {
@@ -9,12 +10,8 @@ export function useAgentDockDrag(open: boolean) {
   const dragCleanupRef = React.useRef<(() => void) | null>(null)
 
   React.useEffect(() => {
-    try {
-      if (position) localStorage.setItem(POSITION_KEY, JSON.stringify(position))
-      else localStorage.removeItem(POSITION_KEY)
-    } catch {
-      /* storage may be unavailable */
-    }
+    if (position) storageSet(POSITION_KEY, JSON.stringify(position))
+    else storageRemove(POSITION_KEY)
   }, [position])
 
   React.useEffect(() => () => dragCleanupRef.current?.(), [])

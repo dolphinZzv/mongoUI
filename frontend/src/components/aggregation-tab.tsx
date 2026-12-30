@@ -1,3 +1,4 @@
+import { storageGet, storageSet } from "@/lib/storage"
 import * as React from "react"
 import { Activity, Copy, Loader2, Play } from "lucide-react"
 import { toast } from "sonner"
@@ -57,11 +58,7 @@ const EXAMPLES: { labelKey: string; pipeline: string }[] = [
 ]
 
 function readStored(key: string, fallback: string): string {
-  try {
-    return localStorage.getItem(key) || fallback
-  } catch {
-    return fallback
-  }
+  return storageGet(key) || fallback
 }
 
 const DEFAULT_PIPELINE = "[\n  { \"$limit\": 20 }\n]"
@@ -137,11 +134,7 @@ export function AggregationTab({
   }, [pipelineStorageKey])
 
   React.useEffect(() => {
-    try {
-      localStorage.setItem(pipelineStorageKey, pipeline)
-    } catch {
-      /* storage may be unavailable */
-    }
+    storageSet(pipelineStorageKey, pipeline)
   }, [pipeline, pipelineStorageKey])
 
   React.useEffect(() => {

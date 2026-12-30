@@ -1,12 +1,14 @@
 import * as React from "react"
 
-import { registerAgentCommand } from "@/lib/agentCommands"
+import { registerAgentCommand, type AgentCommandHandler } from "@/lib/agentCommands"
 import { api } from "@/lib/api"
 import type { AIProfileInput } from "@/lib/types"
 
 /** Registers multi-BYOK profile management commands globally. */
 export function useByokAgentCommands() {
   React.useEffect(() => {
+    const register = (name: string, handler: AgentCommandHandler) =>
+      registerAgentCommand(name, handler, { scope: "global", owner: "app:byok" })
     const findProfile = async (selector: unknown) => {
       const query = typeof selector === "string" ? selector.trim() : ""
       if (!query) throw new Error("A profile id or name is required")
@@ -18,10 +20,10 @@ export function useByokAgentCommands() {
       return match
     }
     const cleanups = [
-      registerAgentCommand("byok.list", async () => {
+      register("byok.list", async () => {
         return await api.listAIProfiles()
       }),
-      registerAgentCommand("byok.add", async (args) => {
+      register("byok.add", async (args) => {
         const name = typeof args.name === "string" ? args.name.trim() : ""
         if (!name) throw new Error("byok.add requires a profile name")
         const input: AIProfileInput = {
@@ -41,12 +43,12 @@ export function useByokAgentCommands() {
         const result = await api.saveAIProfile(input)
         return { ok: true, profile: result.profile, activeProfileId: result.activeProfileId }
       }),
-      registerAgentCommand("byok.remove", async (args) => {
+      register("byok.remove", async (args) => {
         const profile = await findProfile(args.id ?? args.name)
         const result = await api.deleteAIProfile(profile.id)
         return { ok: true, deleted: profile.id, activeProfileId: result.activeProfileId }
       }),
-      registerAgentCommand("byok.select", async (args) => {
+      register("byok.select", async (args) => {
         const profile = await findProfile(args.id ?? args.name)
         const result = await api.selectAIProfile(profile.id)
         return {

@@ -1,6 +1,6 @@
 import * as React from "react"
 
-import { registerAgentCommand } from "@/lib/agentCommands"
+import { registerAgentCommand, type AgentCommandHandler } from "@/lib/agentCommands"
 import { api } from "@/lib/api"
 import { normalizeChartConfig, type SavedChartView } from "@/lib/chart"
 import type { Connection, DashboardConfig } from "@/lib/types"
@@ -140,8 +140,10 @@ async function dashboardSnapshot(selector?: unknown) {
 /** Registers read-only dashboard inspection commands globally (available on any page). */
 export function useDashboardAgentCommands() {
   React.useEffect(() => {
+    const register = (name: string, handler: AgentCommandHandler) =>
+      registerAgentCommand(name, handler, { scope: "global", owner: "app:dashboard" })
     const cleanups = [
-      registerAgentCommand("dashboard.list", async () => {
+      register("dashboard.list", async () => {
         const { version, dashboards } = await loadDashboards()
         return {
           version,
@@ -156,10 +158,10 @@ export function useDashboardAgentCommands() {
           })),
         }
       }),
-      registerAgentCommand("dashboard.get", async (args) => {
+      register("dashboard.get", async (args) => {
         return await dashboardSnapshot(args.dashboard ?? args.id ?? args.name)
       }),
-      registerAgentCommand("dashboard.charts", async (args) => {
+      register("dashboard.charts", async (args) => {
         const snapshot = await dashboardSnapshot(args.dashboard ?? args.id ?? args.name)
         return {
           dashboard: { id: snapshot.dashboard.id, name: snapshot.dashboard.name },

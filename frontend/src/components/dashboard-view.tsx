@@ -1,11 +1,8 @@
 import * as React from "react"
 import {
   AlertTriangle,
-  BarChart3,
   Check,
-  Database,
   Eye,
-  EyeOff,
   LayoutDashboard,
   Link2,
   ListFilter,
@@ -19,19 +16,10 @@ import { toast } from "sonner"
 
 import { useAuth } from "@/components/auth-gate"
 import { ChartFilterBox } from "@/components/chart-filter-box"
-import { ConfirmDialog } from "@/components/confirm-dialog"
+import { DashboardAllHidden, DashboardNoCharts } from "@/components/dashboard-empty-states"
 import { DashboardChartCard } from "@/components/dashboard-chart-card"
+import { DashboardDeleteConfirm, DashboardNameDialog } from "@/components/dashboard-dialogs"
 import { Button } from "@/components/ui/button"
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog"
-import { Input } from "@/components/ui/input"
-import { Label } from "@/components/ui/label"
 import {
   Select,
   SelectContent,
@@ -40,7 +28,7 @@ import {
   SelectValue,
 } from "@/components/ui/select"
 import { ApiError, api } from "@/lib/api"
-import { registerAgentCommand } from "@/lib/agentCommands"
+import { registerAgentCommand, type AgentCommandHandler } from "@/lib/agentCommands"
 import { copyToClipboard } from "@/lib/clipboard"
 import { useChartFilter } from "@/hooks/useChartFilter"
 import { useI18n } from "@/lib/i18n"
@@ -545,8 +533,10 @@ export function DashboardView({
       if (!Number.isInteger(index)) return ""
       return orderedEntries[index]?.key ?? ""
     }
+    const register = (name: string, handler: AgentCommandHandler) =>
+      registerAgentCommand(name, handler, { scope: "page", owner: "page:dashboard" })
     const cleanups = [
-      registerAgentCommand("dashboard.reorder", (args) => {
+      register("dashboard.reorder", (args) => {
         if (Array.isArray(args.order)) {
           const requested = args.order.map((item) => resolveKey(item))
           if (requested.some((key) => !key)) {
@@ -574,7 +564,7 @@ export function DashboardView({
         updateLayout(next)
         return { ok: true, order: next.order, source: sourceKey, target: targetKey }
       }),
-      registerAgentCommand("dashboard.resize", (args) => {
+      register("dashboard.resize", (args) => {
         const key =
           resolveKey(args.chart ?? args.id ?? args.name ?? args.key) ||
           resolveIndex(args.chart ?? args.id ?? args.name ?? args.key)
@@ -973,52 +963,18 @@ export function DashboardView({
       ) : null}
 
       {noCharts ? (
-        <div className="mx-auto flex max-w-xl flex-col items-center gap-3 px-6 py-16 text-center">
-          <BarChart3 className="text-muted-foreground size-10" />
-          <h2 className="text-base font-semibold">{t("dashboard.emptyTitle")}</h2>
-          <p className="text-muted-foreground text-sm">
-            {connections.length === 0 ? t("dashboard.noConnections") : t("dashboard.empty")}
-          </p>
-          <ol className="mt-2 w-full space-y-2 text-left text-sm">
-            {[1, 2, 3].map((step) => (
-              <li key={step} className="flex items-start gap-2">
-                <span className="bg-muted text-muted-foreground flex size-5 shrink-0 items-center justify-center rounded-full text-[11px] font-medium">
-                  {step}
-                </span>
-                <span>{t(`dashboard.emptyStep${step}`)}</span>
-              </li>
-            ))}
-          </ol>
-          <div className="mt-2 flex flex-wrap justify-center gap-2">
-            {firstConnection && onOpenConnection ? (
-              <Button onClick={() => onOpenConnection(firstConnection.id)}>
-                <Database /> {t("dashboard.openConnection", { name: firstConnection.name })}
-              </Button>
-            ) : null}
-            {connections.length === 0 && onNewConnection ? (
-              <Button onClick={onNewConnection}>
-                <Plus /> {t("dashboard.newConnection")}
-              </Button>
-            ) : null}
-          </div>
-          {firstConnection && !firstConnection.connected ? (
-            <p className="text-muted-foreground text-xs">{t("dashboard.connectHint")}</p>
-          ) : null}
-        </div>
+        <DashboardNoCharts
+          connections={connections}
+          firstConnection={firstConnection}
+          onOpenConnection={onOpenConnection}
+          onNewConnection={onNewConnection}
+        />
       ) : null}
 
       {allHidden ? (
-        <div className="text-muted-foreground flex h-64 flex-col items-center justify-center gap-3 text-sm">
-          <EyeOff className="size-8" />
-          <p>{t("dashboard.allHidden")}</p>
-          <Button
-            variant="outline"
-            size="sm"
-            onClick={() => updateLayout(showAllDashboardCharts(layoutRef.current))}
-          >
-            <Eye /> {t("dashboard.showAll")}
-          </Button>
-        </div>
+        <DashboardAllHidden
+          onShowAll={() => updateLayout(showAllDashboardCharts(layoutRef.current))}
+        />
       ) : null}
 
       {showSkeleton ? (
@@ -1069,57 +1025,22 @@ export function DashboardView({
         </React.Suspense>
       ) : null}
 
-      <Dialog
-        open={nameDialog !== null}
+      <DashboardNameDialog
+        dialog={nameDialog}
         onOpenChange={(open) => {
           if (!open) setNameDialog(null)
         }}
-      >
-        <DialogContent className="sm:max-w-sm">
-          <DialogHeader>
-            <DialogTitle>
-              {nameDialog?.mode === "rename"
-                ? t("dashboard.renameTitle")
-                : t("dashboard.newTitle")}
-            </DialogTitle>
-            <DialogDescription>{t("dashboard.nameDesc")}</DialogDescription>
-          </DialogHeader>
-          <form onSubmit={(event) => void submitName(event)} className="space-y-4">
-            <div className="space-y-1">
-              <Label htmlFor="dashboard-name">{t("dashboard.nameLabel")}</Label>
-              <Input
-                id="dashboard-name"
-                value={nameDialog?.value ?? ""}
-                onChange={(event) =>
-                  setNameDialog((current) =>
-                    current ? { ...current, value: event.target.value } : current,
-                  )
-                }
-                placeholder={t("dashboard.namePlaceholder")}
-                autoFocus
-              />
-            </div>
-            <DialogFooter>
-              <Button type="button" variant="ghost" onClick={() => setNameDialog(null)}>
-                {t("common.cancel")}
-              </Button>
-              <Button type="submit" disabled={!nameDialog?.value.trim()}>
-                {nameDialog?.mode === "rename" ? <Check /> : <Plus />}
-                {nameDialog?.mode === "rename" ? t("common.save") : t("common.create")}
-              </Button>
-            </DialogFooter>
-          </form>
-        </DialogContent>
-      </Dialog>
+        onValueChange={(value) =>
+          setNameDialog((current) => (current ? { ...current, value } : current))
+        }
+        onSubmit={(event) => void submitName(event)}
+      />
 
-      <ConfirmDialog
+      <DashboardDeleteConfirm
         open={deleting}
         onOpenChange={setDeleting}
-        title={t("dashboard.deleteTitle", { name: activeDashboard?.name ?? "" })}
-        description={t("dashboard.deleteDesc")}
-        confirmLabel={t("common.delete")}
-        confirmText={activeDashboard?.name}
-        onConfirm={deleteActive}
+        name={activeDashboard?.name ?? ""}
+        onConfirm={() => void deleteActive()}
       />
     </div>
   )

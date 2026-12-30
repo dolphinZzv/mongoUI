@@ -3,6 +3,7 @@ import { createPortal } from "react-dom"
 import { Wand2 } from "lucide-react"
 
 import { useI18n } from "@/lib/i18n"
+import { navigateFilterHistory } from "@/lib/filterHistory"
 import { cn } from "@/lib/utils"
 
 /**
@@ -419,48 +420,30 @@ export function MongoFilterEditor({
     const textarea = textareaRef.current
     if (
       textarea &&
-      history.length > 0 &&
       (event.key === "ArrowUp" || event.key === "ArrowDown") &&
       !event.shiftKey &&
       !event.altKey &&
       !event.metaKey &&
-      !event.ctrlKey &&
-      textarea.selectionStart === textarea.selectionEnd
+      !event.ctrlKey
     ) {
       const caret = textarea.selectionStart ?? 0
-      const onFirstLine = value.lastIndexOf("\n", caret - 1) === -1
-      const onLastLine = value.indexOf("\n", caret) === -1
-      const browsing = historyIndexRef.current !== null
-      const canHistoryUp =
-        event.key === "ArrowUp" &&
-        onFirstLine &&
-        (value === "" || !completion)
-      const canHistoryDown = event.key === "ArrowDown" && onLastLine && browsing
-      if (canHistoryUp) {
+      const result = navigateFilterHistory(
+        history,
+        value,
+        { index: historyIndexRef.current, stash: historyStashRef.current },
+        event.key === "ArrowUp" ? "up" : "down",
+        {
+          hasSelection: textarea.selectionStart !== textarea.selectionEnd,
+          onFirstLine: value.lastIndexOf("\n", caret - 1) === -1,
+          onLastLine: value.indexOf("\n", caret) === -1,
+          completionOpen: completion !== null,
+        },
+      )
+      if (result.handled) {
         event.preventDefault()
-        if (!browsing) {
-          historyStashRef.current = value
-          historyIndexRef.current = 0
-          applyHistory(history[0])
-        } else if (historyIndexRef.current! < history.length - 1) {
-          const nextIndex = historyIndexRef.current! + 1
-          historyIndexRef.current = nextIndex
-          applyHistory(history[nextIndex])
-        }
-        return
-      }
-      if (canHistoryDown) {
-        event.preventDefault()
-        const index = historyIndexRef.current!
-        if (index <= 0) {
-          historyIndexRef.current = null
-          const stash = historyStashRef.current
-          historyStashRef.current = ""
-          applyHistory(stash)
-        } else {
-          historyIndexRef.current = index - 1
-          applyHistory(history[index - 1])
-        }
+        historyIndexRef.current = result.cursor.index
+        historyStashRef.current = result.cursor.stash
+        if (result.value !== value) applyHistory(result.value)
         return
       }
     }

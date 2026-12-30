@@ -5,7 +5,7 @@ import { collectionPath, readState } from "./state"
 const state = readState()
 const path = collectionPath(state)
 
-test("runs mongosh-style scripts with variables, loops and print output", async ({ page }) => {
+test("runs mongosh-style scripts with variables, loops and print output", { tag: "@smoke" }, async ({ page }) => {
   await page.goto(path)
   await page.locator('th[data-column="amount"]').waitFor()
   await page.getByRole("button", { name: "Toggle script console" }).click()

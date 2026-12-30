@@ -69,7 +69,7 @@ test.beforeAll(async () => {
         setTimeout(() => {
           res.write(`data: ${JSON.stringify({ choices: [{ delta: { content: "streamed" } }] })}\n\n`)
           res.end("data: [DONE]\n\n")
-        }, 350)
+        }, 800)
         return
       }
       if (lastUser?.content?.includes("run two tools") && !messages.some((m) => m.role === "tool")) {
@@ -135,7 +135,7 @@ async function configureAI(page: Page, patch: Record<string, unknown> = {}) {
   expect(response.ok()).toBeTruthy()
 }
 
-test("chats with the AI dock and manually hands off context", async ({ page }) => {
+test("chats with the AI dock and manually hands off context", { tag: "@smoke" }, async ({ page }) => {
   await configureAI(page)
   await page.goto("/")
   const dock = page.locator("[data-agent-dock]")
@@ -155,8 +155,8 @@ test("streams assistant text deltas before the turn finishes", async ({ page }) 
   await dock.getByRole("button", { name: "Expand" }).click()
   await dock.locator("textarea").fill("stream it")
   await dock.getByRole("button", { name: "Send" }).click()
-  await expect(dock.getByText("Hello", { exact: true })).toBeVisible({ timeout: 10_000 })
-  await expect(dock.getByText("Hello streamed")).toBeVisible({ timeout: 10_000 })
+  await expect(dock.getByText("Hello", { exact: true })).toBeVisible({ timeout: 15_000 })
+  await expect(dock.getByText("Hello streamed")).toBeVisible({ timeout: 15_000 })
 })
 
 test("warns before enabling browser JS execution", async ({ page }) => {
@@ -223,7 +223,7 @@ test("renders a QR code for a URL in an assistant reply", async ({ page }) => {
   await page.screenshot({ path: "/tmp/mongoui-qr-chat.png" })
 })
 
-test("switches BYOK profiles and models from the dock picker", async ({ page }) => {
+test("switches BYOK profiles and models from the dock picker", { tag: "@smoke" }, async ({ page }) => {
   await configureAI(page)
   const createProfile = async (name: string, model: string) => {
     const response = await page.request.post("/api/ai/profiles", {

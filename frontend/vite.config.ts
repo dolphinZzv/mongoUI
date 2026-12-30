@@ -47,6 +47,15 @@ export default defineConfig({
       },
     },
   },
+  preview: {
+    port: 4173,
+    proxy: {
+      "/api": {
+        target: apiProxy,
+        changeOrigin: true,
+      },
+    },
+  },
   test: {
     include: ["src/**/*.test.{ts,tsx}"],
     coverage: {

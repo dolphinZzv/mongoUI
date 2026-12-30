@@ -6,7 +6,7 @@ DATA    ?= data
 MONGO   ?= mongodb://127.0.0.1:27017
 VERSION ?= $(shell git describe --tags --always --dirty 2>/dev/null || echo dev)
 
-.PHONY: help install build frontend backend gen run dev dev-backend dev-frontend test test-unit test-e2e check-fast check fmt fmt-check vet tidy clean docker-mongo seed install-hooks sync-version
+.PHONY: help install build frontend backend gen run dev dev-backend dev-frontend test test-unit test-e2e test-e2e-smoke check-fast check fmt fmt-check vet tidy clean docker-mongo seed install-hooks sync-version
 
 help: ## Show available targets
 	@grep -E '^[a-zA-Z_-]+:.*?## .*$$' $(MAKEFILE_LIST) | \
@@ -55,6 +55,9 @@ test-unit: ## Run fast unit tests without MongoDB
 
 test-e2e: ## Run Playwright E2E tests (requires MongoDB)
 	cd frontend && pnpm run test:e2e
+
+test-e2e-smoke: ## Run critical @smoke Playwright E2E tests
+	cd frontend && pnpm run test:e2e:smoke
 
 check-fast: ## Run gofmt check, Go vet/unit tests, and frontend typecheck/unit tests
 	./scripts/check-fast.sh

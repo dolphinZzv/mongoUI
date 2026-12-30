@@ -50,7 +50,7 @@ test("reorders columns by dragging a header and persists the order", async ({ pa
   expect(reloaded.indexOf("amount")).toBeLessThan(reloaded.indexOf("orderNo"))
 })
 
-test("keeps draft filter text local until Run", async ({ page }) => {
+test("keeps draft filter text local until Run", { tag: "@smoke" }, async ({ page }) => {
   let findRequests = 0
   page.on("request", (request) => {
     if (request.method() === "POST" && request.url().endsWith("/find")) findRequests += 1
@@ -77,7 +77,7 @@ test("keeps draft filter text local until Run", async ({ page }) => {
     .toEqual(Array.from({ length: 20 }, () => "EMEA"))
 })
 
-test("recalls recent queries with ArrowUp and ArrowDown", async ({ page }) => {
+test("recalls recent queries with ArrowUp and ArrowDown", { tag: "@smoke" }, async ({ page }) => {
   const editor = page.getByTestId("mongo-filter-editor")
   await editor.fill('{"region":"EMEA"}')
   await page.getByTestId("documents-run").click()
@@ -295,7 +295,7 @@ test("paginates with _id cursors and does not recount every page", async ({ page
   await expect(page.locator("tbody tr[data-row-index]")).toHaveCount(50)
 })
 
-test("inserts a document through the dialog", async ({ page }) => {
+test("inserts a document through the dialog", { tag: "@smoke" }, async ({ page }) => {
   await page.goto(collectionPath(state, state.crudCollection))
   const rows = page.locator("tbody tr[data-row-index]")
   await expect(rows).toHaveCount(1)

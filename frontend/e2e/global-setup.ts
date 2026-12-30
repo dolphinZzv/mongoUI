@@ -5,6 +5,7 @@ import type { E2EState } from "./state"
 
 const API = "http://127.0.0.1:18299"
 const UI = "http://127.0.0.1:5285"
+const WORKERS = Math.max(1, Number(process.env.MONGOUI_E2E_WORKERS || "2"))
 
 function sessionCookie(response: Response): string {
   const cookies =
@@ -84,7 +85,6 @@ export default async function globalSetup() {
   if (!connection) throw new Error("could not create the E2E connection")
   await expectOK(`/api/connections/${connection.id}/connect`, { method: "POST" }, cookie)
 
-  const database = `mongoui_e2e_${Date.now()}`
   const collection = "orders"
   const crudCollection = "crud_items"
   const docs = Array.from({ length: 60 }, (_, index) => ({
@@ -96,31 +96,40 @@ export default async function globalSetup() {
       $date: new Date(Date.UTC(2026, 7, 1 + Math.floor(index / 3), 12)).toISOString(),
     },
   }))
-  const base = `/api/connections/${connection.id}/databases/${database}/collections`
-  await expectOK(
-    `${base}/${collection}/insert`,
-    { method: "POST", body: JSON.stringify({ documents: docs }) },
-    cookie,
-  )
-  await expectOK(
-    `${base}/${crudCollection}/insert`,
-    {
-      method: "POST",
-      body: JSON.stringify({
-        documents: [{ name: "seed", orderNo: 1, amount: 10, latencyMs: 120, region: "EMEA" }],
-      }),
-    },
-    cookie,
-  )
-
-  const state: E2EState = {
-    connectionId: connection.id,
-    database,
-    collection,
-    crudCollection,
-    cookie,
+  const baseDatabase = `mongoui_e2e_${Date.now()}`
+  for (let worker = 0; worker < WORKERS; worker++) {
+    const database = WORKERS === 1 ? baseDatabase : `${baseDatabase}_w${worker}`
+    const base = `/api/connections/${connection.id}/databases/${database}/collections`
+    await expectOK(
+      `${base}/${collection}/insert`,
+      { method: "POST", body: JSON.stringify({ documents: docs }) },
+      cookie,
+    )
+    await expectOK(
+      `${base}/${crudCollection}/insert`,
+      {
+        method: "POST",
+        body: JSON.stringify({
+          documents: [{ name: "seed", orderNo: 1, amount: 10, latencyMs: 120, region: "EMEA" }],
+        }),
+      },
+      cookie,
+    )
+    const state: E2EState = {
+      connectionId: connection.id,
+      database,
+      collection,
+      crudCollection,
+      cookie,
+    }
+    writeFileSync(
+      new URL(`./.state-${worker}.json`, import.meta.url),
+      JSON.stringify(state, null, 2),
+    )
+    if (worker === 0) {
+      writeFileSync(new URL("./.state.json", import.meta.url), JSON.stringify(state, null, 2))
+    }
   }
-  writeFileSync(new URL("./.state.json", import.meta.url), JSON.stringify(state, null, 2))
   writeFileSync(
     new URL("./.auth.json", import.meta.url),
     JSON.stringify(

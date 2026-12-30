@@ -279,12 +279,7 @@ jobs:
   e2e:
     name: E2E (Playwright + Mongo)
     needs: changes
-    if: |
-      needs.changes.outputs.e2e == 'true' && (
-        github.event_name != 'pull_request' ||
-        contains(github.event.pull_request.labels.*.name, 'run-e2e') ||
-        contains(github.event.pull_request.labels.*.name, 'full-ci')
-      )
+    if: needs.changes.outputs.e2e == 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 25
     services:
@@ -336,7 +331,18 @@ jobs:
       - name: Install Playwright browser
         run: pnpm exec playwright install --with-deps chromium
 
-      - name: Run E2E tests
+      - name: Run E2E smoke tests
+        if: |
+          github.event_name == 'pull_request' &&
+          !contains(github.event.pull_request.labels.*.name, 'run-e2e') &&
+          !contains(github.event.pull_request.labels.*.name, 'full-ci')
+        run: pnpm test:e2e:smoke
+
+      - name: Run full E2E tests
+        if: |
+          github.event_name != 'pull_request' ||
+          contains(github.event.pull_request.labels.*.name, 'run-e2e') ||
+          contains(github.event.pull_request.labels.*.name, 'full-ci')
         run: pnpm test:e2e
 
       - name: Upload Playwright report

@@ -1046,6 +1046,7 @@ export function DocumentsTab({
           onInsert={() => setEditing({ mode: "insert" })}
           queryError={queryError}
           suggestions={mqlFields}
+          history={recentFilters}
           initialDraft={initialFilterDraft}
           draftStorageKey={draftStorageKey}
           onDirtyChange={onDirtyChange}

@@ -77,6 +77,37 @@ test("keeps draft filter text local until Run", async ({ page }) => {
     .toEqual(Array.from({ length: 20 }, () => "EMEA"))
 })
 
+test("recalls recent queries with ArrowUp and ArrowDown", async ({ page }) => {
+  const editor = page.getByTestId("mongo-filter-editor")
+  await editor.fill('{"region":"EMEA"}')
+  await page.getByTestId("documents-run").click()
+  await expect(editor).toHaveValue('{"region":"EMEA"}')
+
+  await editor.fill('{"region":"APAC"}')
+  await page.getByTestId("documents-run").click()
+  await expect(editor).toHaveValue('{"region":"APAC"}')
+  await expect
+    .poll(() =>
+      page.evaluate(() => {
+        const key = Object.keys(localStorage).find((name) =>
+          name.startsWith("mongoui-recent:"),
+        )
+        return key ? (JSON.parse(localStorage.getItem(key) || "[]") as string[]).join("|") : ""
+      }),
+    )
+    .toContain('{"region":"APAC"}')
+
+  await editor.fill("")
+  await editor.press("ArrowUp")
+  await expect(editor).toHaveValue('{"region":"APAC"}')
+  await editor.press("ArrowUp")
+  await expect(editor).toHaveValue('{"region":"EMEA"}')
+  await editor.press("ArrowDown")
+  await expect(editor).toHaveValue('{"region":"APAC"}')
+  await editor.press("ArrowDown")
+  await expect(editor).toHaveValue("")
+})
+
 test("filters by a cell and hides its column from the context menu", async ({ page }) => {
   test.setTimeout(120_000)
   const firstRegion = page.locator('tbody tr[data-row-index="0"] td[data-column="region"]')

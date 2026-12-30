@@ -109,7 +109,7 @@ const dict: Record<string, string> = {
   "live.waiting": "Not listening",
   "live.error": "Change stream disconnected; reconnecting…",
   // mongo query builder
-  "mql.entryHint": "MongoDB Query Language — Enter runs, Shift+Enter adds a line",
+  "mql.entryHint": "MongoDB Query Language — Enter runs, Shift+Enter adds a line, ↑/↓ recalls recent queries",
   "mql.fixAI": "AI fix",
   "mql.fixing": "Fixing…",
   "mql.fixAIHint": "Ask the configured AI provider to repair this MQL error",

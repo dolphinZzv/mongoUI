@@ -30,6 +30,8 @@ interface DocumentsToolbarProps {
   onFixWithAI: (query: string, error: string) => Promise<string>
   /** Format the applied sort/projection together with the filter draft. */
   onFormatApplied?: () => void
+  /** Recently applied filters for ArrowUp/ArrowDown recall. */
+  history?: string[]
   /** Secondary tools rendered in the same wrapping row. */
   children?: React.ReactNode
 }
@@ -53,6 +55,7 @@ export function DocumentsToolbar({
   onDirtyChange,
   onFixWithAI,
   onFormatApplied,
+  history,
   children,
 }: DocumentsToolbarProps) {
   const filterDraft = useFilterDraft({
@@ -104,6 +107,7 @@ export function DocumentsToolbar({
           draftError={filterDraft.draftError}
           fixing={filterDraft.fixing}
           onFixWithAI={() => void filterDraft.fixWithAI()}
+          history={history}
         />
         {children}
       </div>

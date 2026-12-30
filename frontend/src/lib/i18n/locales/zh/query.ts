@@ -109,7 +109,7 @@ const dict: Record<string, string> = {
   "live.waiting": "未开始",
   "live.error": "Change Stream 连接断开，正在重连…",
   // Mongo 查询构造器
-  "mql.entryHint": "MongoDB Query Language — Enter 运行，Shift+Enter 换行",
+  "mql.entryHint": "MongoDB Query Language — Enter 运行，Shift+Enter 换行，↑/↓ 召回最近查询",
   "mql.fixAI": "AI 修复",
   "mql.fixing": "修复中…",
   "mql.fixAIHint": "调用已配置的 AI 服务修复当前 MQL 错误",

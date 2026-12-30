@@ -198,6 +198,8 @@ interface MongoFilterEditorProps {
   suggestions?: string[]
   /** Hide the templates dropdown. */
   hideTemplates?: boolean
+  /** Recently applied queries (newest first) for ArrowUp/ArrowDown recall. */
+  history?: string[]
 }
 
 const MENU_WIDTH = 280
@@ -213,6 +215,7 @@ export function MongoFilterEditor({
   autoFocus,
   suggestions = [],
   hideTemplates = false,
+  history = [],
 }: MongoFilterEditorProps) {
   const containerRef = React.useRef<HTMLDivElement>(null)
   const preRef = React.useRef<HTMLPreElement>(null)
@@ -220,6 +223,9 @@ export function MongoFilterEditor({
   const [completion, setCompletion] = React.useState<Completion | null>(null)
   const [templatesOpen, setTemplatesOpen] = React.useState(false)
   const dismissedRef = React.useRef(false)
+  const historyIndexRef = React.useRef<number | null>(null)
+  const historyStashRef = React.useRef("")
+  const appliedHistoryValueRef = React.useRef<string | null>(null)
   const { t } = useI18n()
 
   const allItems = React.useMemo(() => {
@@ -257,6 +263,25 @@ export function MongoFilterEditor({
     textarea.style.height = `${Math.min(textarea.scrollHeight, 256)}px`
     syncScroll()
   }, [value, syncScroll])
+
+  // Switching collection/recent history resets any in-progress recall cycle.
+  React.useEffect(() => {
+    historyIndexRef.current = null
+    historyStashRef.current = ""
+    appliedHistoryValueRef.current = null
+  }, [history])
+
+  // External value edits (clear, format, click recent query) end history browsing.
+  React.useEffect(() => {
+    if (
+      historyIndexRef.current !== null &&
+      appliedHistoryValueRef.current !== value
+    ) {
+      historyIndexRef.current = null
+      historyStashRef.current = ""
+      appliedHistoryValueRef.current = null
+    }
+  }, [value])
 
   const caretPosition = React.useCallback((text: string, caret: number) => {
     const textarea = textareaRef.current
@@ -373,7 +398,72 @@ export function MongoFilterEditor({
     [completion, value, insert],
   )
 
+  const applyHistory = React.useCallback(
+    (next: string) => {
+      const textarea = textareaRef.current
+      appliedHistoryValueRef.current = next
+      setCompletion(null)
+      dismissedRef.current = true
+      onChange(next)
+      const pos = next.length
+      requestAnimationFrame(() => {
+        textarea?.focus()
+        textarea?.setSelectionRange(pos, pos)
+        syncScroll()
+      })
+    },
+    [onChange, syncScroll],
+  )
+
   const handleKeyDown = (event: React.KeyboardEvent<HTMLTextAreaElement>) => {
+    const textarea = textareaRef.current
+    if (
+      textarea &&
+      history.length > 0 &&
+      (event.key === "ArrowUp" || event.key === "ArrowDown") &&
+      !event.shiftKey &&
+      !event.altKey &&
+      !event.metaKey &&
+      !event.ctrlKey &&
+      textarea.selectionStart === textarea.selectionEnd
+    ) {
+      const caret = textarea.selectionStart ?? 0
+      const onFirstLine = value.lastIndexOf("\n", caret - 1) === -1
+      const onLastLine = value.indexOf("\n", caret) === -1
+      const browsing = historyIndexRef.current !== null
+      const canHistoryUp =
+        event.key === "ArrowUp" &&
+        onFirstLine &&
+        (value === "" || !completion)
+      const canHistoryDown = event.key === "ArrowDown" && onLastLine && browsing
+      if (canHistoryUp) {
+        event.preventDefault()
+        if (!browsing) {
+          historyStashRef.current = value
+          historyIndexRef.current = 0
+          applyHistory(history[0])
+        } else if (historyIndexRef.current! < history.length - 1) {
+          const nextIndex = historyIndexRef.current! + 1
+          historyIndexRef.current = nextIndex
+          applyHistory(history[nextIndex])
+        }
+        return
+      }
+      if (canHistoryDown) {
+        event.preventDefault()
+        const index = historyIndexRef.current!
+        if (index <= 0) {
+          historyIndexRef.current = null
+          const stash = historyStashRef.current
+          historyStashRef.current = ""
+          applyHistory(stash)
+        } else {
+          historyIndexRef.current = index - 1
+          applyHistory(history[index - 1])
+        }
+        return
+      }
+    }
     if (completion) {
       if (event.key === "ArrowDown") {
         event.preventDefault()
@@ -428,6 +518,9 @@ export function MongoFilterEditor({
           value={value}
           onChange={(event) => {
             const next = event.target.value
+            historyIndexRef.current = null
+            historyStashRef.current = ""
+            appliedHistoryValueRef.current = null
             dismissedRef.current = false
             onChange(next)
             refreshCompletion(next)

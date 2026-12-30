@@ -21,6 +21,8 @@ interface DocumentsFilterBarProps {
   draftError: string | null
   fixing: boolean
   onFixWithAI: () => void
+  /** Recently applied filters for ArrowUp/ArrowDown recall. */
+  history?: string[]
 }
 
 /**
@@ -42,6 +44,7 @@ export function DocumentsFilterBar({
   draftError,
   fixing,
   onFixWithAI,
+  history,
 }: DocumentsFilterBarProps) {
   const { t } = useI18n()
 
@@ -61,6 +64,7 @@ export function DocumentsFilterBar({
           }}
           placeholder={t("docs.filterPlaceholder")}
           suggestions={suggestions}
+          history={history}
         />
       </div>
       {loading ? (

@@ -103,6 +103,31 @@ func (a *API) listAIModels(w http.ResponseWriter, r *http.Request) {
 	ok(w, result)
 }
 
+func (a *API) updateAIModel(w http.ResponseWriter, r *http.Request) {
+	var in struct {
+		Model string `json:"model"`
+	}
+	if err := decodeJSON(r, &in); err != nil {
+		badRequest(w, err)
+		return
+	}
+	view, err := a.aiSvc.UpdateModel(a.aiUserKey(r), in.Model)
+	if err != nil {
+		writeAIError(w, err)
+		return
+	}
+	ok(w, view)
+}
+
+func (a *API) listSavedAIModels(w http.ResponseWriter, r *http.Request) {
+	result, err := a.aiSvc.ListSavedModels(r.Context(), a.aiUserKey(r))
+	if err != nil {
+		writeAIError(w, err)
+		return
+	}
+	ok(w, result)
+}
+
 func (a *API) generateAIFilter(w http.ResponseWriter, r *http.Request) {
 	var in service.AIFilterInput
 	if err := decodeJSON(r, &in); err != nil {

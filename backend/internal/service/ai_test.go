@@ -2,8 +2,11 @@ package service
 
 import (
 	"errors"
+	"net/http"
+	"net/http/httptest"
 	"testing"
 
+	"mongoui/internal/ai"
 	"mongoui/internal/config"
 )
 
@@ -84,3 +87,55 @@ func TestAIServiceFilterValidation(t *testing.T) {
 }
 
 func strPtr(value string) *string { return &value }
+
+func TestAIServiceUpdateModelAndListSavedModels(t *testing.T) {
+	t.Setenv("MONGOUI_ALLOW_PRIVATE_AI", "1")
+	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/models" || r.Header.Get("Authorization") != "Bearer sk-saved-key" {
+			http.Error(w, "unexpected request", http.StatusUnauthorized)
+			return
+		}
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(`{"data":[{"id":"model-b"},{"id":"model-a"}]}`))
+	}))
+	defer upstream.Close()
+
+	svc := NewAI(config.NewSettings(config.DefaultMCPSettings()))
+	if _, err := svc.Update("local", AISettingsInput{
+		Provider: "openai",
+		BaseURL:  upstream.URL,
+		Model:    "model-a",
+		APIKey:   strPtr("sk-saved-key"),
+	}); err != nil {
+		t.Fatalf("setup update: %v", err)
+	}
+
+	view, err := svc.UpdateModel("local", " model-b ")
+	if err != nil {
+		t.Fatalf("update model: %v", err)
+	}
+	if view.Model != "model-b" || view.Provider != "openai" || !view.HasAPIKey {
+		t.Fatalf("unexpected updated view: %#v", view)
+	}
+
+	_, err = svc.UpdateModel("local", "   ")
+	var validation *ValidationError
+	if !errors.As(err, &validation) {
+		t.Fatalf("empty model should be ValidationError, got %v", err)
+	}
+	if _, err := svc.UpdateModel("other-user", "model-c"); !errors.As(err, &validation) {
+		t.Fatalf("unconfigured user should be ValidationError, got %v", err)
+	}
+
+	list, err := svc.ListSavedModels(t.Context(), "local")
+	if err != nil {
+		t.Fatalf("list saved models: %v", err)
+	}
+	if list["provider"] != "openai" {
+		t.Fatalf("provider = %#v", list["provider"])
+	}
+	models, ok := list["models"].([]ai.ModelInfo)
+	if !ok || len(models) != 2 || models[0].ID != "model-a" || models[1].ID != "model-b" {
+		t.Fatalf("models = %#v", list["models"])
+	}
+}

@@ -8,6 +8,11 @@ let server: Server
 
 test.beforeAll(async () => {
   server = createServer((req, res) => {
+    if (req.method === "GET" && req.url === "/models") {
+      res.writeHead(200, { "Content-Type": "application/json" })
+      res.end(JSON.stringify({ data: [{ id: "e2e-fake" }, { id: "e2e-fake-2" }] }))
+      return
+    }
     if (req.method !== "POST" || !req.url?.endsWith("/chat/completions")) {
       res.writeHead(404)
       res.end()
@@ -216,4 +221,48 @@ test("renders a QR code for a URL in an assistant reply", async ({ page }) => {
   expect(box?.width ?? 0).toBeGreaterThan(40)
   expect(box?.height ?? 0).toBeGreaterThan(40)
   await page.screenshot({ path: "/tmp/mongoui-qr-chat.png" })
+})
+
+test("switches BYOK profiles and models from the dock picker", async ({ page }) => {
+  await configureAI(page)
+  const createProfile = async (name: string, model: string) => {
+    const response = await page.request.post("/api/ai/profiles", {
+      data: {
+        name,
+        provider: "openai",
+        baseURL: `http://127.0.0.1:${FAKE_PORT}`,
+        model,
+        apiKey: "e2e-key",
+        apiMode: "chat",
+      },
+    })
+    expect(response.ok()).toBeTruthy()
+    const body = (await response.json()) as { data: { profile: { id: string } } }
+    return body.data.profile.id
+  }
+  const firstId = await createProfile("E2E Profile A", "e2e-fake")
+  const secondId = await createProfile("E2E Profile B", "e2e-fake-2")
+  try {
+    await page.goto("/")
+    const dock = page.locator("[data-agent-dock]")
+    await dock.getByRole("button", { name: "Expand" }).click()
+    const picker = dock.getByTestId("agent-model-picker")
+    await expect(picker).toBeVisible()
+
+    await picker.click()
+    await dock.getByTestId(`agent-profile-option-${firstId}`).click()
+    await expect(picker).toHaveAttribute("title", /E2E Profile A: openai \/ e2e-fake/)
+
+    await picker.click()
+    await dock.getByTestId(`agent-profile-option-${secondId}`).click()
+    await expect(picker).toHaveAttribute("title", /E2E Profile B: openai \/ e2e-fake-2/)
+
+    await picker.click()
+    await expect(dock.getByTestId("agent-model-option-e2e-fake")).toBeVisible()
+    await dock.getByTestId("agent-model-option-e2e-fake").click()
+    await expect(picker).toHaveAttribute("title", /openai \/ e2e-fake$/)
+  } finally {
+    await page.request.delete(`/api/ai/profiles/${firstId}`)
+    await page.request.delete(`/api/ai/profiles/${secondId}`)
+  }
 })

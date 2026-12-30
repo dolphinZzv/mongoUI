@@ -38,6 +38,13 @@ export const aiApi = {
       method: "POST",
       body: JSON.stringify(input),
     }),
+  listSavedAIModels: () =>
+    request<{ provider: string; models: AIModel[] }>("/ai/models", { cache: "no-store" }),
+  updateAIModel: (model: string) =>
+    request<AISettings>("/ai/model", {
+      method: "PUT",
+      body: JSON.stringify({ model }),
+    }),
   generateAIFilter: (input: AIFilterInput) =>
     request<AIFilterResult>("/ai/filter", { method: "POST", body: JSON.stringify(input) }),
   listAgentConversations: () =>

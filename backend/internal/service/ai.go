@@ -197,6 +197,54 @@ func (s *AIService) Test(ctx context.Context, userKey string, in AISettingsInput
 	return map[string]string{"provider": cfg.Provider, "model": cfg.Model}, nil
 }
 
+// UpdateModel switches only the active model while preserving the provider,
+// credentials and every other agent setting. It is used by quick model/profile
+// switchers in the AI module.
+func (s *AIService) UpdateModel(userKey, model string) (AISettingsView, error) {
+	model = strings.TrimSpace(model)
+	if model == "" {
+		return AISettingsView{}, invalid(errors.New("model is required"))
+	}
+	if utf8.RuneCountInString(model) > 256 {
+		return AISettingsView{}, invalid(errors.New("model must be at most 256 characters"))
+	}
+	current, err := s.settings.GetAI(userKey)
+	if err != nil {
+		return AISettingsView{}, err
+	}
+	if strings.TrimSpace(current.Provider) == "" {
+		return AISettingsView{}, invalid(errors.New("AI provider is not configured"))
+	}
+	current.Model = model
+	cfg, err := NormalizeAI(current)
+	if err != nil {
+		return AISettingsView{}, invalid(err)
+	}
+	if err := s.settings.SetAI(userKey, cfg); err != nil {
+		return AISettingsView{}, err
+	}
+	return AIView(cfg), nil
+}
+
+// ListSavedModels queries the provider's models endpoint with the account's
+// saved credentials (without requiring the browser to resend the API key).
+func (s *AIService) ListSavedModels(ctx context.Context, userKey string) (map[string]any, error) {
+	cfg, err := s.settings.GetAI(userKey)
+	if err != nil {
+		return nil, err
+	}
+	if err := ValidateAIConfig(cfg); err != nil {
+		return nil, &ConfigError{Err: err}
+	}
+	listCtx, cancel := context.WithTimeout(ctx, time.Duration(cfg.EffectiveAIRequestTimeoutSeconds())*time.Second)
+	defer cancel()
+	models, err := ai.ListModels(listCtx, cfg)
+	if err != nil {
+		return nil, &ProviderError{Err: err}
+	}
+	return map[string]any{"provider": cfg.Provider, "models": models}, nil
+}
+
 func (s *AIService) ListModels(ctx context.Context, userKey string, in AISettingsInput) (map[string]any, error) {
 	cfg, err := s.prepareProvider(userKey, in)
 	if err != nil {

@@ -15,6 +15,7 @@ import {
 import { toast } from "sonner"
 
 import { AgentHistoryMenu, AgentMessageList } from "@/components/agent-chat-messages"
+import { AgentModelPicker } from "@/components/agent-model-picker"
 import { MangoIcon } from "@/components/mango-icon"
 import { Button } from "@/components/ui/button"
 import {
@@ -45,7 +46,14 @@ import {
 import { useI18n } from "@/lib/i18n"
 import { markOnboardingStep } from "@/lib/onboarding"
 import { hasOpenModal, shouldIgnoreGlobalShortcut } from "@/lib/keyboard"
-import type { AIProposal, AgentConversationSummary } from "@/lib/types"
+import type {
+  AIModel,
+  AIProfile,
+  AIProposal,
+  AISettings,
+  AIProvider,
+  AgentConversationSummary,
+} from "@/lib/types"
 import { cn } from "@/lib/utils"
 
 interface AgentChatDockProps {
@@ -67,6 +75,14 @@ export function AgentChatDock({ contextLabel, routeContext }: AgentChatDockProps
   const [busy, setBusy] = React.useState(false)
   const [statusText, setStatusText] = React.useState("")
   const [aiConfigured, setAiConfigured] = React.useState<boolean | null>(null)
+  const [currentProvider, setCurrentProvider] = React.useState<AIProvider | "">("")
+  const [currentModel, setCurrentModel] = React.useState("")
+  const [profiles, setProfiles] = React.useState<AIProfile[]>([])
+  const [activeProfileId, setActiveProfileId] = React.useState("")
+  const [models, setModels] = React.useState<AIModel[]>([])
+  const [modelsLoading, setModelsLoading] = React.useState(false)
+  const [modelsError, setModelsError] = React.useState("")
+  const [modelSwitching, setModelSwitching] = React.useState(false)
   const [agentSupported, setAgentSupported] = React.useState(true)
   const [allowAgentJS, setAllowAgentJS] = React.useState(false)
   const [allowAgentScript, setAllowAgentScript] = React.useState(false)
@@ -92,19 +108,102 @@ export function AgentChatDock({ contextLabel, routeContext }: AgentChatDockProps
   const routeContextRef = React.useRef(routeContext)
   routeContextRef.current = routeContext
 
+  const applyAISettings = React.useCallback((cfg: AISettings) => {
+    setAiConfigured(Boolean(cfg.provider))
+    setCurrentProvider(cfg.provider)
+    setCurrentModel(cfg.model)
+    allowAgentJSRef.current = Boolean(cfg.allowAgentJS)
+    setAllowAgentJS(Boolean(cfg.allowAgentJS))
+    setAllowAgentScript(Boolean(cfg.allowAgentScript))
+    setAgentSupported(cfg.agentSupported !== false)
+    setHistoryMode(cfg.chatHistoryMode === "server" ? "server" : "local")
+  }, [])
+
   const refreshAISettings = React.useCallback(async () => {
     try {
       const cfg = await api.getAISettings()
-      setAiConfigured(Boolean(cfg.provider))
-      allowAgentJSRef.current = Boolean(cfg.allowAgentJS)
-      setAllowAgentJS(Boolean(cfg.allowAgentJS))
-      setAllowAgentScript(Boolean(cfg.allowAgentScript))
-      setAgentSupported(cfg.agentSupported !== false)
-      setHistoryMode(cfg.chatHistoryMode === "server" ? "server" : "local")
+      applyAISettings(cfg)
     } catch {
       /* keep the previous known state on a transient settings failure */
     }
-  }, [])
+    try {
+      const result = await api.listAIProfiles()
+      setProfiles(Array.isArray(result.profiles) ? result.profiles : [])
+      setActiveProfileId(result.activeProfileId ?? "")
+    } catch {
+      /* profiles are optional; keep the last known list */
+    }
+  }, [applyAISettings])
+
+  const loadSavedModels = React.useCallback(async () => {
+    if (!currentProvider || currentProvider === "adk") {
+      setModels([])
+      setModelsError("")
+      return
+    }
+    setModelsLoading(true)
+    setModelsError("")
+    try {
+      const result = await api.listSavedAIModels()
+      setModels(Array.isArray(result.models) ? result.models : [])
+    } catch (err) {
+      setModels([])
+      setModelsError(
+        err instanceof Error ? err.message : t("agentDock.modelsLoadFailed"),
+      )
+    } finally {
+      setModelsLoading(false)
+    }
+  }, [currentProvider, t])
+
+  const switchProfile = React.useCallback(
+    async (id: string) => {
+      if (modelSwitching || busy) return
+      setModelSwitching(true)
+      try {
+        const result = await api.selectAIProfile(id)
+        applyAISettings(result.settings)
+        setActiveProfileId(result.activeProfileId || id)
+        setModels([])
+        setModelsError("")
+        toast.success(t("ai.profileSelected"))
+        try {
+          const list = await api.listAIProfiles()
+          setProfiles(Array.isArray(list.profiles) ? list.profiles : [])
+          setActiveProfileId(list.activeProfileId ?? result.activeProfileId ?? id)
+        } catch {
+          /* keep the selected id from the select response */
+        }
+      } catch (err) {
+        toast.error(
+          err instanceof Error ? err.message : t("ai.profileSelectFailed"),
+        )
+      } finally {
+        setModelSwitching(false)
+      }
+    },
+    [applyAISettings, busy, modelSwitching, t],
+  )
+
+  const switchModel = React.useCallback(
+    async (next: string) => {
+      const value = next.trim()
+      if (!value || modelSwitching || busy) return
+      setModelSwitching(true)
+      try {
+        const cfg = await api.updateAIModel(value)
+        applyAISettings(cfg)
+        toast.success(t("agentDock.modelSwitched", { model: cfg.model || value }))
+      } catch (err) {
+        toast.error(
+          err instanceof Error ? err.message : t("agentDock.modelSwitchFailed"),
+        )
+      } finally {
+        setModelSwitching(false)
+      }
+    },
+    [applyAISettings, busy, modelSwitching, t],
+  )
 
   React.useEffect(() => {
     void refreshAISettings()
@@ -937,6 +1036,23 @@ export function AgentChatDock({ contextLabel, routeContext }: AgentChatDockProps
                 {contextPicker}
               </span>
               <span className="ml-auto flex items-center gap-1">
+                {currentProvider || profiles.length > 0 ? (
+                  <AgentModelPicker
+                    provider={currentProvider}
+                    model={currentModel}
+                    profiles={profiles}
+                    activeProfileId={activeProfileId}
+                    models={models}
+                    loadingModels={modelsLoading}
+                    modelsError={modelsError}
+                    switching={modelSwitching}
+                    busy={busy}
+                    onOpen={() => void loadSavedModels()}
+                    onRefreshModels={() => void loadSavedModels()}
+                    onSelectProfile={(id) => void switchProfile(id)}
+                    onSelectModel={(next) => void switchModel(next)}
+                  />
+                ) : null}
                 <Button
                   variant="ghost"
                   size="icon-sm"

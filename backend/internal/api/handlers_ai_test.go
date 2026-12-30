@@ -470,3 +470,52 @@ func TestGzipMiddlewareCompressesJSON(t *testing.T) {
 		t.Fatalf("body = %s", body)
 	}
 }
+
+func TestAIModelSwitchEndpoints(t *testing.T) {
+	t.Setenv("MONGOUI_ALLOW_PRIVATE_AI", "1")
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/models" || r.Header.Get("Authorization") != "Bearer saved-key" {
+			t.Fatalf("unexpected models request path=%q auth=%q", r.URL.Path, r.Header.Get("Authorization"))
+		}
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(`{"data":[{"id":"model-a"},{"id":"model-b"}]}`))
+	}))
+	defer server.Close()
+
+	handler, settings := aiTestAPI(t)
+	status, env := doJSON(t, handler, http.MethodPut, "/api/ai",
+		`{"provider":"openai","baseURL":"`+server.URL+`","model":"model-a","apiKey":"saved-key","systemPrompt":"keep me"}`)
+	if status != http.StatusOK {
+		t.Fatalf("setup status = %d body %#v", status, env)
+	}
+
+	status, env = doJSON(t, handler, http.MethodPut, "/api/ai/model", `{"model":"model-b"}`)
+	if status != http.StatusOK {
+		t.Fatalf("PUT /api/ai/model status = %d body %#v", status, env)
+	}
+	data := dataOf(t, env)
+	if data["model"] != "model-b" || data["provider"] != "openai" || data["hasAPIKey"] != true || data["apiKey"] != nil {
+		t.Fatalf("unexpected switched view: %#v", data)
+	}
+	cfg, err := settings.GetAI(config.LocalAIUser)
+	if err != nil {
+		t.Fatalf("GetAI: %v", err)
+	}
+	if cfg.Model != "model-b" || cfg.APIKey != "saved-key" || cfg.SystemPrompt != "keep me" {
+		t.Fatalf("model switch did not preserve settings: %#v", cfg)
+	}
+
+	status, _ = doJSON(t, handler, http.MethodPut, "/api/ai/model", `{"model":"  "}`)
+	if status != http.StatusBadRequest {
+		t.Fatalf("empty model status = %d, want 400", status)
+	}
+
+	status, env = doJSON(t, handler, http.MethodGet, "/api/ai/models", "")
+	if status != http.StatusOK {
+		t.Fatalf("GET /api/ai/models status = %d body %#v", status, env)
+	}
+	models, _ := dataOf(t, env)["models"].([]any)
+	if len(models) != 2 || models[0].(map[string]any)["id"] != "model-a" {
+		t.Fatalf("saved models = %#v", dataOf(t, env))
+	}
+}

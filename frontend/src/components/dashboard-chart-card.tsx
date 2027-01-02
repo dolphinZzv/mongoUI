@@ -34,7 +34,10 @@ import { useInView } from "@/hooks/useInView"
 import { mergeFilters, type DashboardChart } from "@/lib/dashboardViewHelpers"
 import { useI18n } from "@/lib/i18n"
 import { cn } from "@/lib/utils"
-import type { Selection } from "@/lib/types"
+import type { MongoDocument, Selection } from "@/lib/types"
+
+const EMPTY_DOCUMENTS: MongoDocument[] = []
+const EMPTY_COLUMNS: string[] = []
 
 interface DashboardChartCardProps {
   chart: DashboardChart
@@ -95,6 +98,10 @@ export function DashboardChartCard({
     shownRows * DASHBOARD_ROW_HEIGHT + (shownRows - 1) * DASHBOARD_ROW_GAP - 52,
   )
   const hidden = isDashboardChartHidden(layout, chartKey)
+  const filter = React.useMemo(
+    () => mergeFilters(view.filter, parsedFilter),
+    [view.filter, parsedFilter],
+  )
   const widthOptions = columns > 0 ? Array.from({ length: columns }, (_, index) => index + 1) : [1, 2, 3]
   const widthLabel = (value: number) => {
     const full = columns > 0 ? columns > 1 && value >= columns : value >= 3
@@ -317,12 +324,12 @@ export function DashboardChartCard({
         {inView ? (
           <ChartView
             compact
-            documents={[]}
-            columns={[]}
+            documents={EMPTY_DOCUMENTS}
+            columns={EMPTY_COLUMNS}
             connectionId={connection.id}
             database={database}
             collection={collection}
-            filter={mergeFilters(view.filter, parsedFilter)}
+            filter={filter}
             filterValid={filterValid}
             initialConfig={view.config}
             refreshSignal={refreshSignal}

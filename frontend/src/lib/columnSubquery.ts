@@ -16,6 +16,11 @@ interface CacheEntry {
 }
 
 const cache = new Map<string, CacheEntry>()
+interface TotalEntry {
+  at: number
+  total: number
+}
+const totalCache = new Map<string, TotalEntry>()
 
 export function subqueryFilter(
   config: ColumnSubqueryConfig,
@@ -67,6 +72,7 @@ export function subqueryKey(
 
 export function clearSubqueryCache(): void {
   cache.clear()
+  totalCache.clear()
 }
 
 export interface QuerySubqueryOptions {
@@ -95,11 +101,22 @@ export async function querySubquery(
     const hit = cache.get(key)
     if (hit && now - hit.at < SUBQUERY_CACHE_TTL) return hit.page
   }
+  const totalKey = JSON.stringify([
+    connectionId,
+    targetDatabase,
+    config.collection,
+    config.field,
+    value,
+    filter,
+  ])
+  const cachedTotal = options.fresh ? undefined : totalCache.get(totalKey)
+  const knownTotal =
+    cachedTotal && now - cachedTotal.at < SUBQUERY_CACHE_TTL ? cachedTotal : null
   const req: FindRequest = {
     filter: subqueryFilter(config, value, filter),
     skip: page * config.limit,
     limit: config.limit,
-    includeTotal: true,
+    includeTotal: knownTotal === null,
   }
   const result = await api.find(
     connectionId,
@@ -109,10 +126,13 @@ export async function querySubquery(
     options.signal,
   )
   const documents = Array.isArray(result.documents) ? result.documents : []
+  const skip = page * config.limit
   const total =
-    typeof result.total === "number" && Number.isFinite(result.total)
-      ? Math.max(result.total, page * config.limit + documents.length)
-      : page * config.limit + documents.length
+    knownTotal !== null
+      ? Math.max(knownTotal.total, skip + documents.length)
+      : typeof result.total === "number" && Number.isFinite(result.total)
+        ? Math.max(result.total, skip + documents.length)
+        : skip + documents.length
   const next = { documents, total }
   if (!options.signal?.aborted) {
     if (cache.size >= CACHE_LIMIT) {
@@ -120,6 +140,13 @@ export async function querySubquery(
       if (oldest !== undefined) cache.delete(oldest)
     }
     cache.set(key, { at: now, page: next })
+    if (knownTotal === null) {
+      if (totalCache.size >= CACHE_LIMIT) {
+        const oldest = totalCache.keys().next().value
+        if (oldest !== undefined) totalCache.delete(oldest)
+      }
+      totalCache.set(totalKey, { at: now, total })
+    }
   }
   return next
 }

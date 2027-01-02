@@ -65,12 +65,18 @@ describe("querySubquery", () => {
     await querySubquery("conn", "db", config, 10000)
     expect(findMock).toHaveBeenCalledTimes(1)
 
-    await querySubquery("conn", "db", config, 10000, { page: 1 })
+    findMock.mockResolvedValueOnce({
+      documents: [{ customer: "Carol" }, { customer: "Dave" }],
+      skip: 2,
+      limit: 2,
+    })
+    const second = await querySubquery("conn", "db", config, 10000, { page: 1 })
+    expect(second.total).toBe(5)
     expect(findMock).toHaveBeenLastCalledWith(
       "conn",
       "db",
       "order_details",
-      { filter: { orderNo: 10000 }, skip: 2, limit: 2, includeTotal: true },
+      { filter: { orderNo: 10000 }, skip: 2, limit: 2, includeTotal: false },
       undefined,
     )
 

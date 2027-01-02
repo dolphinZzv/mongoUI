@@ -61,15 +61,17 @@ export function CellValue({
 }: CellValueProps) {
   const { t, locale } = useI18n()
   const timeZone = useDateTimeZone()
-  const type = valueType(value)
-  const text = formatValue(value)
+  const type = React.useMemo(() => valueType(value), [value])
+  const text = React.useMemo(() => formatValue(value), [value])
   const display =
     text.length > CELL_PREVIEW_LENGTH ? `${text.slice(0, CELL_PREVIEW_LENGTH)}…` : text
-  const expandable = Boolean(onExpand) && isPreviewableValue(value)
+  const previewable =
+    text.length > CELL_PREVIEW_LENGTH || text.includes("\n") || type === "object"
+  const expandable = Boolean(onExpand) && previewable
   const handleExpand = onExpand
     ? (event: React.MouseEvent<HTMLSpanElement>) => {
         // A shorter value can still be clipped by a narrow column.
-        if (!isPreviewableValue(value) && !cellValueOverflows(event.currentTarget)) {
+        if (!previewable && !cellValueOverflows(event.currentTarget)) {
           return
         }
         event.stopPropagation()

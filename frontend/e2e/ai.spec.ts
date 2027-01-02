@@ -137,11 +137,17 @@ async function configureAI(page: Page, patch: Record<string, unknown> = {}) {
 
 test("chats with the AI dock and manually hands off context", { tag: "@smoke" }, async ({ page }) => {
   await configureAI(page)
+  let settingsRequests = 0
+  page.on("request", (request) => {
+    if (request.method() === "GET" && request.url().endsWith("/api/ai")) settingsRequests += 1
+  })
   await page.goto("/")
   const dock = page.locator("[data-agent-dock]")
   await expect(dock).toHaveClass(/rounded-full/)
+  expect(settingsRequests).toBe(0)
   await dock.getByRole("button", { name: "Expand" }).click()
   await expect(dock).toHaveClass(/rounded-xl/)
+  await expect.poll(() => settingsRequests).toBeGreaterThan(0)
   await dock.locator("textarea").fill("hello e2e")
   await dock.getByRole("button", { name: "Send" }).click()
   await expect(dock.getByText("Hello from E2E AI")).toBeVisible()

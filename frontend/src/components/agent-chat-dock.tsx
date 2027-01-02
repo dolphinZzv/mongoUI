@@ -203,13 +203,9 @@ export function AgentChatDock({ contextLabel, routeContext }: AgentChatDockProps
   )
 
   React.useEffect(() => {
-    void refreshAISettings()
-  }, [refreshAISettings])
-
-  React.useEffect(() => {
     if (!open) return
-    // Profiles are only needed by the expanded header/model picker; running
-    // both requests in parallel avoids an extra round-trip on every send.
+    // Settings and profiles are only needed while the dock is expanded; defer
+    // both requests until first open and run them in parallel.
     void refreshAISettings()
     void refreshProfiles()
   }, [open, refreshAISettings, refreshProfiles])

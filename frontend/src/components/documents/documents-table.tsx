@@ -608,6 +608,7 @@ export function DocumentsTable() {
                         ) : (
                           <CellValue
                             value={doc[column]}
+                            previewable={previewable}
                             colorStyle={columnColorStyle(colorRule, "text")}
                             dictionary={prefs.dictionaries[column]}
                             renderer={columnRenderMode(

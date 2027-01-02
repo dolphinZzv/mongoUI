@@ -47,6 +47,8 @@ interface CellValueProps {
   toggleDisabled?: boolean
   /** Inline style for a matching conditional-color text rule. */
   colorStyle?: React.CSSProperties
+  /** Precomputed previewability from the table to avoid formatting twice. */
+  previewable?: boolean
 }
 
 /** A single BSON value rendered as a type-colored, truncated monospace cell. */
@@ -58,6 +60,7 @@ export function CellValue({
   onToggle,
   toggleDisabled = false,
   colorStyle,
+  previewable: previewableProp,
 }: CellValueProps) {
   const { t, locale } = useI18n()
   const timeZone = useDateTimeZone()
@@ -66,7 +69,8 @@ export function CellValue({
   const display =
     text.length > CELL_PREVIEW_LENGTH ? `${text.slice(0, CELL_PREVIEW_LENGTH)}…` : text
   const previewable =
-    text.length > CELL_PREVIEW_LENGTH || text.includes("\n") || type === "object"
+    previewableProp ??
+    (text.length > CELL_PREVIEW_LENGTH || text.includes("\n") || type === "object")
   const expandable = Boolean(onExpand) && previewable
   const handleExpand = onExpand
     ? (event: React.MouseEvent<HTMLSpanElement>) => {

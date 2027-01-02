@@ -110,8 +110,9 @@ async function settle(page: Page) {
 
 test("captures README screenshots from the real UI", { tag: "@docs" }, async ({ page }) => {
   test.setTimeout(150_000)
+  const skipAi = process.env.MONGOUI_DOCS_SKIP_AI === "1"
   const longcatKey = process.env.LONGCAT_API_KEY
-  if (!longcatKey) {
+  if (!skipAi && !longcatKey) {
     throw new Error(
       "LONGCAT_API_KEY is required for README screenshots; configure it in the gitignored .env file.",
     )
@@ -322,6 +323,7 @@ test("captures README screenshots from the real UI", { tag: "@docs" }, async ({ 
   await expect(page.locator(".dashboard-grid-custom")).toBeVisible()
   await settle(page)
   await page.screenshot({ path: path.join(docsDir, "dashboard-light.png") })
+  if (skipAi) return
 
   // 6. AI assistant with the real LongCat provider (no fake AI server).
   const aiResponse = await page.request.put("/api/ai", {

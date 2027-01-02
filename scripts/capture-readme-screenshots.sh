@@ -7,6 +7,8 @@
 # - Loads local secrets from the gitignored .env file.
 # - Requires a real LongCat API key for the AI assistant screenshot (never uses
 #   a fake AI server).
+# - Set MONGOUI_DOCS_SKIP_AI=1 for a fast pass that keeps the existing AI
+#   screenshot while refreshing the other UI screenshots.
 #
 set -euo pipefail
 
@@ -19,13 +21,15 @@ if [[ -f "$ROOT/.env" ]]; then
   set +a
 fi
 
-if [[ -z "${LONGCAT_API_KEY:-}" ]]; then
-  echo "error: LONGCAT_API_KEY is missing. Add it to the gitignored .env file." >&2
-  exit 1
+export MONGOUI_DOCS_SKIP_AI="${MONGOUI_DOCS_SKIP_AI:-0}"
+if [[ "$MONGOUI_DOCS_SKIP_AI" != "1" ]]; then
+  if [[ -z "${LONGCAT_API_KEY:-}" ]]; then
+    echo "error: LONGCAT_API_KEY is missing. Add it to the gitignored .env file." >&2
+    exit 1
+  fi
+  export LONGCAT_BASE_URL="${LONGCAT_BASE_URL:-https://api.longcat.chat/openai/v1}"
+  export LONGCAT_MODEL="${LONGCAT_MODEL:-LongCat-2.6-Flash-Preview}"
 fi
-
-export LONGCAT_BASE_URL="${LONGCAT_BASE_URL:-https://api.longcat.chat/openai/v1}"
-export LONGCAT_MODEL="${LONGCAT_MODEL:-LongCat-2.6-Flash-Preview}"
 
 MONGOD_PID=""
 MONGOD_DIR=""

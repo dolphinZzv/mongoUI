@@ -43,10 +43,20 @@ import type { MongoDocument } from "@/lib/types"
 /** Values longer than this are truncated in the grid and can be previewed. */
 export const CELL_PREVIEW_LENGTH = 90
 
+const previewableCache = new WeakMap<object, boolean>()
+
 /** Whether a value is too large to show in a single table cell. */
 export function isPreviewableValue(value: unknown): boolean {
+  const cacheable = typeof value === "object" && value !== null
+  if (cacheable) {
+    const cached = previewableCache.get(value)
+    if (cached !== undefined) return cached
+  }
   const text = formatValue(value)
-  return text.length > CELL_PREVIEW_LENGTH || text.includes("\n") || valueType(value) === "object"
+  const result =
+    text.length > CELL_PREVIEW_LENGTH || text.includes("\n") || valueType(value) === "object"
+  if (cacheable) previewableCache.set(value, result)
+  return result
 }
 
 /** True when the rendered cell value is clipped by its column. */

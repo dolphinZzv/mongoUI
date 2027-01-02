@@ -3,126 +3,145 @@ package mongoscript
 // IsWrite reports whether a script performs any write, including $out/$merge
 // aggregation stages and writes nested inside control flow.
 func IsWrite(stmts []Statement) bool {
+	aliases := map[string]bool{}
 	for _, stmt := range stmts {
-		if statementWrites(stmt) {
+		if statementWritesWithAliases(stmt, aliases) {
 			return true
 		}
 	}
 	return false
 }
 
-func statementWrites(stmt Statement) bool {
+func statementWritesWithAliases(stmt Statement, aliases map[string]bool) bool {
 	switch s := stmt.(type) {
 	case *UpdateStatement:
 		return false
 	case *ForStatement:
-		if s.Init != nil && statementWrites(s.Init) {
+		if s.Init != nil && statementWritesWithAliases(s.Init, aliases) {
 			return true
 		}
-		if s.Cond != nil && expressionWrites(s.Cond) {
+		if s.Cond != nil && expressionWritesWithAliases(s.Cond, aliases) {
 			return true
 		}
-		if s.Update != nil && statementWrites(s.Update) {
+		if s.Update != nil && statementWritesWithAliases(s.Update, aliases) {
 			return true
 		}
 		for _, child := range s.Body {
-			if statementWrites(child) {
+			if statementWritesWithAliases(child, aliases) {
 				return true
 			}
 		}
 	case *IfStatement:
-		if expressionWrites(s.Cond) {
+		if expressionWritesWithAliases(s.Cond, aliases) {
 			return true
 		}
 		for _, child := range s.Then {
-			if statementWrites(child) {
+			if statementWritesWithAliases(child, aliases) {
 				return true
 			}
 		}
 		for _, child := range s.Else {
-			if statementWrites(child) {
+			if statementWritesWithAliases(child, aliases) {
 				return true
 			}
 		}
 	case *ForOfStatement:
-		if expressionWrites(s.Iterable) {
+		if expressionWritesWithAliases(s.Iterable, aliases) {
 			return true
 		}
 		for _, child := range s.Body {
-			if statementWrites(child) {
+			if statementWritesWithAliases(child, aliases) {
 				return true
 			}
 		}
 	case *WhileStatement:
-		if expressionWrites(s.Cond) {
+		if expressionWritesWithAliases(s.Cond, aliases) {
 			return true
 		}
 		for _, child := range s.Body {
-			if statementWrites(child) {
+			if statementWritesWithAliases(child, aliases) {
 				return true
 			}
 		}
 	case *BlockStatement:
 		for _, child := range s.Body {
-			if statementWrites(child) {
+			if statementWritesWithAliases(child, aliases) {
 				return true
 			}
 		}
 	case *ExprStatement:
-		return expressionWrites(s.Expr)
+		return expressionWritesWithAliases(s.Expr, aliases)
 	case *VarStatement:
 		for _, binding := range s.Bindings {
-			if binding.Value != nil && expressionWrites(binding.Value) {
+			if binding.Value == nil {
+				continue
+			}
+			if expressionWritesWithAliases(binding.Value, aliases) {
 				return true
 			}
+			aliases[binding.Name] = memberMethodIsWrite(binding.Value)
 		}
 	case *AssignStatement:
-		return expressionWrites(s.Value)
+		if expressionWritesWithAliases(s.Value, aliases) {
+			return true
+		}
+		aliases[s.Name] = memberMethodIsWrite(s.Value)
 	}
 	return false
 }
 
-func expressionWrites(expr Expr) bool {
+func memberMethodIsWrite(expr Expr) bool {
+	member, ok := expr.(*MemberExpr)
+	if !ok {
+		return false
+	}
+	return methodMightWrite(member.Property, nil)
+}
+
+func expressionWritesWithAliases(expr Expr, aliases map[string]bool) bool {
 	switch e := expr.(type) {
 	case *CallExpr:
+		if ident, ok := e.Callee.(*IdentExpr); ok && aliases[ident.Name] {
+			return true
+		}
 		if member, ok := e.Callee.(*MemberExpr); ok {
 			if methodMightWrite(member.Property, e.Args) {
 				return true
 			}
 		}
-		if expressionWrites(e.Callee) {
+		if expressionWritesWithAliases(e.Callee, aliases) {
 			return true
 		}
 		for _, arg := range e.Args {
-			if expressionWrites(arg) {
+			if expressionWritesWithAliases(arg, aliases) {
 				return true
 			}
 		}
 	case *ObjectExpr:
 		for _, entry := range e.Entries {
-			if expressionWrites(entry.Value) {
+			if expressionWritesWithAliases(entry.Value, aliases) {
 				return true
 			}
 		}
 	case *ArrayExpr:
 		for _, item := range e.Items {
-			if expressionWrites(item) {
+			if expressionWritesWithAliases(item, aliases) {
 				return true
 			}
 		}
 	case *MemberExpr:
-		return expressionWrites(e.Object)
+		return expressionWritesWithAliases(e.Object, aliases)
 	case *IndexExpr:
-		return expressionWrites(e.Object) || expressionWrites(e.Index)
+		return expressionWritesWithAliases(e.Object, aliases) || expressionWritesWithAliases(e.Index, aliases)
 	case *BinaryExpr:
-		return expressionWrites(e.Left) || expressionWrites(e.Right)
+		return expressionWritesWithAliases(e.Left, aliases) || expressionWritesWithAliases(e.Right, aliases)
 	case *UnaryExpr:
-		return expressionWrites(e.Operand)
+		return expressionWritesWithAliases(e.Operand, aliases)
 	case *ConditionalExpr:
-		return expressionWrites(e.Cond) || expressionWrites(e.Then) || expressionWrites(e.Else)
+		return expressionWritesWithAliases(e.Cond, aliases) || expressionWritesWithAliases(e.Then, aliases) || expressionWritesWithAliases(e.Else, aliases)
 	case *NewExpr:
 		for _, arg := range e.Args {
-			if expressionWrites(arg) {
+			if expressionWritesWithAliases(arg, aliases) {
 				return true
 			}
 		}

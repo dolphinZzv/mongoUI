@@ -44,7 +44,7 @@ func withDefaults(cfg Config) Config {
 		cfg.Name = "mongoui"
 	}
 	if cfg.Addr == "" {
-		cfg.Addr = ":8080"
+		cfg.Addr = "127.0.0.1:8080"
 	}
 	if cfg.DataDir == "" {
 		cfg.DataDir = DefaultDataDir()

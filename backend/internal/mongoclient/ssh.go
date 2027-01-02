@@ -5,7 +5,6 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"log"
 	"net"
 	"os"
 	"path/filepath"
@@ -205,9 +204,8 @@ func sshAuthMethods(cfg config.SSHConfig) ([]ssh.AuthMethod, error) {
 }
 
 // sshHostKeyCallback verifies the bastion's host key. It uses the per-connection
-// known_hosts path, then MONGOUI_KNOWN_HOSTS, then ~/.ssh/known_hosts. When no
-// known_hosts file exists at all it falls back to accepting any key (with a
-// warning) so the feature keeps working on minimal hosts.
+// known_hosts path, then MONGOUI_KNOWN_HOSTS, then ~/.ssh/known_hosts. Missing
+// host verification fails closed rather than accepting an unauthenticated key.
 func sshHostKeyCallback(cfg config.SSHConfig) (ssh.HostKeyCallback, error) {
 	path := strings.TrimSpace(cfg.KnownHosts)
 	if path == "" {
@@ -228,6 +226,5 @@ func sshHostKeyCallback(cfg config.SSHConfig) (ssh.HostKeyCallback, error) {
 		}
 		return cb, nil
 	}
-	log.Printf("ssh: no known_hosts file found; host key verification disabled (set MONGOUI_KNOWN_HOSTS to enable)")
-	return ssh.InsecureIgnoreHostKey(), nil
+	return nil, errors.New("SSH known_hosts verification is required; configure knownHosts or MONGOUI_KNOWN_HOSTS")
 }

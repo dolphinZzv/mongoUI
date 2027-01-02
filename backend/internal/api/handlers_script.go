@@ -63,6 +63,14 @@ func (a *API) runScript(w http.ResponseWriter, r *http.Request) {
 	if wrote && !a.requireWrite(w, r) {
 		return
 	}
+	readOnly := false
+	if a.auth != nil {
+		readOnly = !a.auth.CanWrite(r) ||
+			!a.auth.CanWriteConnection(r, chi.URLParam(r, "id"))
+	}
+	if err := a.ensureWritable(r); err != nil {
+		readOnly = true
+	}
 
 	limit := req.Limit
 	if limit <= 0 {
@@ -74,7 +82,7 @@ func (a *API) runScript(w http.ResponseWriter, r *http.Request) {
 
 	ctx, cancel := withTimeout(r)
 	defer cancel()
-	payload, err := executeScriptStatements(ctx, client, chi.URLParam(r, "db"), stmts, limit)
+	payload, err := executeScriptStatements(ctx, client, chi.URLParam(r, "db"), stmts, limit, readOnly)
 	if err != nil {
 		serverError(w, err)
 		return
@@ -84,11 +92,12 @@ func (a *API) runScript(w http.ResponseWriter, r *http.Request) {
 
 // executeScriptStatements runs parsed mongosh statements and returns the same
 // response payload used by the script console and the AI script tool.
-func executeScriptStatements(ctx context.Context, client *mongo.Client, database string, stmts []mongoscript.Statement, limit int64) (map[string]any, error) {
+func executeScriptStatements(ctx context.Context, client *mongo.Client, database string, stmts []mongoscript.Statement, limit int64, readOnly bool) (map[string]any, error) {
 	runner := &mongoscript.Runner{
 		DB:           client.Database(database),
 		DefaultLimit: limit,
 		MaxLimit:     maxLimit,
+		ReadOnly:     readOnly,
 	}
 	results := runner.Run(ctx, stmts)
 

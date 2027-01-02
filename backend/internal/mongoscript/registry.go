@@ -1,10 +1,12 @@
 package mongoscript
 
 import (
+	"errors"
 	"fmt"
 	"sort"
 	"strings"
 
+	"go.mongodb.org/mongo-driver/bson"
 	"go.mongodb.org/mongo-driver/mongo"
 )
 
@@ -261,9 +263,72 @@ func methodWritesByMetadata(name string) bool {
 	return false
 }
 
+func runtimePipelineWrites(args []any) bool {
+	for _, arg := range args {
+		if runtimeValueWrites(arg) {
+			return true
+		}
+	}
+	return false
+}
+
+func runtimeValueWrites(value any) bool {
+	switch v := value.(type) {
+	case bson.D:
+		for _, elem := range v {
+			if elem.Key == "$out" || elem.Key == "$merge" {
+				return true
+			}
+			if runtimeValueWrites(elem.Value) {
+				return true
+			}
+		}
+	case bson.A:
+		for _, item := range v {
+			if runtimeValueWrites(item) {
+				return true
+			}
+		}
+	case bson.M:
+		for key, item := range v {
+			if key == "$out" || key == "$merge" {
+				return true
+			}
+			if runtimeValueWrites(item) {
+				return true
+			}
+		}
+	case []any:
+		for _, item := range v {
+			if runtimeValueWrites(item) {
+				return true
+			}
+		}
+	case map[string]any:
+		for key, item := range v {
+			if key == "$out" || key == "$merge" {
+				return true
+			}
+			if runtimeValueWrites(item) {
+				return true
+			}
+		}
+	case []bson.D:
+		for _, item := range v {
+			if runtimeValueWrites(item) {
+				return true
+			}
+		}
+	}
+	return false
+}
+
 func (rt *runtime) callMethod(receiver any, method string, args []any) (any, error) {
 	if err := rt.tick(); err != nil {
 		return nil, err
+	}
+	if rt.runner.ReadOnly && (methodWritesByMetadata(method) || (method == "aggregate" && runtimePipelineWrites(args))) {
+		return nil, errors.New("write operations are disabled in read-only mode")
 	}
 	switch target := receiver.(type) {
 	case *mongo.Database:

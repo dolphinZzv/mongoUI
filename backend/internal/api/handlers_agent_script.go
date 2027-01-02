@@ -157,7 +157,10 @@ func (a *API) agentScriptTool(access mcp.AgentAccess, timeout time.Duration) age
 			}
 			execCtx, cancel := context.WithTimeout(ctx, timeout)
 			defer cancel()
-			payload, err := executeScriptStatements(execCtx, client, database, stmts, limit)
+			readOnly := connection.ReadOnly ||
+				!agentConnectionWritable(access, connectionID) ||
+				!agentHasScope(access, "write")
+			payload, err := executeScriptStatements(execCtx, client, database, stmts, limit, readOnly)
 			if err != nil {
 				return "", err
 			}

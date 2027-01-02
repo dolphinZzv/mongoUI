@@ -28,6 +28,7 @@ type Runner struct {
 	DB           *mongo.Database
 	DefaultLimit int64
 	MaxLimit     int64
+	ReadOnly     bool
 	// MaxSteps bounds interpreter steps/loop iterations to prevent runaway
 	// scripts. Zero uses the default (10000).
 	MaxSteps int

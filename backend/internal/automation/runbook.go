@@ -49,6 +49,7 @@ func (m *Manager) runRunbook(ctx context.Context, runbook config.Runbook) {
 		DB:           client.Database(runbook.Database),
 		DefaultLimit: 100,
 		MaxLimit:     1000,
+		ReadOnly:     connection.ReadOnly,
 	}
 	results := runner.Run(runCtx, stmts)
 	for _, result := range results {

@@ -116,6 +116,8 @@ func TestParseErrorsHaveLineColumn(t *testing.T) {
 func TestIsWriteWalksControlFlow(t *testing.T) {
 	writes := []string{
 		`db.users.insertOne({ a: 1 })`,
+		`const write = db.users.insertOne; write({ a: 1 })`,
+		`let write = db.users.deleteMany; write({})`,
 		`db.users.deleteMany({})`,
 		`db.users.updateOne({ a: 1 }, { $set: { b: 2 } })`,
 		`db.users.aggregate([{ $match: {} }, { $out: "copy" }])`,

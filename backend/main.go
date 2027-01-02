@@ -54,7 +54,7 @@ func main() {
 	}
 
 	var (
-		addr         = flag.String("addr", envOr("MONGOUI_ADDR", ":8080"), "HTTP listen address")
+		addr         = flag.String("addr", envOr("MONGOUI_ADDR", "127.0.0.1:8080"), "HTTP listen address")
 		dataDir      = flag.String("data", envOr("MONGOUI_DATA", "data"), "directory used to store connection profiles")
 		webDir       = flag.String("web", "", "serve front-end assets from this directory instead of the embedded build")
 		showVersion  = flag.Bool("version", false, "print version information and exit")
@@ -344,7 +344,7 @@ func runService(args []string) int {
 
 	flags := flag.NewFlagSet("service "+action, flag.ContinueOnError)
 	name := flags.String("name", "mongoui", "service name")
-	addr := flags.String("addr", envOr("MONGOUI_ADDR", ":8080"), "HTTP listen address")
+	addr := flags.String("addr", envOr("MONGOUI_ADDR", "127.0.0.1:8080"), "HTTP listen address")
 	dataDir := flags.String("data", envOr("MONGOUI_DATA", service.DefaultDataDir()), "data directory")
 	user := flags.String("user", "", "run the service as this user (default: root)")
 	repo := flags.String("repo", envOr("MONGOUI_REPO", update.DefaultRepo), "GitHub repository for self-updates and feedback")

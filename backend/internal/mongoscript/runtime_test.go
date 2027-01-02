@@ -5,6 +5,8 @@ import (
 	"reflect"
 	"strings"
 	"testing"
+
+	"go.mongodb.org/mongo-driver/bson"
 )
 
 func runScript(t *testing.T, script string) ([]Result, []string) {
@@ -16,6 +18,23 @@ func runScript(t *testing.T, script string) ([]Result, []string) {
 	runner := &Runner{DefaultLimit: 10, MaxLimit: 100, MaxSteps: 1000}
 	results := runner.Run(context.Background(), stmts)
 	return results, runner.Stdout
+}
+
+func TestReadOnlyRuntimeRejectsWriteMethods(t *testing.T) {
+	rt := &runtime{
+		ctx:      context.Background(),
+		runner:   &Runner{ReadOnly: true},
+		maxSteps: 100,
+	}
+	if _, err := rt.callMethod(nil, "insertOne", nil); err == nil {
+		t.Fatal("expected read-only runtime to reject insertOne")
+	}
+	if _, err := rt.callMethod(nil, "aggregate", []any{bson.A{bson.D{{Key: "$match", Value: bson.D{{Key: "a", Value: 1}}}}}}); err != nil && strings.Contains(err.Error(), "read-only") {
+		t.Fatalf("plain read aggregate was rejected: %v", err)
+	}
+	if _, err := rt.callMethod(nil, "aggregate", []any{bson.A{bson.D{{Key: "$out", Value: "copy"}}}}); err == nil {
+		t.Fatal("expected read-only runtime to reject aggregate $out")
+	}
 }
 
 func TestInterpreterVariablesControlFlowAndPrint(t *testing.T) {

@@ -21,6 +21,14 @@ import (
 	"mongoui/internal/config"
 )
 
+func TestSSHHostKeyCallbackRequiresKnownHosts(t *testing.T) {
+	t.Setenv("MONGOUI_KNOWN_HOSTS", "")
+	t.Setenv("HOME", t.TempDir())
+	if _, err := sshHostKeyCallback(config.SSHConfig{}); err == nil {
+		t.Fatal("expected missing known_hosts to fail closed")
+	}
+}
+
 func generateEd25519(t *testing.T) (ssh.Signer, string) {
 	t.Helper()
 	_, priv, err := ed25519.GenerateKey(rand.Reader)

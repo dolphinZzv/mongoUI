@@ -126,6 +126,9 @@ export function AgentChatDock({ contextLabel, routeContext }: AgentChatDockProps
     } catch {
       /* keep the previous known state on a transient settings failure */
     }
+  }, [applyAISettings])
+
+  const refreshProfiles = React.useCallback(async () => {
     try {
       const result = await api.listAIProfiles()
       setProfiles(Array.isArray(result.profiles) ? result.profiles : [])
@@ -133,7 +136,7 @@ export function AgentChatDock({ contextLabel, routeContext }: AgentChatDockProps
     } catch {
       /* profiles are optional; keep the last known list */
     }
-  }, [applyAISettings])
+  }, [])
 
   const loadSavedModels = React.useCallback(async () => {
     if (!currentProvider || currentProvider === "adk") {
@@ -167,13 +170,7 @@ export function AgentChatDock({ contextLabel, routeContext }: AgentChatDockProps
         setModels([])
         setModelsError("")
         toast.success(t("ai.profileSelected"))
-        try {
-          const list = await api.listAIProfiles()
-          setProfiles(Array.isArray(list.profiles) ? list.profiles : [])
-          setActiveProfileId(list.activeProfileId ?? result.activeProfileId ?? id)
-        } catch {
-          /* keep the selected id from the select response */
-        }
+        void refreshProfiles()
       } catch (err) {
         toast.error(
           err instanceof Error ? err.message : t("ai.profileSelectFailed"),
@@ -182,7 +179,7 @@ export function AgentChatDock({ contextLabel, routeContext }: AgentChatDockProps
         setModelSwitching(false)
       }
     },
-    [applyAISettings, busy, modelSwitching, t],
+    [applyAISettings, busy, modelSwitching, refreshProfiles, t],
   )
 
   const switchModel = React.useCallback(
@@ -210,8 +207,12 @@ export function AgentChatDock({ contextLabel, routeContext }: AgentChatDockProps
   }, [refreshAISettings])
 
   React.useEffect(() => {
-    if (open) void refreshAISettings()
-  }, [open, refreshAISettings])
+    if (!open) return
+    // Profiles are only needed by the expanded header/model picker; running
+    // both requests in parallel avoids an extra round-trip on every send.
+    void refreshAISettings()
+    void refreshProfiles()
+  }, [open, refreshAISettings, refreshProfiles])
 
   React.useEffect(() => {
     // Keep the handler registered so enabling the setting cannot race with an

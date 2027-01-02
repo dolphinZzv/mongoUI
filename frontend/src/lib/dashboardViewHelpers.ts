@@ -1,5 +1,9 @@
 import type { SavedChartView } from "@/lib/chart"
-import type { DashboardChartSpan, DashboardLayout } from "@/lib/dashboardLayout"
+import type {
+  DashboardChartRowSpan,
+  DashboardChartSpan,
+  DashboardLayout,
+} from "@/lib/dashboardLayout"
 import type { Connection, DashboardConfig } from "@/lib/types"
 
 export interface DashboardChart {
@@ -51,11 +55,16 @@ export function normalizeRange(value: number | null | undefined): number | null 
 export function layoutFromDashboard(dashboard: DashboardConfig): DashboardLayout {
   const spans: Record<string, DashboardChartSpan> = {}
   for (const [key, value] of Object.entries(dashboard.spans ?? {})) {
-    if (value === 1 || value === 2 || value === 3) spans[key] = value
+    if (value >= 1 && value <= 6) spans[key] = value as DashboardChartSpan
+  }
+  const rowSpans: Record<string, DashboardChartRowSpan> = {}
+  for (const [key, value] of Object.entries(dashboard.rowSpans ?? {})) {
+    if (value >= 1 && value <= 6) rowSpans[key] = value as DashboardChartRowSpan
   }
   return {
     order: Array.isArray(dashboard.order) ? dashboard.order : [],
     spans,
+    rowSpans,
     hidden: Array.isArray(dashboard.hidden) ? dashboard.hidden : [],
   }
 }

@@ -34,15 +34,18 @@ import { useChartFilter } from "@/hooks/useChartFilter"
 import { useI18n } from "@/lib/i18n"
 import {
   dashboardChartKey,
+  dashboardChartRows,
+  dashboardChartSpan,
   isDashboardChartHidden,
   moveDashboardChart,
   normalizeDashboardColumns,
   normalizeDashboardOrder,
   reorderDashboardCharts,
   readDashboardLayout,
-  setDashboardChartSpan,
+  setDashboardChartSize,
   showAllDashboardCharts,
   toggleDashboardChartHidden,
+  type DashboardChartRowSpan,
   type DashboardChartSpan,
   type DashboardLayout,
 } from "@/lib/dashboardLayout"
@@ -161,6 +164,7 @@ export function DashboardView({
     name: tRef.current("dashboard.defaultName"),
     order: layoutRef.current.order,
     spans: layoutRef.current.spans,
+    rowSpans: layoutRef.current.rowSpans,
     hidden: layoutRef.current.hidden,
     filter: debounced,
     columns,
@@ -506,7 +510,12 @@ export function DashboardView({
   const updateLayout = (next: DashboardLayout) => {
     layoutRef.current = next
     setLayout(next)
-    patchActive({ order: next.order, spans: next.spans, hidden: next.hidden })
+    patchActive({
+      order: next.order,
+      spans: next.spans,
+      rowSpans: next.rowSpans,
+      hidden: next.hidden,
+    })
   }
   const move = (key: string, delta: number) => {
     updateLayout(moveDashboardChart(layoutRef.current, keys, key, delta))
@@ -520,9 +529,8 @@ export function DashboardView({
       reorderDashboardCharts(layoutRef.current, keys, sourceKey, targetKey, position),
     )
   }
-  const changeSpan = (key: string, value: string) => {
-    const span = Number(value) as DashboardChartSpan
-    updateLayout(setDashboardChartSpan(layoutRef.current, key, span))
+  const resize = (key: string, span: DashboardChartSpan, rows: DashboardChartRowSpan) => {
+    updateLayout(setDashboardChartSize(layoutRef.current, key, span, rows))
   }
   const changeColumns = (value: string) => {
     const next = normalizeDashboardColumns(value === "auto" ? 0 : Number(value))
@@ -585,15 +593,30 @@ export function DashboardView({
           resolveIndex(args.chart ?? args.id ?? args.name ?? args.key)
         if (!key) throw new Error("dashboard.resize requires chart id, key or name")
         const rawSpan = args.span ?? args.width
-        const spanNumber = typeof rawSpan === "number" ? rawSpan : Number(rawSpan)
-        let span: DashboardChartSpan
-        if (Number.isInteger(spanNumber) && spanNumber >= 1 && spanNumber <= 6) {
-          span = spanNumber as DashboardChartSpan
-        } else if (rawSpan === "full" || rawSpan === "row") span = 3
-        else if (rawSpan === "half") span = 2
-        else if (rawSpan === "third") span = 1
-        else throw new Error("dashboard.resize span must be 1-6 or full/half/third")
-        updateLayout(setDashboardChartSpan(layoutRef.current, key, span))
+        const rawRows = args.rows ?? args.rowSpan
+        let span = dashboardChartSpan(layoutRef.current, key)
+        let rows = dashboardChartRows(layoutRef.current, key)
+        let changed = false
+        if (rawSpan !== undefined) {
+          const spanNumber = typeof rawSpan === "number" ? rawSpan : Number(rawSpan)
+          if (Number.isInteger(spanNumber) && spanNumber >= 1 && spanNumber <= 6) {
+            span = spanNumber as DashboardChartSpan
+          } else if (rawSpan === "full" || rawSpan === "row") span = 3
+          else if (rawSpan === "half") span = 2
+          else if (rawSpan === "third") span = 1
+          else throw new Error("dashboard.resize span must be 1-6 or full/half/third")
+          changed = true
+        }
+        if (rawRows !== undefined) {
+          const rowsNumber = Number(rawRows)
+          if (!Number.isInteger(rowsNumber) || rowsNumber < 1 || rowsNumber > 6) {
+            throw new Error("dashboard.resize rows must be 1-6")
+          }
+          rows = rowsNumber as DashboardChartRowSpan
+          changed = true
+        }
+        if (!changed) throw new Error("dashboard.resize requires span or rows")
+        updateLayout(setDashboardChartSize(layoutRef.current, key, span, rows))
         const entry = entries.find((item) => item.key === key)
         return {
           ok: true,
@@ -602,6 +625,7 @@ export function DashboardView({
             ? { id: entry.chart.view.id, name: entry.chart.view.name }
             : undefined,
           span,
+          rows,
         }
       }),
     ]
@@ -661,12 +685,14 @@ export function DashboardView({
       order: [...(dashboard.order ?? [])],
       hidden: [...(dashboard.hidden ?? [])],
       spans: { ...(dashboard.spans ?? {}) },
+      rowSpans: { ...(dashboard.rowSpans ?? {}) },
     })),
     activeId: activeIdRef.current,
     layout: {
       order: [...layoutRef.current.order],
       hidden: [...layoutRef.current.hidden],
       spans: { ...layoutRef.current.spans },
+      rowSpans: { ...layoutRef.current.rowSpans },
     },
     filter: filterText,
     columns,
@@ -1023,7 +1049,7 @@ export function DashboardView({
       ) : null}
 
       {showSkeleton ? (
-        <div className={`grid gap-3 p-4 ${gridClass}`} style={gridStyle}>
+        <div className={`dashboard-grid grid gap-3 p-4 ${gridClass}`} style={gridStyle}>
           {[0, 1, 2, 3].map((index) => (
             <div key={index} className="bg-muted/30 h-[300px] animate-pulse rounded-lg border" />
           ))}
@@ -1031,7 +1057,7 @@ export function DashboardView({
       ) : null}
 
       {!showSkeleton && !noCharts && !allHidden ? (
-        <div className={`grid gap-3 p-4 ${gridClass}`} style={gridStyle}>
+        <div className={`dashboard-grid grid gap-3 p-4 ${gridClass}`} style={gridStyle}>
           {visibleEntries.map(({ chart, key }, index) => (
             <DashboardChartCard
               key={key}
@@ -1048,7 +1074,7 @@ export function DashboardView({
               range={range}
               onMove={move}
               onReorder={reorder}
-              onChangeSpan={changeSpan}
+              onChangeSize={resize}
               onToggleHidden={toggleHidden}
               onOpenChart={onOpenChart}
             />

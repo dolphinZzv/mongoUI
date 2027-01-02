@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest"
 import {
   DASHBOARD_LAYOUT_KEY,
   dashboardChartKey,
+  dashboardChartRows,
   dashboardChartSpan,
   emptyDashboardLayout,
   isDashboardChartHidden,
@@ -12,6 +13,8 @@ import {
   readDashboardLayout,
   reorderDashboardCharts,
   setDashboardChartSpan,
+  setDashboardChartRows,
+  setDashboardChartSize,
   showAllDashboardCharts,
   toggleDashboardChartHidden,
   writeDashboardLayout,
@@ -32,12 +35,14 @@ describe("dashboard layout", () => {
       [DASHBOARD_LAYOUT_KEY]: JSON.stringify({
         order: ["a", "a", "b", 3],
         spans: { a: 2, b: 9, c: 3, d: 6 },
+        rowSpans: { a: 3, b: 7, c: 1 },
         hidden: ["b", "b", 5],
       }),
     })
     expect(readDashboardLayout(storage)).toEqual({
       order: ["a", "b"],
       spans: { a: 2, c: 3, d: 6 },
+      rowSpans: { a: 3, c: 1 },
       hidden: ["b"],
     })
   })
@@ -51,18 +56,33 @@ describe("dashboard layout", () => {
 
   it("writes and reads through storage", () => {
     const storage = memoryStorage()
-    const layout: DashboardLayout = { order: ["x"], spans: { x: 3 }, hidden: [] }
+    const layout: DashboardLayout = {
+      order: ["x"],
+      spans: { x: 3 },
+      rowSpans: { x: 4 },
+      hidden: [],
+    }
     writeDashboardLayout(layout, storage)
     expect(readDashboardLayout(storage)).toEqual(layout)
   })
 
   it("keeps known order and appends new charts", () => {
-    const layout: DashboardLayout = { order: ["b", "stale", "a"], spans: {}, hidden: [] }
+    const layout: DashboardLayout = {
+      order: ["b", "stale", "a"],
+      spans: {},
+      rowSpans: {},
+      hidden: [],
+    }
     expect(normalizeDashboardOrder(["a", "b", "c"], layout)).toEqual(["b", "a", "c"])
   })
 
   it("moves a chart without losing the others", () => {
-    const layout: DashboardLayout = { order: ["a", "b", "c"], spans: {}, hidden: [] }
+    const layout: DashboardLayout = {
+      order: ["a", "b", "c"],
+      spans: {},
+      rowSpans: {},
+      hidden: [],
+    }
     expect(moveDashboardChart(layout, ["a", "b", "c"], "c", -1).order).toEqual([
       "a",
       "c",
@@ -75,6 +95,11 @@ describe("dashboard layout", () => {
   it("stores spans and hidden cards", () => {
     const layout = emptyDashboardLayout()
     expect(dashboardChartSpan(layout, "a")).toBe(1)
+    expect(dashboardChartRows(layout, "a")).toBe(2)
+    expect(dashboardChartRows(setDashboardChartRows(layout, "a", 4), "a")).toBe(4)
+    const sized = setDashboardChartSize(layout, "a", 2, 3)
+    expect(dashboardChartSpan(sized, "a")).toBe(2)
+    expect(dashboardChartRows(sized, "a")).toBe(3)
     const next = setDashboardChartSpan(layout, "a", 3)
     expect(dashboardChartSpan(next, "a")).toBe(3)
     expect(isDashboardChartHidden(next, "a")).toBe(false)
@@ -93,6 +118,7 @@ describe("reorderDashboardCharts", () => {
     const layout = {
       order: ["a", "b", "c", "d"],
       spans: {},
+      rowSpans: {},
       hidden: [],
     }
     expect(reorderDashboardCharts(layout, ["a", "b", "c", "d"], "d", "b").order).toEqual([
@@ -114,6 +140,7 @@ describe("reorderDashboardCharts", () => {
     const layout = {
       order: ["a", "b", "c", "d"],
       spans: {},
+      rowSpans: {},
       hidden: [],
     }
     expect(

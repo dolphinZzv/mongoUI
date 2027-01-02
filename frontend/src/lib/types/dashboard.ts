@@ -3,6 +3,7 @@ export interface DashboardConfig {
   name: string
   order?: string[]
   spans?: Record<string, number>
+  rowSpans?: Record<string, number>
   hidden?: string[]
   filter?: string
   /** Custom grid columns (0/undefined = responsive 2/3 default). */

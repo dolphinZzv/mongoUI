@@ -105,11 +105,11 @@ async function seedDemoData(page: Page) {
 
 async function settle(page: Page) {
   await page.waitForLoadState("domcontentloaded")
-  await page.waitForTimeout(450)
+  await page.waitForTimeout(300)
 }
 
 test("captures README screenshots from the real UI", { tag: "@docs" }, async ({ page }) => {
-  test.setTimeout(240_000)
+  test.setTimeout(150_000)
   const longcatKey = process.env.LONGCAT_API_KEY
   if (!longcatKey) {
     throw new Error(
@@ -231,8 +231,15 @@ test("captures README screenshots from the real UI", { tag: "@docs" }, async ({ 
     alertThreshold: null,
   }
   const saveViews = async (scope: string, views: unknown[]) => {
+    const current = await page.request.get(
+      `/api/chart-views?scope=${encodeURIComponent(scope)}`,
+    )
+    const version =
+      current.ok()
+        ? (((await current.json()) as { data?: { version?: number } }).data?.version ?? 0)
+        : 0
     const response = await page.request.put("/api/chart-views", {
-      data: { scope, version: 0, views },
+      data: { scope, version, views },
     })
     expect(response.ok()).toBeTruthy()
   }
@@ -334,19 +341,22 @@ test("captures README screenshots from the real UI", { tag: "@docs" }, async ({ 
   await dock.getByRole("button", { name: "展开" }).click()
   await dock
     .locator("textarea")
-    .fill("请先查询当前集合，然后用中文 Markdown 表格总结各区域的订单数和金额合计，并给出 2 条简短建议。必须包含表格。")
+    .fill("请直接用中文输出一个 Markdown 表格（不要调用工具），对比 EMEA、APAC、NA 三个区域的订单监控关注点，并给 1 条简短建议。必须包含表格。")
   const chatResponse = page.waitForResponse(
     (response) =>
       response.request().method() === "POST" &&
       response.url().includes("/api/ai/agent/chat"),
-    { timeout: 120_000 },
+    { timeout: 60_000 },
   )
   await dock.getByRole("button", { name: "发送" }).click()
   const response = await chatResponse
   expect(response.ok()).toBeTruthy()
-  await response.finished()
-  await expect(dock.locator("table").first()).toBeVisible({ timeout: 120_000 })
-  await expect(dock.getByText(/失败|错误/)).toHaveCount(0)
+  await Promise.race([
+    response.finished(),
+    new Promise((_, reject) => setTimeout(() => reject(new Error("LongCat response timeout")), 60_000)),
+  ])
+  await expect(dock.locator("table").first()).toBeVisible({ timeout: 30_000 })
+  await expect(dock.locator(".text-destructive")).toHaveCount(0)
   await settle(page)
   await page.screenshot({ path: path.join(docsDir, "agent-dock-markdown.png") })
 })

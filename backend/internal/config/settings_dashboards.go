@@ -20,6 +20,7 @@ type DashboardConfig struct {
 	Name      string         `json:"name"`
 	Order     []string       `json:"order,omitempty"`
 	Spans     map[string]int `json:"spans,omitempty"`
+	RowSpans  map[string]int `json:"rowSpans,omitempty"`
 	Hidden    []string       `json:"hidden,omitempty"`
 	Filter    string         `json:"filter,omitempty"`
 	Columns   int            `json:"columns,omitempty"`
@@ -42,6 +43,13 @@ func cloneDashboard(d DashboardConfig) DashboardConfig {
 			spans[key] = value
 		}
 		d.Spans = spans
+	}
+	if d.RowSpans != nil {
+		rows := make(map[string]int, len(d.RowSpans))
+		for key, value := range d.RowSpans {
+			rows[key] = value
+		}
+		d.RowSpans = rows
 	}
 	if d.Range != nil {
 		value := *d.Range

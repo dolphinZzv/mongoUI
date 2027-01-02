@@ -206,12 +206,19 @@
     box-shadow: inset 10px 0 8px -8px color-mix(in oklab, var(--foreground) 25%, transparent);
   }
 
+  .dashboard-grid {
+    grid-auto-rows: 130px;
+    grid-auto-flow: dense;
+  }
+  .dashboard-grid > * {
+    grid-row: span var(--dashboard-row-span, 2);
+  }
   @media (min-width: 1024px) {
+    .dashboard-grid > * {
+      grid-column: span var(--dashboard-span, 1);
+    }
     .dashboard-grid-custom {
       grid-template-columns: repeat(var(--dashboard-cols, 2), minmax(0, 1fr));
-    }
-    .dashboard-grid-custom > * {
-      grid-column: span var(--dashboard-span, 1);
     }
   }
 }

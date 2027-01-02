@@ -71,13 +71,19 @@ func (a *API) updateDashboards(w http.ResponseWriter, r *http.Request) {
 			badRequest(w, errors.New("dashboard layout is too large"))
 			return
 		}
-		if len(dashboard.Spans) > dashboardKeysMax {
+		if len(dashboard.Spans) > dashboardKeysMax || len(dashboard.RowSpans) > dashboardKeysMax {
 			badRequest(w, errors.New("dashboard layout is too large"))
 			return
 		}
 		for _, span := range dashboard.Spans {
-			if span < 1 || span > 3 {
-				badRequest(w, errors.New("dashboard spans must be 1, 2 or 3"))
+			if span < 1 || span > 6 {
+				badRequest(w, errors.New("dashboard spans must be between 1 and 6"))
+				return
+			}
+		}
+		for _, rows := range dashboard.RowSpans {
+			if rows < 1 || rows > 6 {
+				badRequest(w, errors.New("dashboard rowSpans must be between 1 and 6"))
 				return
 			}
 		}
@@ -100,6 +106,7 @@ func (a *API) updateDashboards(w http.ResponseWriter, r *http.Request) {
 		dashboard.Order = cleanDashboardKeys(dashboard.Order)
 		dashboard.Hidden = cleanDashboardKeys(dashboard.Hidden)
 		dashboard.Spans = cleanDashboardSpans(dashboard.Spans)
+		dashboard.RowSpans = cleanDashboardSpans(dashboard.RowSpans)
 		dashboard.UpdatedAt = now
 		dashboard.UpdatedBy = ""
 		if a.auth != nil {

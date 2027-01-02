@@ -37,7 +37,7 @@ func TestDashboardsRoundTrip(t *testing.T) {
 		t.Fatalf("initial dashboards = %#v", data["dashboards"])
 	}
 
-	body := `{"version":0,"dashboards":[{"id":"main","name":"Main","order":["a"],"spans":{"a":2},"hidden":["b"],"filter":"{}","columns":4,"range":60,"refresh":30}]}`
+	body := `{"version":0,"dashboards":[{"id":"main","name":"Main","order":["a"],"spans":{"a":2},"rowSpans":{"a":3},"hidden":["b"],"filter":"{}","columns":4,"range":60,"refresh":30}]}`
 	status, env = doJSON(t, handler, http.MethodPut, "/api/dashboards", body)
 	if status != http.StatusOK {
 		t.Fatalf("put dashboards = %d: %#v", status, env)
@@ -47,7 +47,7 @@ func TestDashboardsRoundTrip(t *testing.T) {
 		t.Fatalf("saved version = %v", data["version"])
 	}
 	saved := data["dashboards"].([]any)[0].(map[string]any)
-	if saved["id"] != "main" || saved["name"] != "Main" || saved["columns"].(float64) != 4 {
+	if saved["id"] != "main" || saved["name"] != "Main" || saved["columns"].(float64) != 4 || saved["rowSpans"].(map[string]any)["a"].(float64) != 3 {
 		t.Fatalf("saved dashboard = %#v", saved)
 	}
 	if saved["updatedAt"] == "" {
@@ -66,7 +66,8 @@ func TestDashboardsValidation(t *testing.T) {
 	cases := []string{
 		`{"dashboards":[{"id":"a","name":""}]}`,
 		`{"dashboards":[{"id":"a","name":"A"},{"id":"a","name":"B"}]}`,
-		`{"dashboards":[{"id":"a","name":"A","spans":{"x":4}}]}`,
+		`{"dashboards":[{"id":"a","name":"A","spans":{"x":7}}]}`,
+		`{"dashboards":[{"id":"a","name":"A","rowSpans":{"x":0}}]}`,
 		`{"dashboards":[{"id":"a","name":"A","columns":7}]}`,
 		`{"dashboards":[{"id":"a","name":"A","refresh":15}]}`,
 		`{"dashboards":[{"id":"a","name":"A","range":-1}]}`,

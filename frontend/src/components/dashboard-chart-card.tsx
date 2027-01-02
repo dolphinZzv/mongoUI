@@ -13,8 +13,12 @@ import {
 } from "@/components/ui/select"
 import { collectionLabel, databaseLabel, useAliases } from "@/lib/aliases"
 import {
+  DASHBOARD_ROW_GAP,
+  DASHBOARD_ROW_HEIGHT,
+  dashboardChartRows,
   dashboardChartSpan,
   isDashboardChartHidden,
+  type DashboardChartRowSpan,
   type DashboardChartSpan,
   type DashboardLayout,
 } from "@/lib/dashboardLayout"
@@ -38,7 +42,7 @@ interface DashboardChartCardProps {
   range: number | null
   onMove: (key: string, delta: number) => void
   onReorder: (sourceKey: string, targetKey: string, position: "before" | "after") => void
-  onChangeSpan: (key: string, value: string) => void
+  onChangeSize: (key: string, span: DashboardChartSpan, rows: DashboardChartRowSpan) => void
   onToggleHidden: (key: string) => void
   onOpenChart: (selection: Selection, chart: DashboardChart["view"]) => void
 }
@@ -57,7 +61,7 @@ export function DashboardChartCard({
   range,
   onMove,
   onReorder,
-  onChangeSpan,
+  onChangeSize,
   onToggleHidden,
   onOpenChart,
 }: DashboardChartCardProps) {
@@ -67,12 +71,19 @@ export function DashboardChartCard({
   const [dropPosition, setDropPosition] = React.useState<"before" | "after" | null>(null)
   const [dragging, setDragging] = React.useState(false)
   const [resizeSpan, setResizeSpan] = React.useState<DashboardChartSpan | null>(null)
+  const [resizeRows, setResizeRows] = React.useState<DashboardChartRowSpan | null>(null)
   const { connection, scope, view } = chart
   const [, database, collection] = scope.split("::")
   if (!database || !collection) return null
   const span = dashboardChartSpan(layout, chartKey)
+  const rowSpan = dashboardChartRows(layout, chartKey)
   const maxColumns = columns > 0 ? columns : 3
   const shownSpan = Math.min(resizeSpan ?? span, maxColumns) as DashboardChartSpan
+  const shownRows = Math.min(resizeRows ?? rowSpan, 6) as DashboardChartRowSpan
+  const chartHeight = Math.max(
+    60,
+    shownRows * DASHBOARD_ROW_HEIGHT + (shownRows - 1) * DASHBOARD_ROW_GAP - 52,
+  )
   const hidden = isDashboardChartHidden(layout, chartKey)
   const widthOptions = columns > 0 ? Array.from({ length: columns }, (_, index) => index + 1) : [1, 2, 3]
   const widthLabel = (value: number) => {
@@ -87,7 +98,9 @@ export function DashboardChartCard({
     event.preventDefault()
     event.stopPropagation()
     const startX = event.clientX
+    const startY = event.clientY
     const startSpan = shownSpan
+    const startRows = shownRows
     const grid = (event.currentTarget as HTMLElement).closest(".grid") as HTMLElement | null
     const gridColumns =
       columns > 0
@@ -98,16 +111,24 @@ export function DashboardChartCard({
             ? 2
             : 1
     const columnWidth = Math.max(120, (grid?.clientWidth ?? 720) / gridColumns)
+    const rowHeight = DASHBOARD_ROW_HEIGHT + DASHBOARD_ROW_GAP
     let nextSpan: DashboardChartSpan = startSpan
+    let nextRows: DashboardChartRowSpan = startRows
     const onMove = (moveEvent: PointerEvent) => {
       const delta = Math.round((moveEvent.clientX - startX) / columnWidth)
       nextSpan = Math.max(1, Math.min(maxColumns, startSpan + delta)) as DashboardChartSpan
+      const rowDelta = Math.round((moveEvent.clientY - startY) / rowHeight)
+      nextRows = Math.max(1, Math.min(6, startRows + rowDelta)) as DashboardChartRowSpan
       setResizeSpan(nextSpan)
+      setResizeRows(nextRows)
     }
     const onUp = () => {
       window.removeEventListener("pointermove", onMove)
       setResizeSpan(null)
-      if (nextSpan !== startSpan) onChangeSpan(chartKey, String(nextSpan))
+      setResizeRows(null)
+      if (nextSpan !== startSpan || nextRows !== startRows) {
+        onChangeSize(chartKey, nextSpan, nextRows)
+      }
     }
     window.addEventListener("pointermove", onMove)
     window.addEventListener("pointerup", onUp, { once: true })
@@ -150,12 +171,13 @@ export function DashboardChartCard({
         if (source && source !== chartKey) onReorder(source, chartKey, position)
       }}
       style={
-        columns > 0
-          ? ({ "--dashboard-span": shownSpan } as React.CSSProperties)
-          : undefined
+        {
+          "--dashboard-row-span": shownRows,
+          ...(columns > 0 ? { "--dashboard-span": shownSpan } : {}),
+        } as React.CSSProperties
       }
       className={cn(
-        "relative rounded-lg border p-2 transition-all hover:border-primary/40 hover:shadow-sm",
+        "relative flex min-h-0 flex-col overflow-hidden rounded-lg border p-2 transition-all hover:border-primary/40 hover:shadow-sm",
         hidden && "opacity-60",
         editing && "cursor-grab active:cursor-grabbing",
         dragging && "opacity-40",
@@ -220,9 +242,11 @@ export function DashboardChartCard({
             </Button>
             <Select
               value={String(shownSpan)}
-              onValueChange={(value) => onChangeSpan(chartKey, value)}
+              onValueChange={(value) =>
+                onChangeSize(chartKey, Number(value) as DashboardChartSpan, shownRows)
+              }
             >
-              <SelectTrigger size="sm" className="h-7 w-20 text-[11px]" aria-label={t("dashboard.width")}>
+              <SelectTrigger size="sm" className="h-7 w-28 text-[11px]" aria-label={t("dashboard.width")}>
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
@@ -270,7 +294,7 @@ export function DashboardChartCard({
           <GripVertical className="size-3.5 rotate-45" />
         </button>
       ) : null}
-      <div ref={chartRef} style={{ minHeight: 220 }}>
+      <div ref={chartRef} className="min-h-0 flex-1 overflow-hidden">
         {inView ? (
           <ChartView
             compact
@@ -285,10 +309,10 @@ export function DashboardChartCard({
             refreshSignal={refreshSignal}
             liveWindowOverride={range}
             active={visible}
-            height={220}
+            height={chartHeight}
           />
         ) : (
-          <div className="bg-muted/30 flex h-[220px] items-center justify-center rounded-md text-xs text-muted-foreground">
+          <div className="bg-muted/30 flex h-full min-h-24 items-center justify-center rounded-md text-xs text-muted-foreground">
             {t("common.loading")}
           </div>
         )}

@@ -98,6 +98,21 @@ test("customizes dashboard columns and supports free drag reordering", async ({ 
   )
   await expect.poll(order).toEqual([keys[0], keys[1], keys[2], keys[3]])
 
+  // Drag the bottom-right handle to make the first panel 2 columns x 3 rows.
+  const cardA = page.locator(`[data-dashboard-card="${keys[0]}"]`)
+  const handle = cardA.locator('button[aria-label="Drag to resize width and height"]')
+  const handleBox = await handle.boundingBox()
+  expect(handleBox).not.toBeNull()
+  await page.mouse.move(handleBox!.x + handleBox!.width / 2, handleBox!.y + handleBox!.height / 2)
+  await page.mouse.down()
+  await page.mouse.move(handleBox!.x + 280, handleBox!.y + 170, { steps: 8 })
+  await page.mouse.up()
+  await expect(cardA).toHaveAttribute("style", /--dashboard-span:\s*2/)
+  await expect(cardA).toHaveAttribute("style", /--dashboard-row-span:\s*3/)
+  await expect
+    .poll(() => cardA.evaluate((element) => element.getBoundingClientRect().height))
+    .toBeGreaterThan(300)
+
   if (process.env.MONGOUI_DASHBOARD_SCREENSHOT) {
     await page.screenshot({ path: process.env.MONGOUI_DASHBOARD_SCREENSHOT })
   }
@@ -106,14 +121,29 @@ test("customizes dashboard columns and supports free drag reordering", async ({ 
     .poll(async () => {
       const response = await page.request.get("/api/dashboards")
       const body = (await response.json()) as {
-        data: { dashboards: Array<{ columns?: number }> }
+        data: {
+          dashboards: Array<{
+            columns?: number
+            spans?: Record<string, number>
+            rowSpans?: Record<string, number>
+          }>
+        }
       }
-      return body.data.dashboards[0]?.columns ?? 0
+      const dashboard = body.data.dashboards[0]
+      return {
+        columns: dashboard?.columns ?? 0,
+        span: dashboard?.spans?.[keys[0]] ?? 1,
+        rows: dashboard?.rowSpans?.[keys[0]] ?? 2,
+      }
     })
-    .toBe(4)
+    .toEqual({ columns: 4, span: 2, rows: 3 })
 
   await page.reload()
   await expect(page.getByText("卡片 A").first()).toBeVisible({ timeout: 60_000 })
   await expect(page.getByLabel("Columns")).toContainText("4 columns")
+  await expect(page.locator(`[data-dashboard-card="${keys[0]}"]`)).toHaveAttribute(
+    "style",
+    /--dashboard-row-span:\s*3/,
+  )
   await expect.poll(order).toEqual([keys[0], keys[1], keys[2], keys[3]])
 })

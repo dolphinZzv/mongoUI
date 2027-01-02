@@ -2,8 +2,12 @@ import { storageGet, storageSet } from "@/lib/storage"
 
 /** Per-browser dashboard card layout: order, column span and hidden cards. */
 export type DashboardChartSpan = 1 | 2 | 3 | 4 | 5 | 6
+export type DashboardChartRowSpan = 1 | 2 | 3 | 4 | 5 | 6
 
 export const DASHBOARD_MAX_COLUMNS = 6
+export const DASHBOARD_DEFAULT_ROW_SPAN: DashboardChartRowSpan = 2
+export const DASHBOARD_ROW_HEIGHT = 130
+export const DASHBOARD_ROW_GAP = 12
 
 export function normalizeDashboardColumns(value: unknown): number {
   const parsed = typeof value === "number" ? value : Number(value)
@@ -15,13 +19,14 @@ export function normalizeDashboardColumns(value: unknown): number {
 export interface DashboardLayout {
   order: string[]
   spans: Record<string, DashboardChartSpan>
+  rowSpans: Record<string, DashboardChartRowSpan>
   hidden: string[]
 }
 
 export const DASHBOARD_LAYOUT_KEY = "mongoui-dashboard-layout:v1"
 
 export function emptyDashboardLayout(): DashboardLayout {
-  return { order: [], spans: {}, hidden: [] }
+  return { order: [], spans: {}, rowSpans: {}, hidden: [] }
 }
 
 function isSpan(value: unknown): value is DashboardChartSpan {
@@ -51,14 +56,21 @@ export function readDashboardLayout(
       ? parsed.hidden.filter((value): value is string => typeof value === "string")
       : []
     const spans: Record<string, DashboardChartSpan> = {}
+    const rowSpans: Record<string, DashboardChartRowSpan> = {}
     if (parsed.spans && typeof parsed.spans === "object") {
       for (const [key, value] of Object.entries(parsed.spans)) {
         if (isSpan(value)) spans[key] = value
       }
     }
+    if (parsed.rowSpans && typeof parsed.rowSpans === "object") {
+      for (const [key, value] of Object.entries(parsed.rowSpans)) {
+        if (isSpan(value)) rowSpans[key] = value
+      }
+    }
     return {
       order: [...new Set(order)],
       spans,
+      rowSpans,
       hidden: [...new Set(hidden)],
     }
   } catch {
@@ -110,6 +122,10 @@ export function dashboardChartSpan(layout: DashboardLayout, key: string): Dashbo
   return layout.spans[key] ?? 1
 }
 
+export function dashboardChartRows(layout: DashboardLayout, key: string): DashboardChartRowSpan {
+  return layout.rowSpans[key] ?? DASHBOARD_DEFAULT_ROW_SPAN
+}
+
 export function reorderDashboardCharts(
   layout: DashboardLayout,
   keys: string[],
@@ -135,6 +151,27 @@ export function setDashboardChartSpan(
   span: DashboardChartSpan,
 ): DashboardLayout {
   return { ...layout, spans: { ...layout.spans, [key]: span } }
+}
+
+export function setDashboardChartRows(
+  layout: DashboardLayout,
+  key: string,
+  rows: DashboardChartRowSpan,
+): DashboardLayout {
+  return { ...layout, rowSpans: { ...layout.rowSpans, [key]: rows } }
+}
+
+export function setDashboardChartSize(
+  layout: DashboardLayout,
+  key: string,
+  span: DashboardChartSpan,
+  rows: DashboardChartRowSpan,
+): DashboardLayout {
+  return {
+    ...layout,
+    spans: { ...layout.spans, [key]: span },
+    rowSpans: { ...layout.rowSpans, [key]: rows },
+  }
 }
 
 export function isDashboardChartHidden(layout: DashboardLayout, key: string): boolean {

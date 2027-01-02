@@ -22,6 +22,7 @@ export type ColumnRender =
   | "image"
   | "html"
   | "qrcode"
+  | "subquery"
 
 export const COLUMN_RENDERERS: ColumnRender[] = [
   "default",
@@ -34,9 +35,42 @@ export const COLUMN_RENDERERS: ColumnRender[] = [
   "image",
   "html",
   "qrcode",
+  "subquery",
 ]
 
 export type ColumnRenderers = Record<string, ColumnRender>
+
+/** Hover subquery config: look up documents whose `field` matches the cell value. */
+export interface ColumnSubqueryConfig {
+  /** Empty means the current database. */
+  database: string
+  collection: string
+  field: string
+  limit: number
+}
+
+export type ColumnSubqueries = Record<string, ColumnSubqueryConfig>
+
+export const SUBQUERY_DEFAULT_LIMIT = 5
+export const SUBQUERY_MAX_LIMIT = 20
+
+export function normalizeSubqueryConfig(value: unknown): ColumnSubqueryConfig | null {
+  if (typeof value !== "object" || value === null) return null
+  const raw = value as Partial<ColumnSubqueryConfig>
+  const collection = typeof raw.collection === "string" ? raw.collection.trim() : ""
+  if (!collection) return null
+  const database = typeof raw.database === "string" ? raw.database.trim() : ""
+  const field =
+    typeof raw.field === "string" && raw.field.trim() ? raw.field.trim() : "_id"
+  // Avoid operator injection through a top-level `$` filter key.
+  if (field.startsWith("$")) return null
+  const parsedLimit =
+    typeof raw.limit === "number" && Number.isFinite(raw.limit)
+      ? Math.round(raw.limit)
+      : SUBQUERY_DEFAULT_LIMIT
+  const limit = Math.min(SUBQUERY_MAX_LIMIT, Math.max(1, parsedLimit))
+  return { database, collection, field, limit }
+}
 
 export type ColumnColorOperator =
   | "eq"
@@ -104,6 +138,8 @@ export interface ColumnPrefs {
   dictionaries: ColumnDictionaries
   /** Optional renderer choice per column. */
   renderers: ColumnRenderers
+  /** Optional hover subquery lookup per column. */
+  subqueries: ColumnSubqueries
   /** Conditional color rules per column; the first matching rule wins. */
   colors: ColumnColorRules
 }
@@ -190,6 +226,7 @@ function emptyPrefs(): ColumnPrefs {
     pinnedRight: [],
     dictionaries: {},
     renderers: {},
+    subqueries: {},
     colors: {},
   }
 }
@@ -239,6 +276,16 @@ export function columnRenderMode(
     renderers?.[column] ??
     ((dictionaries?.[column]?.length ?? 0) > 0 ? "dictionary" : "default")
   )
+}
+
+function subqueryMap(value: unknown): ColumnSubqueries {
+  if (typeof value !== "object" || value === null) return {}
+  const result: ColumnSubqueries = {}
+  for (const [column, raw] of Object.entries(value as Record<string, unknown>)) {
+    const config = normalizeSubqueryConfig(raw)
+    if (config) result[column] = config
+  }
+  return result
 }
 
 function colorRulesMap(value: unknown): ColumnColorRules {
@@ -307,6 +354,7 @@ export function readColumnPrefs(key: string): ColumnPrefs {
       ),
       dictionaries: dictionaryMap(parsed.dictionaries),
       renderers: rendererMap(parsed.renderers),
+      subqueries: subqueryMap(parsed.subqueries),
       colors: colorRulesMap(parsed.colors),
     }
   } catch {

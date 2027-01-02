@@ -24,6 +24,7 @@ import {
   Pin,
   PinOff,
   Rows3,
+  Search,
   SlidersHorizontal,
   Timer,
   ToggleLeft,
@@ -75,6 +76,8 @@ const PINNED_LEFT_EDGE_SHADOW = "cell-frozen-edge-start"
 export function DocumentsTable() {
   const { t } = useI18n()
   const {
+    connectionId,
+    database,
     loading,
     error,
     documents,
@@ -108,6 +111,7 @@ export function DocumentsTable() {
     setConfirm,
     setSort,
     setDictionaryColumn,
+    setSubqueryColumn,
     setColumnRenderer,
     setActiveCell,
     toggleOne,
@@ -328,6 +332,10 @@ export function DocumentsTable() {
                               <DropdownMenuItem onSelect={() => setDictionaryColumn(column)}>
                                 <BookOpen /> {t("docs.render.dictionary")}
                                 {renderMode === "dictionary" ? <Check className="ml-auto size-4" /> : null}
+                              </DropdownMenuItem>
+                              <DropdownMenuItem onSelect={() => setSubqueryColumn(column)}>
+                                <Search /> {t("docs.render.subquery")}
+                                {renderMode === "subquery" ? <Check className="ml-auto size-4" /> : null}
                               </DropdownMenuItem>
                               <DropdownMenuItem onSelect={() => setColumnRenderer(column, "checkbox")}>
                                 <CheckSquare /> {t("docs.render.checkbox")}
@@ -611,6 +619,9 @@ export function DocumentsTable() {
                             previewable={previewable}
                             colorStyle={columnColorStyle(colorRule, "text")}
                             dictionary={prefs.dictionaries[column]}
+                            subquery={prefs.subqueries[column]}
+                            connectionId={connectionId}
+                            database={database}
                             renderer={columnRenderMode(
                               prefs.renderers,
                               prefs.dictionaries,

@@ -108,6 +108,7 @@ export function DocumentsTab({
   const [copyOpen, setCopyOpen] = React.useState(false)
   const [explainOpen, setExplainOpen] = React.useState(false)
   const [dictionaryColumn, setDictionaryColumn] = React.useState<string | null>(null)
+  const [subqueryColumn, setSubqueryColumn] = React.useState<string | null>(null)
   const [liveOpen, setLiveOpen] = React.useState(false)
   const [advisorOpen, setAdvisorOpen] = React.useState(false)
   const [qualityOpen, setQualityOpen] = React.useState(false)
@@ -1223,6 +1224,8 @@ export function DocumentsTab({
             </div>
           ) : null}
           <DocumentsResults
+            connectionId={connectionId}
+            database={database}
             loading={loading}
         error={error}
         total={total}
@@ -1260,6 +1263,7 @@ export function DocumentsTab({
         setConfirm={setConfirm}
         setSort={setSort}
         setDictionaryColumn={setDictionaryColumn}
+        setSubqueryColumn={setSubqueryColumn}
         setColumnRenderer={setColumnRenderer}
         setActiveCell={setActiveCell}
         toggleOne={toggleOne}
@@ -1417,6 +1421,17 @@ export function DocumentsTab({
         dictionaryColumn={dictionaryColumn}
         dictionaryEntries={dictionaryColumn ? prefs.dictionaries[dictionaryColumn] ?? [] : []}
         onDictionaryOpenChange={(open) => !open && setDictionaryColumn(null)}
+        subqueryColumn={subqueryColumn}
+        subqueryConfig={subqueryColumn ? prefs.subqueries[subqueryColumn] : undefined}
+        onSubqueryOpenChange={(open) => !open && setSubqueryColumn(null)}
+        onSubquerySave={(config) => {
+          if (!subqueryColumn) return
+          setPrefs((prev) => ({
+            ...prev,
+            subqueries: { ...prev.subqueries, [subqueryColumn]: config },
+            renderers: { ...prev.renderers, [subqueryColumn]: "subquery" },
+          }))
+        }}
         onDictionarySave={(entries) => {
           if (!dictionaryColumn) return
           setPrefs((prev) => {

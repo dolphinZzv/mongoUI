@@ -1,20 +1,41 @@
 import * as React from "react"
 import { QrCode } from "lucide-react"
 
+import { MongoFilterEditor } from "@/components/mongo-filter-editor"
+import { Button } from "@/components/ui/button"
 import { Checkbox } from "@/components/ui/checkbox"
 import { Popover, PopoverAnchor, PopoverContent } from "@/components/ui/popover"
 import { Input } from "@/components/ui/input"
 import { Switch } from "@/components/ui/switch"
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from "@/components/ui/table"
 import { excludeValue, filterByField, filterByValue } from "@/lib/cellQuery"
 import { findDictionaryEntry } from "@/lib/columnDictionary"
 import { formatDateValue, formatDurationValue, safeImageSrc, safeLinkHref } from "@/lib/columnRender"
 import { useDateTimeZone } from "@/lib/dateTime"
-import type { ColumnDictionaryEntry, ColumnRender } from "@/lib/columnPrefs"
+import type {
+  ColumnDictionaryEntry,
+  ColumnRender,
+  ColumnSubqueryConfig,
+} from "@/lib/columnPrefs"
 import { sanitizeHtml } from "@/lib/htmlSanitize"
 import { inlineDraft, parseInlineDraft } from "@/lib/inlineEdit"
+import { parseSubqueryFilter, querySubquery } from "@/lib/columnSubquery"
 import { qrCodeData } from "@/lib/qr"
 import { toInsertJS, toInsertManyJS } from "@/lib/queryText"
-import { classForType, formatValue, prettyJSON, valueType } from "@/lib/mongo"
+import {
+  classForType,
+  collectColumns,
+  formatValue,
+  prettyJSON,
+  valueType,
+} from "@/lib/mongo"
 import { useI18n } from "@/lib/i18n"
 import { cn } from "@/lib/utils"
 import type { MongoDocument } from "@/lib/types"
@@ -49,6 +70,297 @@ interface CellValueProps {
   colorStyle?: React.CSSProperties
   /** Precomputed previewability from the table to avoid formatting twice. */
   previewable?: boolean
+  /** Hover subquery renderer target. */
+  subquery?: ColumnSubqueryConfig
+  connectionId?: string
+  database?: string
+}
+
+function SubqueryValue({
+  value,
+  text,
+  connectionId,
+  database,
+  config,
+  colorStyle,
+  expandable,
+}: {
+  value: unknown
+  text: string
+  connectionId: string
+  database: string
+  config: ColumnSubqueryConfig
+  colorStyle?: React.CSSProperties
+  expandable?: boolean
+}) {
+  const { t } = useI18n()
+  const [open, setOpen] = React.useState(false)
+  const [loading, setLoading] = React.useState(false)
+  const [documents, setDocuments] = React.useState<MongoDocument[] | null>(null)
+  const [total, setTotal] = React.useState(0)
+  const [page, setPage] = React.useState(0)
+  const [filterText, setFilterText] = React.useState("")
+  const [appliedFilter, setAppliedFilter] = React.useState<Record<string, unknown> | null>(null)
+  const [filterError, setFilterError] = React.useState(false)
+  const [error, setError] = React.useState("")
+  const openTimerRef = React.useRef<number | null>(null)
+  const closeTimerRef = React.useRef<number | null>(null)
+  const abortRef = React.useRef<AbortController | null>(null)
+  const requestSeqRef = React.useRef(0)
+  const resultColumns = React.useMemo(() => collectColumns(documents ?? []), [documents])
+
+  const clearTimers = React.useCallback(() => {
+    if (openTimerRef.current !== null) window.clearTimeout(openTimerRef.current)
+    if (closeTimerRef.current !== null) window.clearTimeout(closeTimerRef.current)
+    openTimerRef.current = null
+    closeTimerRef.current = null
+  }, [])
+
+  const cancelClose = React.useCallback(() => {
+    if (closeTimerRef.current !== null) {
+      window.clearTimeout(closeTimerRef.current)
+      closeTimerRef.current = null
+    }
+  }, [])
+
+  const run = React.useCallback(
+    (nextPage: number, filter: Record<string, unknown> | null) => {
+      const seq = ++requestSeqRef.current
+      abortRef.current?.abort()
+      const controller = new AbortController()
+      abortRef.current = controller
+      setLoading(true)
+      setError("")
+      void querySubquery(connectionId, database, config, value, {
+        page: nextPage,
+        filter,
+        signal: controller.signal,
+      })
+        .then((result) => {
+          if (seq !== requestSeqRef.current) return
+          setDocuments(result.documents)
+          setTotal(result.total)
+          setLoading(false)
+        })
+        .catch((err) => {
+          if (seq !== requestSeqRef.current) return
+          setLoading(false)
+          setError(err instanceof Error ? err.message : t("subquery.error"))
+        })
+    },
+    [config, connectionId, database, t, value],
+  )
+
+  React.useEffect(() => {
+    clearTimers()
+    requestSeqRef.current += 1
+    abortRef.current?.abort()
+    setOpen(false)
+    setLoading(false)
+    setDocuments(null)
+    setTotal(0)
+    setPage(0)
+    setFilterText("")
+    setAppliedFilter(null)
+    setFilterError(false)
+    setError("")
+  }, [clearTimers, config, connectionId, database, value])
+
+  React.useEffect(() => () => {
+    clearTimers()
+    requestSeqRef.current += 1
+    abortRef.current?.abort()
+  }, [clearTimers])
+
+  const closeNow = React.useCallback(() => {
+    clearTimers()
+    setOpen(false)
+    requestSeqRef.current += 1
+    abortRef.current?.abort()
+  }, [clearTimers])
+
+  const openNow = () => {
+    clearTimers()
+    setOpen(true)
+    run(page, appliedFilter)
+  }
+
+  const scheduleOpen = () => {
+    cancelClose()
+    if (open) return
+    if (openTimerRef.current !== null) window.clearTimeout(openTimerRef.current)
+    openTimerRef.current = window.setTimeout(openNow, 120)
+  }
+
+  const scheduleClose = () => {
+    if (openTimerRef.current !== null) window.clearTimeout(openTimerRef.current)
+    cancelClose()
+    closeTimerRef.current = window.setTimeout(closeNow, 150)
+  }
+
+  const applyFilter = () => {
+    const parsed = parseSubqueryFilter(filterText)
+    if (parsed.invalid) {
+      setFilterError(true)
+      return
+    }
+    setFilterError(false)
+    setAppliedFilter(parsed.filter)
+    setPage(0)
+    run(0, parsed.filter)
+  }
+
+  const goPage = (nextPage: number) => {
+    setPage(nextPage)
+    run(nextPage, appliedFilter)
+  }
+
+  const totalPages = Math.max(1, Math.ceil(total / config.limit))
+
+  return (
+    <Popover open={open} onOpenChange={(next) => (next ? setOpen(true) : closeNow())}>
+      <PopoverAnchor asChild>
+        <span
+          data-cell-value
+          data-subquery-trigger
+          tabIndex={0}
+          title={t("subquery.hoverHint")}
+          style={colorStyle}
+          className={cn(
+            "block max-w-full cursor-help truncate text-xs underline decoration-dotted underline-offset-2",
+            expandable && "hover:decoration-solid",
+          )}
+          onMouseEnter={scheduleOpen}
+          onMouseLeave={scheduleClose}
+          onFocus={openNow}
+          onKeyDown={(event) => {
+            if (event.key === "Enter" || event.key === " ") {
+              event.preventDefault()
+              if (open) closeNow()
+              else openNow()
+            }
+          }}
+        >
+          {text}
+        </span>
+      </PopoverAnchor>
+      <PopoverContent
+        data-testid="subquery-popover"
+        align="start"
+        side="bottom"
+        sideOffset={8}
+        collisionPadding={16}
+        className="w-[44rem] max-w-[calc(100vw-2rem)] space-y-2 p-3"
+        onMouseEnter={cancelClose}
+        onMouseLeave={scheduleClose}
+        onOpenAutoFocus={(event) => event.preventDefault()}
+      >
+        <div className="text-muted-foreground flex items-center justify-between gap-2 text-[11px]">
+          <span className="truncate font-mono">
+            {config.database || database} / {config.collection} · {config.field}
+          </span>
+          <span className="shrink-0">
+            {loading ? t("subquery.loading") : documents ? t("subquery.matches", { count: total }) : ""}
+          </span>
+        </div>
+        <div className="flex items-start gap-1.5">
+          <div className="min-w-0 flex-1">
+            <MongoFilterEditor
+              id="subquery-filter"
+              value={filterText}
+              onChange={setFilterText}
+              onKeyDown={(event) => {
+                if (event.key !== "Enter" || event.shiftKey) return
+                event.preventDefault()
+                applyFilter()
+              }}
+              placeholder={t("subquery.filterPlaceholder")}
+              suggestions={resultColumns}
+              hideTemplates
+              className="[&_pre]:text-[11px] [&_textarea]:py-1 [&_textarea]:text-[11px]"
+            />
+          </div>
+          <Button
+            data-testid="subquery-apply-filter"
+            variant="outline"
+            size="sm"
+            className="h-9 shrink-0 px-2 text-[11px]"
+            onClick={applyFilter}
+            disabled={loading}
+          >
+            {t("subquery.applyFilter")}
+          </Button>
+        </div>
+        {filterError ? (
+          <p className="text-destructive text-[11px]">{t("subquery.invalidFilter")}</p>
+        ) : null}
+        {error ? (
+          <p className="text-destructive text-[11px] break-words">
+            {t("subquery.error")}: {error}
+          </p>
+        ) : documents && documents.length === 0 ? (
+          <p className="text-muted-foreground text-xs">{t("subquery.empty")}</p>
+        ) : documents ? (
+          <div
+            data-testid="subquery-table"
+            className="scrollbar-thin h-44 overflow-auto rounded border"
+          >
+            <Table className="w-max min-w-full text-[11px]">
+              <TableHeader className="bg-background sticky top-0 z-10">
+                <TableRow className="hover:bg-transparent">
+                  {resultColumns.map((column) => (
+                    <TableHead key={column} className="h-7 px-2 font-mono text-[10px]">
+                      {column}
+                    </TableHead>
+                  ))}
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                {documents.map((doc, index) => (
+                  <TableRow key={index}>
+                    {resultColumns.map((column) => (
+                      <TableCell key={column} className="max-w-[220px] truncate p-1.5">
+                        <CellValue value={doc[column]} />
+                      </TableCell>
+                    ))}
+                  </TableRow>
+                ))}
+              </TableBody>
+            </Table>
+          </div>
+        ) : loading ? (
+          <p className="text-muted-foreground text-xs">{t("subquery.loading")}</p>
+        ) : null}
+        <div className="flex items-center justify-between gap-2 text-[11px]">
+          <span data-testid="subquery-page">
+            {t("subquery.page", { page: page + 1, pages: totalPages })}
+          </span>
+          <div className="flex gap-1">
+            <Button
+              data-testid="subquery-prev"
+              variant="outline"
+              size="sm"
+              className="h-6 px-2 text-[11px]"
+              disabled={page <= 0 || loading}
+              onClick={() => goPage(page - 1)}
+            >
+              {t("subquery.prev")}
+            </Button>
+            <Button
+              data-testid="subquery-next"
+              variant="outline"
+              size="sm"
+              className="h-6 px-2 text-[11px]"
+              disabled={page + 1 >= totalPages || loading}
+              onClick={() => goPage(page + 1)}
+            >
+              {t("subquery.next")}
+            </Button>
+          </div>
+        </div>
+      </PopoverContent>
+    </Popover>
+  )
 }
 
 /** A single BSON value rendered as a type-colored, truncated monospace cell. */
@@ -61,6 +373,9 @@ export function CellValue({
   toggleDisabled = false,
   colorStyle,
   previewable: previewableProp,
+  subquery,
+  connectionId,
+  database,
 }: CellValueProps) {
   const { t, locale } = useI18n()
   const timeZone = useDateTimeZone()
@@ -117,6 +432,19 @@ export function CellValue({
   React.useEffect(() => {
     setQrOpen(false)
   }, [value, renderer])
+  if (renderer === "subquery" && subquery && connectionId && value !== undefined) {
+    return (
+      <SubqueryValue
+        value={value}
+        text={text}
+        connectionId={connectionId}
+        database={database ?? ""}
+        config={subquery}
+        colorStyle={colorStyle}
+        expandable={expandable}
+      />
+    )
+  }
   if (renderer === "date") {
     const formatted = formatDateValue(value, locale, timeZone)
     if (formatted) {

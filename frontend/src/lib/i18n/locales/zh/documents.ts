@@ -106,6 +106,7 @@ const dict: Record<string, string> = {
   "docs.render.image": "图片",
   "docs.render.html": "HTML",
   "docs.render.qrcode": "二维码",
+  "docs.render.subquery": "子查询…",
   "docs.selectColumn": "选择列",
   "docs.deselectColumn": "取消选择列",
   "docs.visualizeColumn": "可视化此列",

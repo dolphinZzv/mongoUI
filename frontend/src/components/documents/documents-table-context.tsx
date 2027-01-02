@@ -11,6 +11,8 @@ import type { FindResult, MongoDocument } from "@/lib/types"
 
 /** State and actions shared by the documents table and its toolbar/menus. */
 export interface DocumentsTableModel {
+  connectionId: string
+  database: string
   loading: boolean
   error: string | null
   total: number
@@ -66,6 +68,7 @@ export interface DocumentsTableModel {
   >
   setSort: React.Dispatch<React.SetStateAction<string>>
   setDictionaryColumn: React.Dispatch<React.SetStateAction<string | null>>
+  setSubqueryColumn: React.Dispatch<React.SetStateAction<string | null>>
   setColumnRenderer: (column: string, renderer: ColumnRender) => void
   setActiveCell: React.Dispatch<React.SetStateAction<{ row: number; column: string } | null>>
 

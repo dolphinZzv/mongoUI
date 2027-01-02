@@ -5,6 +5,7 @@ import { CellValueDialog } from "@/components/documents/cell-value-dialog"
 import { DataQualityDialog } from "@/components/data-quality-dialog"
 import { IndexAdvisorDialog } from "@/components/index-advisor-dialog"
 import { ColumnDictionaryDialog } from "@/components/documents/column-dictionary-dialog"
+import { ColumnSubqueryDialog } from "@/components/documents/column-subquery-dialog"
 import { DocumentDialog } from "@/components/document-dialog"
 import { JsonEditor } from "@/components/json-editor"
 import { LazyMount } from "@/components/lazy-mount"
@@ -21,7 +22,11 @@ import { Input } from "@/components/ui/input"
 import { useI18n } from "@/lib/i18n"
 import { prettyJSON } from "@/lib/mongo"
 import type { ChartConfig } from "@/lib/chart"
-import type { ColumnDictionaryEntry, ColumnRender } from "@/lib/columnPrefs"
+import type {
+  ColumnDictionaryEntry,
+  ColumnRender,
+  ColumnSubqueryConfig,
+} from "@/lib/columnPrefs"
 import type { ExplainRequest, MongoDocument } from "@/lib/types"
 
 const ChartDialog = React.lazy(() =>
@@ -71,6 +76,11 @@ interface DocumentsDialogsProps {
   dictionaryEntries: ColumnDictionaryEntry[]
   onDictionaryOpenChange: (open: boolean) => void
   onDictionarySave: (entries: ColumnDictionaryEntry[]) => void
+
+  subqueryColumn: string | null
+  subqueryConfig?: ColumnSubqueryConfig
+  onSubqueryOpenChange: (open: boolean) => void
+  onSubquerySave: (config: ColumnSubqueryConfig) => void
 
   viewOpen: boolean
   onViewOpenChange: (open: boolean) => void
@@ -150,6 +160,10 @@ export function DocumentsDialogs({
   dictionaryEntries,
   onDictionaryOpenChange,
   onDictionarySave,
+  subqueryColumn,
+  subqueryConfig,
+  onSubqueryOpenChange,
+  onSubquerySave,
   viewOpen,
   onViewOpenChange,
   viewName,
@@ -233,6 +247,17 @@ export function DocumentsDialogs({
           column={dictionaryColumn ?? ""}
           entries={dictionaryEntries}
           onSave={onDictionarySave}
+        />
+      </LazyMount>
+
+      <LazyMount active={subqueryColumn !== null}>
+        <ColumnSubqueryDialog
+          open={subqueryColumn !== null}
+          onOpenChange={onSubqueryOpenChange}
+          column={subqueryColumn ?? ""}
+          database={database}
+          config={subqueryConfig}
+          onSave={onSubquerySave}
         />
       </LazyMount>
 

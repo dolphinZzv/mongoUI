@@ -14,16 +14,20 @@ import {
   type ColumnColorRules,
   type ColumnDictionaries,
   type ColumnRenderers,
+  type ColumnSubqueries,
 } from "@/lib/columnPrefs"
 import type { MongoDocument } from "@/lib/types"
 
 interface DocumentsCardListProps {
+  connectionId?: string
+  database?: string
   loading: boolean
   error: string | null
   documents: MongoDocument[]
   columns: string[]
   dictionaries?: ColumnDictionaries
   renderers?: ColumnRenderers
+  subqueries?: ColumnSubqueries
   colors?: ColumnColorRules
   selected: Set<string>
   readOnly: boolean
@@ -47,12 +51,15 @@ const MAX_CARD_FIELDS = 8
  * a field/value list, tap-to-edit and a selection checkbox.
  */
 export function DocumentsCardList({
+  connectionId,
+  database,
   loading,
   error,
   documents,
   columns,
   dictionaries,
   renderers,
+  subqueries,
   colors,
   selected,
   readOnly,
@@ -188,6 +195,9 @@ export function DocumentsCardList({
                     <CellValue
                       value={"_id" in doc ? doc._id : undefined}
                       dictionary={dictionaries?._id}
+                      subquery={subqueries?._id}
+                      connectionId={connectionId}
+                      database={database}
                       renderer={columnRenderMode(renderers, dictionaries, "_id")}
                       onExpand={onPreview ? () => onPreview("_id", doc._id) : undefined}
                     />
@@ -218,6 +228,9 @@ export function DocumentsCardList({
                             "text",
                           )}
                           dictionary={dictionaries?.[column]}
+                          subquery={subqueries?.[column]}
+                          connectionId={connectionId}
+                          database={database}
                           renderer={columnRenderMode(renderers, dictionaries, column)}
                           onExpand={onPreview ? () => onPreview(column, doc[column]) : undefined}
                         />

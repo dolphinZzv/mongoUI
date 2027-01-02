@@ -101,6 +101,7 @@ export function useColumnLayout({ prefs, setPrefs, allColumns }: UseColumnLayout
       pinnedRight: [],
       dictionaries: prev.dictionaries,
       renderers: prev.renderers,
+      subqueries: prev.subqueries,
       colors: prev.colors,
     }))
   }, [])

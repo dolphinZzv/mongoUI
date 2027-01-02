@@ -74,6 +74,9 @@ export function DocumentsResults(props: DocumentsTableModel) {
       >
         <div className="md:hidden">
           <DocumentsCardList
+            connectionId={props.connectionId}
+            database={props.database}
+            subqueries={prefs.subqueries}
             loading={loading}
             error={error}
             documents={documents}

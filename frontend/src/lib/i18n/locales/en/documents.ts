@@ -106,6 +106,7 @@ const dict: Record<string, string> = {
   "docs.render.image": "Image",
   "docs.render.html": "HTML",
   "docs.render.qrcode": "QR code",
+  "docs.render.subquery": "Subquery…",
   "docs.selectColumn": "Select column",
   "docs.deselectColumn": "Deselect column",
   "docs.visualizeColumn": "Visualize column",

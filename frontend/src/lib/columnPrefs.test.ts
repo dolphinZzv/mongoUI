@@ -70,6 +70,7 @@ describe("readColumnPrefs renderers", () => {
           avatar: "image",
           bio: "html",
           code: "qrcode",
+          orderNo: "subquery",
           bogus: "nope",
         },
       }),
@@ -80,6 +81,7 @@ describe("readColumnPrefs renderers", () => {
       avatar: "image",
       bio: "html",
       code: "qrcode",
+      orderNo: "subquery",
     })
   })
 })
@@ -158,6 +160,45 @@ describe("columnPrefs right pinned columns", () => {
     expect(readColumnPrefs("prefs").pinnedRight).toEqual(["createdAt"])
     store.set("legacy", JSON.stringify({ pinned: ["_id"] }))
     expect(readColumnPrefs("legacy").pinnedRight).toEqual([])
+    vi.unstubAllGlobals()
+  })
+})
+
+describe("readColumnPrefs subqueries", () => {
+  it("normalizes valid subquery configs and drops invalid ones", () => {
+    const store = new Map<string, string>()
+    vi.stubGlobal("localStorage", {
+      getItem: (key: string) => store.get(key) ?? null,
+      setItem: (key: string, value: string) => store.set(key, value),
+      removeItem: (key: string) => store.delete(key),
+      clear: () => store.clear(),
+    })
+    store.set(
+      "prefs",
+      JSON.stringify({
+        subqueries: {
+          orderNo: { database: " shop ", collection: " order_details ", field: " orderNo ", limit: 99 },
+          blank: { collection: " " },
+          injected: { collection: "users", field: "$where" },
+          defaults: { collection: "users" },
+        },
+      }),
+    )
+    const subqueries = readColumnPrefs("prefs").subqueries
+    expect(subqueries.orderNo).toEqual({
+      database: "shop",
+      collection: "order_details",
+      field: "orderNo",
+      limit: 20,
+    })
+    expect(subqueries.defaults).toEqual({
+      database: "",
+      collection: "users",
+      field: "_id",
+      limit: 5,
+    })
+    expect(subqueries.blank).toBeUndefined()
+    expect(subqueries.injected).toBeUndefined()
     vi.unstubAllGlobals()
   })
 })

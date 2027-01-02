@@ -131,6 +131,8 @@ const dict: Record<string, string> = {
   "docs.moveRight": "Move right",
   "docs.pinColumn": "Pin to left",
   "docs.pinColumnRight": "Pin to right",
+  "docs.pinRow": "Pin row",
+  "docs.unpinRow": "Unpin row",
   "docs.unpinColumn": "Unpin column",
   "docs.hideColumn": "Hide column",
   "docs.showOnly": "Show only this column",

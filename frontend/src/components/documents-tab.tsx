@@ -27,6 +27,7 @@ import { SortProjectionDialog } from "@/components/documents/sort-projection-dia
 import { ViewsMenu } from "@/components/documents/views-menu"
 import { api } from "@/lib/api"
 import { storageGet } from "@/lib/storage"
+import { pinnedRowsKey, readPinnedRows, writePinnedRows } from "@/lib/pinnedRows"
 import { mergeFilterText } from "@/lib/filterMerge"
 import { useRecentQueries } from "@/hooks/useRecentQueries"
 import { useDocumentsQuery } from "@/hooks/useDocumentsQuery"
@@ -148,6 +149,22 @@ export function DocumentsTab({
   const [allMatching, setAllMatching] = React.useState(false)
   const [updateOpen, setUpdateOpen] = React.useState(false)
   const [updateValue, setUpdateValue] = React.useState('{\n  "$set": {\n    \n  }\n}')
+  const pinnedRowsStoreKey = pinnedRowsKey(connectionId, database, collection)
+  const [pinnedRows, setPinnedRows] = React.useState<string[]>(() =>
+    readPinnedRows(pinnedRowsStoreKey),
+  )
+  const pinnedRowsStoreKeyRef = React.useRef(pinnedRowsStoreKey)
+  pinnedRowsStoreKeyRef.current = pinnedRowsStoreKey
+  React.useEffect(() => {
+    setPinnedRows(readPinnedRows(pinnedRowsStoreKey))
+  }, [pinnedRowsStoreKey])
+  const togglePinnedRow = React.useCallback((id: string) => {
+    setPinnedRows((prev) => {
+      const next = prev.includes(id) ? prev.filter((item) => item !== id) : [...prev, id]
+      writePinnedRows(pinnedRowsStoreKeyRef.current, next)
+      return next
+    })
+  }, [])
   const prefsKey = columnPrefsKey(connectionId, database, collection)
   const [prefs, setPrefs] = React.useState<ColumnPrefs>(() => {
     const stored = readColumnPrefs(prefsKey)
@@ -1233,6 +1250,7 @@ export function DocumentsTab({
         columns={columns}
         displayColumns={displayColumns}
         prefs={prefs}
+        pinnedRows={pinnedRows}
         sortSpec={sortSpec}
         pinnedSet={pinnedSet}
         pinnedColumns={pinnedColumns}
@@ -1273,6 +1291,7 @@ export function DocumentsTab({
         moveColumn={moveColumn}
         reorderColumn={reorderColumn}
         setColumnPin={setColumnPin}
+        togglePinnedRow={togglePinnedRow}
         toggleColumnPinned={toggleColumnPinned}
         setColumnHidden={setColumnHidden}
         onSelectColumn={handleSelectColumn}

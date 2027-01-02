@@ -131,6 +131,8 @@ const dict: Record<string, string> = {
   "docs.moveRight": "右移",
   "docs.pinColumn": "固定到左侧",
   "docs.pinColumnRight": "固定到右侧",
+  "docs.pinRow": "固定该行",
+  "docs.unpinRow": "取消固定该行",
   "docs.unpinColumn": "取消固定",
   "docs.hideColumn": "隐藏该列",
   "docs.showOnly": "仅显示该列",

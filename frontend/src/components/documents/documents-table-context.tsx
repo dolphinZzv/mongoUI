@@ -20,6 +20,7 @@ export interface DocumentsTableModel {
   columns: string[]
   displayColumns: string[]
   prefs: ColumnPrefs
+  pinnedRows: string[]
   sortSpec: { column: string; direction: 1 | -1 } | null
   pinnedSet: Set<string>
   pinnedColumns: string[]
@@ -79,6 +80,7 @@ export interface DocumentsTableModel {
   moveColumn: (column: string, delta: 1 | -1) => void
   reorderColumn: (source: string, target: string, position: ColumnDropPosition) => void
   setColumnPin: (column: string, side: ColumnPinSide | null) => void
+  togglePinnedRow: (id: string) => void
   toggleColumnPinned: (column: string) => void
   setColumnHidden: (column: string, hidden: boolean) => void
   onSelectColumn: (column: string, additive: boolean) => void

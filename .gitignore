@@ -31,4 +31,7 @@ frontend/coverage/
 frontend/e2e/.auth.json
 frontend/e2e/.state.json
 frontend/e2e/.state-*.json
-# local env
+# local env / secrets
+.env
+.env.*
+!.env.example

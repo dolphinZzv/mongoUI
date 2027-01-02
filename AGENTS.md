@@ -132,7 +132,22 @@ assertions.
 - Never commit generated or local-only paths: `.pi/`, `bin/`, `data/`,
   `frontend/dist/`, `backend/web/dist/*`, `frontend/e2e/.state*.json`,
   `frontend/e2e/.auth.json`, test results, coverage output or secrets.
-- Do not add API keys or provider credentials to the repository; use local
-  environment variables/GitHub Secrets.
 - Keep commits focused and leave a clean working tree (apart from ignored local
   tooling state such as `.pi/`).
+
+## Local secrets and LongCat (for docs screenshots)
+
+- Copy `.env.example` to `.env` and fill in `LONGCAT_API_KEY` locally. `.env`
+  and `.env.*` are gitignored by `.gitignore` (only `.env.example` is tracked);
+  never commit the real key.
+- LongCat defaults used for README/docs screenshot generation:
+  - `LONGCAT_BASE_URL=https://api.longcat.chat/openai/v1`
+  - `LONGCAT_MODEL=LongCat-2.6-Flash-Preview`
+  - `LONGCAT_API_KEY=<your key>`
+- Use the real LongCat provider for docs/README AI screenshots rather than a fake
+  AI server; pass the values through environment variables to local scripts and
+  CI secrets (for GitHub Actions, add `LONGCAT_API_KEY` as a repository secret).
+  Do not echo, log or paste key values into commits, PR descriptions or issues.
+- Other contributors can follow the same `.env` workflow for any provider
+  credentials they need locally; keep `.env.example` updated with empty
+  placeholders only.

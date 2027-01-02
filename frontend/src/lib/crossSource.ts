@@ -2,12 +2,14 @@ import { formatValue } from "@/lib/mongo"
 import type { MongoDocument } from "@/lib/types"
 
 export type CrossSourceMode = "join" | "union"
+export const MAX_CROSS_SOURCE_ROWS = 1000
 
 export interface CrossSourceResult {
   columns: string[]
   rows: MongoDocument[]
   leftCount: number
   rightCount: number
+  truncated: boolean
 }
 
 function keyOf(value: unknown): string {
@@ -38,11 +40,17 @@ export function combineCrossSource(
 ): CrossSourceResult {
   if (mode === "union") {
     const columns = ["_source", ...Array.from(new Set([...columnsOf(left), ...columnsOf(right)]))]
-    const rows = [
+    const allRows = [
       ...left.map((doc) => ({ _source: "A", ...doc })),
       ...right.map((doc) => ({ _source: "B", ...doc })),
     ]
-    return { columns, rows, leftCount: left.length, rightCount: right.length }
+    return {
+      columns,
+      rows: allRows.slice(0, MAX_CROSS_SOURCE_ROWS),
+      leftCount: left.length,
+      rightCount: right.length,
+      truncated: allRows.length > MAX_CROSS_SOURCE_ROWS,
+    }
   }
   const leftColumns = columnsOf(left)
   const rightColumns = columnsOf(right)
@@ -61,7 +69,8 @@ export function combineCrossSource(
     }
   }
   const rows: MongoDocument[] = []
-  for (const leftDoc of left) {
+  let truncated = false
+  outer: for (const leftDoc of left) {
     const key = leftField.trim() ? keyOf(leftDoc[leftField.trim()]) : "null"
     const matches =
       leftField.trim() && key !== "null" && key !== "undefined" ? index.get(key) ?? [] : []
@@ -70,17 +79,25 @@ export function combineCrossSource(
       const row: MongoDocument = {}
       for (const column of leftColumns) row[`A.${column}`] = leftDoc[column]
       for (const column of rightColumns) row[`B.${column}`] = null
+      if (rows.length >= MAX_CROSS_SOURCE_ROWS) {
+        truncated = true
+        break
+      }
       rows.push(row)
       continue
     }
     for (const rightDoc of matches) {
+      if (rows.length >= MAX_CROSS_SOURCE_ROWS) {
+        truncated = true
+        break outer
+      }
       const row: MongoDocument = {}
       for (const column of leftColumns) row[`A.${column}`] = leftDoc[column]
       for (const column of rightColumns) row[`B.${column}`] = rightDoc[column]
       rows.push(row)
     }
   }
-  return { columns, rows, leftCount: left.length, rightCount: right.length }
+  return { columns, rows, leftCount: left.length, rightCount: right.length, truncated }
 }
 
 /** Short scalar preview for cross-source result cells. */

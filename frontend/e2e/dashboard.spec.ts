@@ -291,3 +291,43 @@ test("analyzes two data sources with join and union", async ({ page }) => {
   await expect(dialog.locator('[data-testid="cross-source-result"]')).toContainText("_source")
   await expect(dialog.locator('[data-testid="cross-source-summary"]')).toContainText("62 result rows")
 })
+
+test("caps cross-source join results and shows truncation notice", async ({ page }) => {
+  const state = readState()
+  const base = `/api/connections/${state.connectionId}/databases/${state.database}/collections`
+  const docs = Array.from({ length: 500 }, (_, index) => ({ group: "same", n: index }))
+  for (const collection of ["bulk_a", "bulk_b"]) {
+    const response = await page.request.post(`${base}/${collection}/insert`, {
+      data: { documents: docs },
+    })
+    expect(response.ok()).toBeTruthy()
+  }
+  await page.goto("/dashboard")
+  await page.getByRole("button", { name: "Cross-source" }).click()
+  const dialog = page.getByRole("dialog")
+  for (const [prefix, collection] of [
+    ["cross-source-a", "bulk_a"],
+    ["cross-source-b", "bulk_b"],
+  ] as const) {
+    const database = dialog.locator(`[data-testid="${prefix}-database"]`)
+    await expect(database).toBeEnabled()
+    await database.click()
+    await page.getByRole("option", { name: state.database, exact: true }).click()
+    const collectionSelect = dialog.locator(`[data-testid="${prefix}-collection"]`)
+    await expect(collectionSelect).toBeEnabled()
+    await collectionSelect.click()
+    await page.getByRole("option", { name: collection, exact: true }).click()
+  }
+  await dialog.locator('[data-testid="cross-source-left-field"]').fill("group")
+  await dialog.locator('[data-testid="cross-source-right-field"]').fill("group")
+  await dialog.locator('[data-testid="cross-source-run"]').click()
+  await expect(dialog.locator('[data-testid="cross-source-truncated"]')).toBeVisible({
+    timeout: 30_000,
+  })
+  await expect(dialog.locator('[data-testid="cross-source-summary"]')).toContainText(
+    "1000 result rows",
+  )
+  if (process.env.MONGOUI_TRUNCATED_SCREENSHOT) {
+    await page.screenshot({ path: process.env.MONGOUI_TRUNCATED_SCREENSHOT })
+  }
+})

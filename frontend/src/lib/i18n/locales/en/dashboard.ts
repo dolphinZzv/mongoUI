@@ -90,6 +90,7 @@ const dict: Record<string, string> = {
   "dashboard.analysisFailed": "Cross-source analysis failed",
   "dashboard.analysisEmpty": "No rows to display",
   "dashboard.analysisSummary": "A {{left}} · B {{right}} · {{rows}} result rows",
+  "dashboard.analysisTruncated": "Result exceeds {{count}} rows; showing the first {{count}} rows",
 }
 
 export default dict

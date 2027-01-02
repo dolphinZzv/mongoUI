@@ -90,6 +90,7 @@ const dict: Record<string, string> = {
   "dashboard.analysisFailed": "跨源分析失败",
   "dashboard.analysisEmpty": "没有可展示的结果",
   "dashboard.analysisSummary": "A {{left}} 条 · B {{right}} 条 · 结果 {{rows}} 行",
+  "dashboard.analysisTruncated": "结果超过 {{count}} 行，已截断显示前 {{count}} 行",
 }
 
 export default dict

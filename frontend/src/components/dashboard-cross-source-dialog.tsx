@@ -3,6 +3,7 @@ import { GitMerge } from "lucide-react"
 
 import { api } from "@/lib/api"
 import {
+  MAX_CROSS_SOURCE_ROWS,
   combineCrossSource,
   crossSourceCellText,
   type CrossSourceMode,
@@ -208,6 +209,14 @@ export function DashboardCrossSourceDialog({
                   rows: result.rows.length,
                 })}
               </p>
+              {result.truncated ? (
+                <p
+                  data-testid="cross-source-truncated"
+                  className="text-[11px] text-amber-600 dark:text-amber-400"
+                >
+                  {t("dashboard.analysisTruncated", { count: MAX_CROSS_SOURCE_ROWS })}
+                </p>
+              ) : null}
               {result.rows.length === 0 ? (
                 <p className="text-muted-foreground text-xs">{t("dashboard.analysisEmpty")}</p>
               ) : (
@@ -227,7 +236,10 @@ export function DashboardCrossSourceDialog({
                     </TableHeader>
                     <TableBody>
                       {result.rows.map((row, index) => (
-                        <TableRow key={index}>
+                        <TableRow
+                          key={index}
+                          style={{ contentVisibility: "auto", containIntrinsicSize: "auto 1.5rem" }}
+                        >
                           {result.columns.map((column) => {
                             const text = crossSourceCellText(row[column])
                             return (

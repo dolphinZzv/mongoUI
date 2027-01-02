@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest"
 
-import { combineCrossSource } from "@/lib/crossSource"
+import { MAX_CROSS_SOURCE_ROWS, combineCrossSource } from "@/lib/crossSource"
 
 describe("combineCrossSource", () => {
   const left = [
@@ -43,5 +43,15 @@ describe("combineCrossSource", () => {
       { _source: "A", a: 1 },
       { _source: "B", b: 2 },
     ])
+    expect(result.truncated).toBe(false)
+  })
+
+  it("caps large result sets and marks them truncated", () => {
+    const many = Array.from({ length: MAX_CROSS_SOURCE_ROWS + 1 }, (_, index) => ({
+      value: index,
+    }))
+    const result = combineCrossSource(many, many, "join", "value", "value")
+    expect(result.rows).toHaveLength(MAX_CROSS_SOURCE_ROWS)
+    expect(result.truncated).toBe(true)
   })
 })

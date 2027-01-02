@@ -108,6 +108,65 @@ export function AgentHistoryMenu({
   )
 }
 
+interface ChatMessageRowProps {
+  message: ChatMessage
+  busy: boolean
+  statusText: string
+  busyProposal: string | null
+  onProposalAction: (proposal: AIProposal, action: "approve" | "reject" | "apply" | "rollback") => void
+}
+
+const ChatMessageRow = React.memo(function ChatMessageRow({
+  message,
+  busy,
+  statusText,
+  busyProposal,
+  onProposalAction,
+}: ChatMessageRowProps) {
+  const { t } = useI18n()
+  return (
+    <div
+      className={cn("flex", message.role === "user" ? "justify-end" : "justify-start")}
+    >
+      <div
+        className={cn(
+          "max-w-[92%] space-y-2 rounded-lg px-3 py-2 text-xs",
+          message.role === "user" ? "bg-primary text-primary-foreground" : "bg-muted/40 border",
+        )}
+      >
+        {message.role === "assistant" && message.steps && message.steps.length > 0 ? (
+          <AgentStepsView
+            steps={message.steps}
+            onProposalAction={onProposalAction}
+            busyProposal={busyProposal}
+          />
+        ) : null}
+        {message.content ? (
+          message.role === "assistant" ? (
+            <MarkdownMessage
+              content={message.content}
+              toolName={lastToolName(message.steps)}
+            />
+          ) : (
+            <div className="break-words whitespace-pre-wrap">{message.content}</div>
+          )
+        ) : null}
+        {message.role === "assistant" && !message.content && !message.error && busy ? (
+          <span className="text-muted-foreground flex items-center gap-1.5">
+            <Loader2 className="size-3.5 animate-spin" /> {statusText || t("agentDock.thinking")}
+          </span>
+        ) : null}
+        {message.error ? (
+          <p className="text-destructive flex items-start gap-1.5 break-words">
+            <AlertCircle className="mt-0.5 size-3.5 shrink-0" />
+            {message.error}
+          </p>
+        ) : null}
+      </div>
+    </div>
+  )
+})
+
 interface AgentMessageListProps {
   listRef: React.RefObject<HTMLDivElement | null>
   messages: ChatMessage[]
@@ -165,46 +224,14 @@ export function AgentMessageList({
         </div>
       ) : null}
       {messages.map((message) => (
-        <div
+        <ChatMessageRow
           key={message.id}
-          className={cn("flex", message.role === "user" ? "justify-end" : "justify-start")}
-        >
-          <div
-            className={cn(
-              "max-w-[92%] space-y-2 rounded-lg px-3 py-2 text-xs",
-              message.role === "user" ? "bg-primary text-primary-foreground" : "bg-muted/40 border",
-            )}
-          >
-            {message.role === "assistant" && message.steps && message.steps.length > 0 ? (
-              <AgentStepsView
-                steps={message.steps}
-                onProposalAction={onProposalAction}
-                busyProposal={busyProposal}
-              />
-            ) : null}
-            {message.content ? (
-              message.role === "assistant" ? (
-                <MarkdownMessage
-                  content={message.content}
-                  toolName={lastToolName(message.steps)}
-                />
-              ) : (
-                <div className="break-words whitespace-pre-wrap">{message.content}</div>
-              )
-            ) : null}
-            {message.role === "assistant" && !message.content && !message.error && busy ? (
-              <span className="text-muted-foreground flex items-center gap-1.5">
-                <Loader2 className="size-3.5 animate-spin" /> {statusText || t("agentDock.thinking")}
-              </span>
-            ) : null}
-            {message.error ? (
-              <p className="text-destructive flex items-start gap-1.5 break-words">
-                <AlertCircle className="mt-0.5 size-3.5 shrink-0" />
-                {message.error}
-              </p>
-            ) : null}
-          </div>
-        </div>
+          message={message}
+          busy={busy}
+          statusText={statusText}
+          busyProposal={busyProposal}
+          onProposalAction={onProposalAction}
+        />
       ))}
     </div>
   )

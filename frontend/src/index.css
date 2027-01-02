@@ -205,4 +205,13 @@
   .cell-frozen-edge-start {
     box-shadow: inset 10px 0 8px -8px color-mix(in oklab, var(--foreground) 25%, transparent);
   }
+
+  @media (min-width: 1024px) {
+    .dashboard-grid-custom {
+      grid-template-columns: repeat(var(--dashboard-cols, 2), minmax(0, 1fr));
+    }
+    .dashboard-grid-custom > * {
+      grid-column: span var(--dashboard-span, 1);
+    }
+  }
 }

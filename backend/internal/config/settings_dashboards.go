@@ -22,6 +22,7 @@ type DashboardConfig struct {
 	Spans     map[string]int `json:"spans,omitempty"`
 	Hidden    []string       `json:"hidden,omitempty"`
 	Filter    string         `json:"filter,omitempty"`
+	Columns   int            `json:"columns,omitempty"`
 	Range     *int           `json:"range,omitempty"`
 	Refresh   int            `json:"refresh,omitempty"`
 	UpdatedAt string         `json:"updatedAt,omitempty"`

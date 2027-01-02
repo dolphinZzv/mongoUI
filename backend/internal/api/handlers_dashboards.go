@@ -81,6 +81,10 @@ func (a *API) updateDashboards(w http.ResponseWriter, r *http.Request) {
 				return
 			}
 		}
+		if invalidDashboardColumns(dashboard.Columns) {
+			badRequest(w, errors.New("dashboard columns must be between 0 and 6"))
+			return
+		}
 		if utf8.RuneCountInString(dashboard.Filter) > dashboardFilterMax {
 			badRequest(w, errors.New("dashboard filter is too long"))
 			return
@@ -116,6 +120,10 @@ func (a *API) updateDashboards(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	ok(w, map[string]any{"version": version, "dashboards": out})
+}
+
+func invalidDashboardColumns(columns int) bool {
+	return columns < 0 || columns > 6
 }
 
 func cleanDashboardKeys(values []string) []string {

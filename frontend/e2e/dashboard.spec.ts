@@ -33,3 +33,87 @@ test("renders a pinned chart view and lazy-loads its chart", async ({ page }) =>
   await expect(page.getByText("E2E Pinned").first()).toBeVisible()
   await expect(page.locator('svg[role="img"]').first()).toBeVisible({ timeout: 30_000 })
 })
+
+test("customizes dashboard columns and supports free drag reordering", async ({ page }) => {
+  const state = readState()
+  const scope = `${state.connectionId}::${state.database}::${state.collection}`
+  const existingRes = await page.request.get(
+    `/api/chart-views?scope=${encodeURIComponent(scope)}`,
+  )
+  const existing = (await existingRes.json()) as { data: { version: number } }
+  const views = ["A", "B", "C", "D"].map((name, index) => ({
+    id: `layout-${index}`,
+    name: `卡片 ${name}`,
+    pinned: true,
+    filter: "{}",
+    config: {
+      type: "bar",
+      x: "region",
+      y: [],
+      aggregate: "count",
+      title: `卡片 ${name}`,
+    },
+  }))
+  const saved = await page.request.put("/api/chart-views", {
+    data: { scope, version: existing.data.version ?? 0, views },
+  })
+  expect(saved.ok()).toBeTruthy()
+
+  await page.goto("/dashboard")
+  await expect(page.getByText("卡片 A").first()).toBeVisible({ timeout: 60_000 })
+
+  await page.getByLabel("Columns").click()
+  await page.getByRole("option", { name: "4 columns" }).click()
+  const grid = page.locator(".dashboard-grid-custom")
+  await expect(grid).toBeVisible()
+  await expect
+    .poll(() =>
+      grid.evaluate((element) => getComputedStyle(element).gridTemplateColumns.split(" ").length),
+    )
+    .toBe(4)
+
+  await page.getByRole("button", { name: "Edit layout" }).click()
+  const keys = views.map(
+    (view) => `${state.connectionId}:${scope}:${view.id}`,
+  )
+  const order = () =>
+    page
+      .locator("[data-dashboard-card]")
+      .evaluateAll((cards) => cards.map((card) => card.getAttribute("data-dashboard-card")))
+  await expect.poll(order).toEqual(keys)
+
+  // Drag the last panel to the left half of the first panel (before it).
+  await page.locator(`[data-dashboard-card="${keys[3]}"]`).dragTo(
+    page.locator(`[data-dashboard-card="${keys[0]}"]`),
+    { targetPosition: { x: 12, y: 30 } },
+  )
+  await expect.poll(order).toEqual([keys[3], keys[0], keys[1], keys[2]])
+
+  // Drag the first panel to the right half of the third panel (after it).
+  const targetBox = await page.locator(`[data-dashboard-card="${keys[2]}"]`).boundingBox()
+  expect(targetBox).not.toBeNull()
+  await page.locator(`[data-dashboard-card="${keys[3]}"]`).dragTo(
+    page.locator(`[data-dashboard-card="${keys[2]}"]`),
+    { targetPosition: { x: Math.round(targetBox!.width * 0.75), y: 24 } },
+  )
+  await expect.poll(order).toEqual([keys[0], keys[1], keys[2], keys[3]])
+
+  if (process.env.MONGOUI_DASHBOARD_SCREENSHOT) {
+    await page.screenshot({ path: process.env.MONGOUI_DASHBOARD_SCREENSHOT })
+  }
+
+  await expect
+    .poll(async () => {
+      const response = await page.request.get("/api/dashboards")
+      const body = (await response.json()) as {
+        data: { dashboards: Array<{ columns?: number }> }
+      }
+      return body.data.dashboards[0]?.columns ?? 0
+    })
+    .toBe(4)
+
+  await page.reload()
+  await expect(page.getByText("卡片 A").first()).toBeVisible({ timeout: 60_000 })
+  await expect(page.getByLabel("Columns")).toContainText("4 columns")
+  await expect.poll(order).toEqual([keys[0], keys[1], keys[2], keys[3]])
+})

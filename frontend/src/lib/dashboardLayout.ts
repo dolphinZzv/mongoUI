@@ -1,7 +1,16 @@
 import { storageGet, storageSet } from "@/lib/storage"
 
 /** Per-browser dashboard card layout: order, column span and hidden cards. */
-export type DashboardChartSpan = 1 | 2 | 3
+export type DashboardChartSpan = 1 | 2 | 3 | 4 | 5 | 6
+
+export const DASHBOARD_MAX_COLUMNS = 6
+
+export function normalizeDashboardColumns(value: unknown): number {
+  const parsed = typeof value === "number" ? value : Number(value)
+  return Number.isInteger(parsed) && parsed >= 0 && parsed <= DASHBOARD_MAX_COLUMNS
+    ? parsed
+    : 0
+}
 
 export interface DashboardLayout {
   order: string[]
@@ -16,7 +25,12 @@ export function emptyDashboardLayout(): DashboardLayout {
 }
 
 function isSpan(value: unknown): value is DashboardChartSpan {
-  return value === 1 || value === 2 || value === 3
+  return (
+    Number.isInteger(value) &&
+    typeof value === "number" &&
+    value >= 1 &&
+    value <= DASHBOARD_MAX_COLUMNS
+  )
 }
 
 export function dashboardChartKey(connectionId: string, scope: string, viewId: string): string {
@@ -101,6 +115,7 @@ export function reorderDashboardCharts(
   keys: string[],
   sourceKey: string,
   targetKey: string,
+  position: "before" | "after" = "before",
 ): DashboardLayout {
   if (sourceKey === targetKey) return layout
   const order = normalizeDashboardOrder(keys, layout)
@@ -108,7 +123,8 @@ export function reorderDashboardCharts(
   const targetIndex = order.indexOf(targetKey)
   if (sourceIndex < 0 || targetIndex < 0) return layout
   const [moved] = order.splice(sourceIndex, 1)
-  const insertAt = sourceIndex < targetIndex ? targetIndex - 1 : targetIndex
+  let insertAt = order.indexOf(targetKey)
+  if (position === "after") insertAt += 1
   order.splice(insertAt, 0, moved)
   return { ...layout, order }
 }

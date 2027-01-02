@@ -7,6 +7,7 @@ import {
   emptyDashboardLayout,
   isDashboardChartHidden,
   moveDashboardChart,
+  normalizeDashboardColumns,
   normalizeDashboardOrder,
   readDashboardLayout,
   reorderDashboardCharts,
@@ -30,13 +31,13 @@ describe("dashboard layout", () => {
     const storage = memoryStorage({
       [DASHBOARD_LAYOUT_KEY]: JSON.stringify({
         order: ["a", "a", "b", 3],
-        spans: { a: 2, b: 9, c: 3 },
+        spans: { a: 2, b: 9, c: 3, d: 6 },
         hidden: ["b", "b", 5],
       }),
     })
     expect(readDashboardLayout(storage)).toEqual({
       order: ["a", "b"],
-      spans: { a: 2, c: 3 },
+      spans: { a: 2, c: 3, d: 6 },
       hidden: ["b"],
     })
   })
@@ -107,5 +108,21 @@ describe("reorderDashboardCharts", () => {
       "d",
     ])
     expect(reorderDashboardCharts(layout, ["a", "b", "c", "d"], "a", "a")).toBe(layout)
+  })
+
+  it("supports dropping after the target and normalizes custom columns", () => {
+    const layout = {
+      order: ["a", "b", "c", "d"],
+      spans: {},
+      hidden: [],
+    }
+    expect(
+      reorderDashboardCharts(layout, ["a", "b", "c", "d"], "a", "c", "after").order,
+    ).toEqual(["b", "c", "a", "d"])
+    expect(normalizeDashboardColumns(4)).toBe(4)
+    expect(normalizeDashboardColumns(6)).toBe(6)
+    expect(normalizeDashboardColumns(7)).toBe(0)
+    expect(normalizeDashboardColumns("3")).toBe(3)
+    expect(normalizeDashboardColumns(undefined)).toBe(0)
   })
 })

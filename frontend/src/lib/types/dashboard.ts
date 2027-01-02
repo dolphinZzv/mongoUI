@@ -5,6 +5,8 @@ export interface DashboardConfig {
   spans?: Record<string, number>
   hidden?: string[]
   filter?: string
+  /** Custom grid columns (0/undefined = responsive 2/3 default). */
+  columns?: number
   /** Rolling time window in minutes; null keeps each chart's own setting. */
   range?: number | null
   refresh?: number

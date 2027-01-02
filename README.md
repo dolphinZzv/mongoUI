@@ -27,8 +27,6 @@
 
 ## 界面预览
 
-> 本页截图由 `make docs-screenshots` 从真实界面自动生成；GitHub Actions 会在前端 / 后端更新后自动刷新 `docs/` 图片并提交，不需要手工维护静态截图。AI 助手截图使用真实 LongCat 模型生成。
-
 ### 内置 AI 助手（底部浮动聊天框）
 
 ![内置 AI 助手](docs/agent-dock-markdown.png)

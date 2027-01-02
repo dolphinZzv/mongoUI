@@ -30,13 +30,14 @@ interface DashboardChartCardProps {
   index: number
   total: number
   layout: DashboardLayout
+  columns: number
   editing: boolean
   parsedFilter: unknown
   filterValid: boolean
   refreshSignal: number
   range: number | null
   onMove: (key: string, delta: number) => void
-  onReorder: (sourceKey: string, targetKey: string) => void
+  onReorder: (sourceKey: string, targetKey: string, position: "before" | "after") => void
   onChangeSpan: (key: string, value: string) => void
   onToggleHidden: (key: string) => void
   onOpenChart: (selection: Selection, chart: DashboardChart["view"]) => void
@@ -48,6 +49,7 @@ export function DashboardChartCard({
   index,
   total,
   layout,
+  columns,
   editing,
   parsedFilter,
   filterValid,
@@ -62,32 +64,44 @@ export function DashboardChartCard({
   const { t } = useI18n()
   const aliases = useAliases()
   const { ref: chartRef, inView, visible } = useInView<HTMLDivElement>()
-  const [dragOver, setDragOver] = React.useState(false)
+  const [dropPosition, setDropPosition] = React.useState<"before" | "after" | null>(null)
   const [dragging, setDragging] = React.useState(false)
   const [resizeSpan, setResizeSpan] = React.useState<DashboardChartSpan | null>(null)
   const { connection, scope, view } = chart
   const [, database, collection] = scope.split("::")
   if (!database || !collection) return null
   const span = dashboardChartSpan(layout, chartKey)
-  const shownSpan = resizeSpan ?? span
+  const maxColumns = columns > 0 ? columns : 3
+  const shownSpan = Math.min(resizeSpan ?? span, maxColumns) as DashboardChartSpan
   const hidden = isDashboardChartHidden(layout, chartKey)
+  const widthOptions = columns > 0 ? Array.from({ length: columns }, (_, index) => index + 1) : [1, 2, 3]
+  const widthLabel = (value: number) => {
+    const full = columns > 0 ? columns > 1 && value >= columns : value >= 3
+    if (full) return t("dashboard.width3")
+    if (value === 1) return t("dashboard.width1")
+    if (value === 2) return t("dashboard.width2")
+    return t("dashboard.columnsCount", { count: value })
+  }
   const startResize = (event: React.PointerEvent) => {
     if (!editing) return
     event.preventDefault()
     event.stopPropagation()
     const startX = event.clientX
-    const startSpan = span
+    const startSpan = shownSpan
     const grid = (event.currentTarget as HTMLElement).closest(".grid") as HTMLElement | null
-    const columns = window.matchMedia("(min-width: 1536px)").matches
-      ? 3
-      : window.matchMedia("(min-width: 1024px)").matches
-        ? 2
-        : 1
-    const columnWidth = Math.max(120, (grid?.clientWidth ?? 720) / columns)
+    const gridColumns =
+      columns > 0
+        ? columns
+        : window.matchMedia("(min-width: 1536px)").matches
+          ? 3
+          : window.matchMedia("(min-width: 1024px)").matches
+            ? 2
+            : 1
+    const columnWidth = Math.max(120, (grid?.clientWidth ?? 720) / gridColumns)
     let nextSpan: DashboardChartSpan = startSpan
     const onMove = (moveEvent: PointerEvent) => {
       const delta = Math.round((moveEvent.clientX - startX) / columnWidth)
-      nextSpan = Math.max(1, Math.min(3, startSpan + delta)) as DashboardChartSpan
+      nextSpan = Math.max(1, Math.min(maxColumns, startSpan + delta)) as DashboardChartSpan
       setResizeSpan(nextSpan)
     }
     const onUp = () => {
@@ -100,6 +114,7 @@ export function DashboardChartCard({
   }
   return (
     <div
+      data-dashboard-card={chartKey}
       draggable={editing}
       onDragStart={(event) => {
         if (!editing) return
@@ -109,36 +124,60 @@ export function DashboardChartCard({
       }}
       onDragEnd={() => {
         setDragging(false)
-        setDragOver(false)
+        setDropPosition(null)
       }}
       onDragOver={(event) => {
         if (!editing) return
         event.preventDefault()
         event.dataTransfer.dropEffect = "move"
-        setDragOver(true)
+        const rect = event.currentTarget.getBoundingClientRect()
+        const horizontal =
+          columns > 1 ||
+          (columns === 0 && window.matchMedia("(min-width: 1024px)").matches)
+        const after = horizontal
+          ? event.clientX > rect.left + rect.width / 2
+          : event.clientY > rect.top + rect.height / 2
+        setDropPosition(after ? "after" : "before")
       }}
-      onDragLeave={() => setDragOver(false)}
+      onDragLeave={() => setDropPosition(null)}
       onDrop={(event) => {
         if (!editing) return
         event.preventDefault()
         const source = event.dataTransfer.getData("text/plain")
-        setDragOver(false)
+        const position = dropPosition ?? "before"
+        setDropPosition(null)
         setDragging(false)
-        if (source && source !== chartKey) onReorder(source, chartKey)
+        if (source && source !== chartKey) onReorder(source, chartKey, position)
       }}
+      style={
+        columns > 0
+          ? ({ "--dashboard-span": shownSpan } as React.CSSProperties)
+          : undefined
+      }
       className={cn(
         "relative rounded-lg border p-2 transition-all hover:border-primary/40 hover:shadow-sm",
         hidden && "opacity-60",
         editing && "cursor-grab active:cursor-grabbing",
         dragging && "opacity-40",
-        dragOver && "border-primary ring-primary/30 ring-2",
-        shownSpan === 3
-          ? "lg:col-span-2 2xl:col-span-3"
-          : shownSpan === 2
-            ? "lg:col-span-2 2xl:col-span-2"
-            : "",
+        dropPosition && "border-primary ring-primary/30 ring-2",
+        columns === 0 &&
+          (shownSpan >= 3
+            ? "lg:col-span-2 2xl:col-span-3"
+            : shownSpan === 2
+              ? "lg:col-span-2 2xl:col-span-2"
+              : ""),
       )}
     >
+      {dropPosition ? (
+        <span
+          aria-hidden
+          data-drop-indicator={dropPosition}
+          className={cn(
+            "bg-primary pointer-events-none absolute top-1 bottom-1 z-20 w-0.5 rounded",
+            dropPosition === "after" ? "right-0" : "left-0",
+          )}
+        />
+      ) : null}
       <div className="mb-1 flex flex-wrap items-center gap-1.5 px-1">
         {editing ? (
           <GripVertical
@@ -179,14 +218,19 @@ export function DashboardChartCard({
             >
               <ArrowDown />
             </Button>
-            <Select value={String(span)} onValueChange={(value) => onChangeSpan(chartKey, value)}>
+            <Select
+              value={String(shownSpan)}
+              onValueChange={(value) => onChangeSpan(chartKey, value)}
+            >
               <SelectTrigger size="sm" className="h-7 w-20 text-[11px]" aria-label={t("dashboard.width")}>
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
-                <SelectItem value="1">{t("dashboard.width1")}</SelectItem>
-                <SelectItem value="2">{t("dashboard.width2")}</SelectItem>
-                <SelectItem value="3">{t("dashboard.width3")}</SelectItem>
+                {widthOptions.map((value) => (
+                  <SelectItem key={value} value={String(value)}>
+                    {widthLabel(value)}
+                  </SelectItem>
+                ))}
               </SelectContent>
             </Select>
             <Button

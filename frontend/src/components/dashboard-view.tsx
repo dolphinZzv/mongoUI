@@ -36,6 +36,7 @@ import {
   dashboardChartKey,
   isDashboardChartHidden,
   moveDashboardChart,
+  normalizeDashboardColumns,
   normalizeDashboardOrder,
   reorderDashboardCharts,
   readDashboardLayout,
@@ -101,6 +102,7 @@ export function DashboardView({
   const loading = loadingCount > 0 || !initialLoaded
   const [refreshSeconds, setRefreshSeconds] = React.useState(readInitialRefresh)
   const [range, setRange] = React.useState<number | null>(readInitialRange)
+  const [columns, setColumns] = React.useState(0)
   const [refreshSignal, setRefreshSignal] = React.useState(0)
   const [layout, setLayout] = React.useState<DashboardLayout>(readDashboardLayout)
   const [editing, setEditing] = React.useState(false)
@@ -161,6 +163,7 @@ export function DashboardView({
     spans: layoutRef.current.spans,
     hidden: layoutRef.current.hidden,
     filter: debounced,
+    columns,
     range,
     refresh: refreshSeconds,
     ...overrides,
@@ -187,6 +190,7 @@ export function DashboardView({
     const nextLayout = layoutFromDashboard(dashboard)
     layoutRef.current = nextLayout
     setLayout(nextLayout)
+    setColumns(normalizeDashboardColumns(dashboard.columns))
     setFilterText(filter)
     setDebounced(filter)
     lastSavedFilterRef.current = filter
@@ -507,12 +511,23 @@ export function DashboardView({
   const move = (key: string, delta: number) => {
     updateLayout(moveDashboardChart(layoutRef.current, keys, key, delta))
   }
-  const reorder = (sourceKey: string, targetKey: string) => {
-    updateLayout(reorderDashboardCharts(layoutRef.current, keys, sourceKey, targetKey))
+  const reorder = (
+    sourceKey: string,
+    targetKey: string,
+    position: "before" | "after" = "before",
+  ) => {
+    updateLayout(
+      reorderDashboardCharts(layoutRef.current, keys, sourceKey, targetKey, position),
+    )
   }
   const changeSpan = (key: string, value: string) => {
     const span = Number(value) as DashboardChartSpan
     updateLayout(setDashboardChartSpan(layoutRef.current, key, span))
+  }
+  const changeColumns = (value: string) => {
+    const next = normalizeDashboardColumns(value === "auto" ? 0 : Number(value))
+    setColumns(next)
+    patchActive({ columns: next })
   }
 
   React.useEffect(() => {
@@ -570,11 +585,14 @@ export function DashboardView({
           resolveIndex(args.chart ?? args.id ?? args.name ?? args.key)
         if (!key) throw new Error("dashboard.resize requires chart id, key or name")
         const rawSpan = args.span ?? args.width
+        const spanNumber = typeof rawSpan === "number" ? rawSpan : Number(rawSpan)
         let span: DashboardChartSpan
-        if (rawSpan === "full" || rawSpan === "row" || rawSpan === "3" || rawSpan === 3) span = 3
-        else if (rawSpan === "half" || rawSpan === "2" || rawSpan === 2) span = 2
-        else if (rawSpan === "1" || rawSpan === 1 || rawSpan === "third") span = 1
-        else throw new Error("dashboard.resize span must be 1, 2 or 3")
+        if (Number.isInteger(spanNumber) && spanNumber >= 1 && spanNumber <= 6) {
+          span = spanNumber as DashboardChartSpan
+        } else if (rawSpan === "full" || rawSpan === "row") span = 3
+        else if (rawSpan === "half") span = 2
+        else if (rawSpan === "third") span = 1
+        else throw new Error("dashboard.resize span must be 1-6 or full/half/third")
         updateLayout(setDashboardChartSpan(layoutRef.current, key, span))
         const entry = entries.find((item) => item.key === key)
         return {
@@ -651,6 +669,7 @@ export function DashboardView({
       spans: { ...layoutRef.current.spans },
     },
     filter: filterText,
+    columns,
     range,
     refresh: refreshSeconds,
   })
@@ -665,6 +684,7 @@ export function DashboardView({
     setFilterText(snapshot.filter)
     setDebounced(snapshot.filter)
     lastSavedFilterRef.current = snapshot.filter
+    setColumns(snapshot.columns)
     setRange(snapshot.range)
     setRefreshSeconds(snapshot.refresh)
   }
@@ -745,6 +765,9 @@ export function DashboardView({
     else toast.error(t("common.copyFailed"))
   }
 
+  const gridClass = columns > 0 ? "dashboard-grid-custom" : "lg:grid-cols-2 2xl:grid-cols-3"
+  const gridStyle =
+    columns > 0 ? ({ "--dashboard-cols": columns } as React.CSSProperties) : undefined
   const firstConnection = connections.find((connection) => connection.connected) ?? connections[0]
   const showSkeleton = loading && charts.length === 0
   const noCharts = initialLoaded && !loading && charts.length === 0
@@ -754,7 +777,7 @@ export function DashboardView({
     <div className="scrollbar-thin h-full min-h-0 overflow-auto">
       <div className="flex flex-wrap items-center gap-2 border-b p-4">
         <LayoutDashboard className="text-primary size-5" />
-        <div className="min-w-0 flex-1">
+        <div className="min-w-48 flex-1">
           <h1 className="text-lg font-semibold">{t("dashboard.title")}</h1>
           <p className="text-muted-foreground text-xs">{t("dashboard.desc")}</p>
         </div>
@@ -804,6 +827,28 @@ export function DashboardView({
         >
           <Trash2 />
         </Button>
+        <Select
+          value={columns === 0 ? "auto" : String(columns)}
+          onValueChange={changeColumns}
+          disabled={!dashboardsReady}
+        >
+          <SelectTrigger
+            size="sm"
+            className="w-28"
+            aria-label={t("dashboard.columns")}
+            title={t("dashboard.columns")}
+          >
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem value="auto">{t("dashboard.columnsAuto")}</SelectItem>
+            {Array.from({ length: 6 }, (_, index) => index + 1).map((value) => (
+              <SelectItem key={value} value={String(value)}>
+                {t("dashboard.columnsCount", { count: value })}
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
         <Select
           value={range === null ? "default" : String(range)}
           onValueChange={changeRange}
@@ -978,7 +1023,7 @@ export function DashboardView({
       ) : null}
 
       {showSkeleton ? (
-        <div className="grid gap-3 p-4 lg:grid-cols-2 2xl:grid-cols-3">
+        <div className={`grid gap-3 p-4 ${gridClass}`} style={gridStyle}>
           {[0, 1, 2, 3].map((index) => (
             <div key={index} className="bg-muted/30 h-[300px] animate-pulse rounded-lg border" />
           ))}
@@ -986,7 +1031,7 @@ export function DashboardView({
       ) : null}
 
       {!showSkeleton && !noCharts && !allHidden ? (
-        <div className="grid gap-3 p-4 lg:grid-cols-2 2xl:grid-cols-3">
+        <div className={`grid gap-3 p-4 ${gridClass}`} style={gridStyle}>
           {visibleEntries.map(({ chart, key }, index) => (
             <DashboardChartCard
               key={key}
@@ -995,6 +1040,7 @@ export function DashboardView({
               index={index}
               total={visibleEntries.length}
               layout={layout}
+              columns={columns}
               editing={editing}
               parsedFilter={parsed}
               filterValid={parsed !== null}

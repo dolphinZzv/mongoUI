@@ -310,6 +310,9 @@ test("captures README screenshots from the real UI", { tag: "@docs" }, async ({ 
   ])
   await page.goto("/dashboard")
   await expect(page.locator('svg[role="img"]').first()).toBeVisible({ timeout: 60_000 })
+  await page.getByLabel("列数").click()
+  await page.getByRole("option", { name: "3 列", exact: true }).click()
+  await expect(page.locator(".dashboard-grid-custom")).toBeVisible()
   await settle(page)
   await page.screenshot({ path: path.join(docsDir, "dashboard-light.png") })
 

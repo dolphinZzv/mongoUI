@@ -52,6 +52,38 @@ take tens of seconds per test; prefer targeted `--grep` runs while iterating.
 Set `PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH` if the Playwright browser is already
 installed outside the default cache path.
 
+## Mandatory commit audits (behavior + visual)
+
+Every commit must pass both a **behavior audit** and a **visual audit** before it
+is committed/pushed. Do not push code based only on compilation or DOM
+assertions.
+
+1. **Behavior audit**
+   - Run the relevant automated checks: `bash scripts/check-fast.sh` for code
+     changes, `bash scripts/build.sh` for front-end/embedded changes, targeted
+     Go integration tests and Playwright E2E cases for the touched behavior.
+   - Exercise the actual user flow in the production build (`vite preview` or
+     the built binary), including error, empty and pagination states where
+     relevant.
+   - Record the commands and observed results in the commit message body or the
+     handoff summary. Never claim a check passed without tool output.
+2. **Visual audit**
+   - For every UI-visible change, run Playwright against the production build,
+     capture a screenshot of the affected state (normal, hover, open popover,
+     scrolled, etc.), and inspect the actual image for layout, clipping,
+     alignment, sticky/z-index behavior, theme and locale consistency.
+   - Compare against the previous screenshot or baseline when changing existing
+     screens, and verify that README/docs screenshots stay accurate.
+   - Do not rely only on locator assertions or DOM text for visual correctness.
+3. **Documentation-only / non-UI commits**
+   - Still run a behavior audit (e.g. `git diff --check`, docs link/path checks)
+     and explicitly record the visual audit as **N/A** with the reason (no
+     user-visible surface changed). Never omit the audit record entirely.
+4. **Audit record**
+   - Include an `Audit:` section in the commit body or final handoff with:
+     behavior checks + results, visual checks + screenshot path/observation (or
+     N/A reason), and UI/binary size when the front-end/embedded binary changed.
+
 ## Verification expectations
 
 - Run `bash scripts/check-fast.sh` after code changes. Run `bash scripts/build.sh`
@@ -60,8 +92,6 @@ installed outside the default cache path.
   in CI) and the compiled binary at or below **16,500,000 bytes**.
 - Do not delete or weaken existing tests or regression coverage. Add unit tests
   for pure helpers and E2E tests for user-visible behavior.
-- For UI changes, verify behavior in Playwright and visually inspect the
-  rendered result when layout, popovers, tables or screenshots are affected.
 - Run `git diff --check` before committing.
 
 ## Compatibility and architecture rules

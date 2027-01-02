@@ -33,7 +33,7 @@ function StepIcon({ status }: { status: StepStatus }) {
   return <CheckCircle2 className="size-3.5 text-emerald-600 dark:text-emerald-400" />
 }
 
-export function AgentStepView({
+export const AgentStepView = React.memo(function AgentStepView({
   step,
   onProposalAction,
   busyProposal,
@@ -204,9 +204,9 @@ export function AgentStepView({
       ) : null}
     </div>
   )
-}
+})
 
-function AgentStepGroup({
+const AgentStepGroup = React.memo(function AgentStepGroup({
   steps,
   onProposalAction,
   busyProposal,
@@ -250,9 +250,9 @@ function AgentStepGroup({
       ) : null}
     </div>
   )
-}
+})
 
-export function AgentStepsView({
+export const AgentStepsView = React.memo(function AgentStepsView({
   steps,
   onProposalAction,
   busyProposal,
@@ -296,5 +296,4 @@ export function AgentStepsView({
         )
       })}
     </div>
-  )
-}
+  )})

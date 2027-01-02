@@ -716,7 +716,7 @@ export function AgentChatDock({ contextLabel, routeContext }: AgentChatDockProps
     setHistoryOpen(false)
   }
 
-  const onProposalAction = async (
+  const onProposalAction = React.useCallback(async (
     proposal: AIProposal,
     action: "approve" | "reject" | "apply" | "rollback",
   ) => {
@@ -750,7 +750,14 @@ export function AgentChatDock({ contextLabel, routeContext }: AgentChatDockProps
     } finally {
       setBusyProposal(null)
     }
-  }
+  }, [t])
+
+  const handleProposalAction = React.useCallback(
+    (proposal: AIProposal, action: "approve" | "reject" | "apply" | "rollback") => {
+      void onProposalAction(proposal, action)
+    },
+    [onProposalAction],
+  )
 
   const loadDatabases = React.useCallback(async (connectionId: string) => {
     setDatabases([])
@@ -1108,7 +1115,7 @@ export function AgentChatDock({ contextLabel, routeContext }: AgentChatDockProps
               busyProposal={busyProposal}
               aiConfigured={aiConfigured}
               agentSupported={agentSupported}
-              onProposalAction={(proposal, action) => void onProposalAction(proposal, action)}
+              onProposalAction={handleProposalAction}
               onPrompt={(text) => void send(text)}
             />
 

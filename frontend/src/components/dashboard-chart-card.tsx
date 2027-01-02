@@ -1,5 +1,13 @@
 import * as React from "react"
-import { ArrowDown, ArrowUp, BarChart3, Eye, EyeOff, GripVertical } from "lucide-react"
+import {
+  ArrowDown,
+  ArrowUp,
+  BarChart3,
+  Database,
+  Eye,
+  EyeOff,
+  GripVertical,
+} from "lucide-react"
 
 import { ChartView } from "@/components/chart-view"
 import { Badge } from "@/components/ui/badge"
@@ -45,6 +53,7 @@ interface DashboardChartCardProps {
   onChangeSize: (key: string, span: DashboardChartSpan, rows: DashboardChartRowSpan) => void
   onToggleHidden: (key: string) => void
   onOpenChart: (selection: Selection, chart: DashboardChart["view"]) => void
+  onEditSource: (chart: DashboardChart) => void
 }
 
 export function DashboardChartCard({
@@ -64,6 +73,7 @@ export function DashboardChartCard({
   onChangeSize,
   onToggleHidden,
   onOpenChart,
+  onEditSource,
 }: DashboardChartCardProps) {
   const { t } = useI18n()
   const aliases = useAliases()
@@ -239,6 +249,15 @@ export function DashboardChartCard({
               aria-label={t("dashboard.moveDown")}
             >
               <ArrowDown />
+            </Button>
+            <Button
+              variant="ghost"
+              size="icon-sm"
+              onClick={() => onEditSource(chart)}
+              title={t("dashboard.editSource")}
+              aria-label={t("dashboard.editSource")}
+            >
+              <Database />
             </Button>
             <Select
               value={String(shownSpan)}

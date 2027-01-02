@@ -174,6 +174,29 @@ export function setDashboardChartSize(
   }
 }
 
+/** Move a chart's layout entries when its source/view key changes. */
+export function replaceDashboardChartKey(
+  layout: DashboardLayout,
+  oldKey: string,
+  newKey: string,
+): DashboardLayout {
+  if (oldKey === newKey) return layout
+  const moveKey = <T,>(map: Record<string, T>): Record<string, T> => {
+    if (!(oldKey in map)) return map
+    const next = { ...map }
+    next[newKey] = next[oldKey]
+    delete next[oldKey]
+    return next
+  }
+  return {
+    ...layout,
+    order: Array.from(new Set(layout.order.map((key) => (key === oldKey ? newKey : key)))),
+    spans: moveKey(layout.spans),
+    rowSpans: moveKey(layout.rowSpans),
+    hidden: Array.from(new Set(layout.hidden.map((key) => (key === oldKey ? newKey : key)))),
+  }
+}
+
 export function isDashboardChartHidden(layout: DashboardLayout, key: string): boolean {
   return layout.hidden.includes(key)
 }

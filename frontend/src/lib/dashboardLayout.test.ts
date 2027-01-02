@@ -12,6 +12,7 @@ import {
   normalizeDashboardOrder,
   readDashboardLayout,
   reorderDashboardCharts,
+  replaceDashboardChartKey,
   setDashboardChartSpan,
   setDashboardChartRows,
   setDashboardChartSize,
@@ -110,6 +111,21 @@ describe("dashboard layout", () => {
 
   it("builds stable card keys", () => {
     expect(dashboardChartKey("c1", "s1", "v1")).toBe("c1:s1:v1")
+  })
+
+  it("migrates layout entries when a panel changes data source", () => {
+    const layout: DashboardLayout = {
+      order: ["old", "other"],
+      spans: { old: 2, other: 1 },
+      rowSpans: { old: 3 },
+      hidden: ["old"],
+    }
+    expect(replaceDashboardChartKey(layout, "old", "new")).toEqual({
+      order: ["new", "other"],
+      spans: { new: 2, other: 1 },
+      rowSpans: { new: 3 },
+      hidden: ["new"],
+    })
   })
 })
 

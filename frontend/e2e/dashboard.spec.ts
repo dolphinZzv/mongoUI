@@ -147,3 +147,147 @@ test("customizes dashboard columns and supports free drag reordering", async ({ 
   )
   await expect.poll(order).toEqual([keys[0], keys[1], keys[2], keys[3]])
 })
+
+test("edits a dashboard panel's data source", async ({ page }) => {
+  const state = readState()
+  const sourceScope = `${state.connectionId}::${state.database}::${state.collection}`
+  const targetScope = `${state.connectionId}::${state.database}::${state.crudCollection}`
+  const versionOf = async (scope: string) => {
+    const response = await page.request.get(
+      `/api/chart-views?scope=${encodeURIComponent(scope)}`,
+    )
+    const body = (await response.json()) as { data: { version: number } }
+    return body.data.version ?? 0
+  }
+  const save = await page.request.put("/api/chart-views", {
+    data: {
+      scope: sourceScope,
+      version: await versionOf(sourceScope),
+      views: [
+        {
+          id: "source-move",
+          name: "Source move",
+          pinned: true,
+          filter: "{}",
+          config: { type: "bar", x: "region", y: [], aggregate: "count", title: "Source move" },
+        },
+      ],
+    },
+  })
+  expect(save.ok()).toBeTruthy()
+  const clearTarget = await page.request.put("/api/chart-views", {
+    data: { scope: targetScope, version: await versionOf(targetScope), views: [] },
+  })
+  expect(clearTarget.ok()).toBeTruthy()
+
+  await page.goto("/dashboard")
+  await expect(page.getByText("Source move").first()).toBeVisible({ timeout: 60_000 })
+  await page.getByRole("button", { name: "Edit layout" }).click()
+  const sourceKey = `${state.connectionId}:${sourceScope}:source-move`
+  const card = page.locator(`[data-dashboard-card="${sourceKey}"]`)
+  await card.getByRole("button", { name: "Change data source" }).click()
+  const dialog = page.getByRole("dialog")
+  await expect(dialog.getByText("Change panel data source", { exact: true })).toBeVisible()
+  const collectionTrigger = dialog.locator('[data-testid="dashboard-source-collection"]')
+  await expect(collectionTrigger).toBeEnabled()
+  await collectionTrigger.click()
+  await page.getByRole("option", { name: state.crudCollection, exact: true }).click()
+  await expect(dialog.locator('[data-testid="dashboard-source-save"]')).toBeEnabled()
+  if (process.env.MONGOUI_SOURCE_SCREENSHOT) {
+    await page.screenshot({ path: process.env.MONGOUI_SOURCE_SCREENSHOT })
+  }
+  await dialog.locator('[data-testid="dashboard-source-save"]').click()
+  await expect(dialog).toBeHidden()
+  await expect(page.getByText("Source move").first()).toBeVisible({ timeout: 60_000 })
+
+  const targetKey = `${state.connectionId}:${targetScope}:source-move`
+  const movedCard = page.locator(`[data-dashboard-card="${targetKey}"]`)
+  await expect(movedCard).toBeVisible()
+  await expect(movedCard).toContainText(state.crudCollection)
+
+  await expect
+    .poll(async () => {
+      const response = await page.request.get(
+        `/api/chart-views?scope=${encodeURIComponent(targetScope)}`,
+      )
+      const body = (await response.json()) as {
+        data: { views: Array<{ id: string }> }
+      }
+      return body.data.views.some((view) => view.id === "source-move")
+    })
+    .toBe(true)
+  const sourceAfter = await page.request.get(
+    `/api/chart-views?scope=${encodeURIComponent(sourceScope)}`,
+  )
+  const sourceBody = (await sourceAfter.json()) as { data: { views: Array<{ id: string }> } }
+  expect(sourceBody.data.views.some((view) => view.id === "source-move")).toBe(false)
+
+  await expect
+    .poll(async () => {
+      const response = await page.request.get("/api/dashboards")
+      const body = (await response.json()) as {
+        data: { dashboards: Array<{ order?: string[] }> }
+      }
+      return body.data.dashboards[0]?.order?.includes(targetKey) ?? false
+    })
+    .toBe(true)
+
+  await page.reload()
+  await expect(page.locator(`[data-dashboard-card="${targetKey}"]`)).toBeVisible({
+    timeout: 60_000,
+  })
+})
+
+test("analyzes two data sources with join and union", async ({ page }) => {
+  const state = readState()
+  const insert = await page.request.post(
+    `/api/connections/${state.connectionId}/databases/${state.database}/collections/join_target/insert`,
+    {
+      data: {
+        documents: [
+          { orderNo: 10000, customer: "Alice" },
+          { orderNo: 10001, customer: "Bob" },
+        ],
+      },
+    },
+  )
+  expect(insert.ok()).toBeTruthy()
+
+  await page.goto("/dashboard")
+  await page.getByRole("button", { name: "Cross-source" }).click()
+  const dialog = page.getByRole("dialog")
+  await expect(dialog.getByText("Cross-source analysis", { exact: true })).toBeVisible()
+
+  const pickSource = async (prefix: string, collection: string) => {
+    const database = dialog.locator(`[data-testid="${prefix}-database"]`)
+    await expect(database).toBeEnabled()
+    await database.click()
+    await page.getByRole("option", { name: state.database, exact: true }).click()
+    const collectionSelect = dialog.locator(`[data-testid="${prefix}-collection"]`)
+    await expect(collectionSelect).toBeEnabled()
+    await collectionSelect.click()
+    await page.getByRole("option", { name: collection, exact: true }).click()
+  }
+  await pickSource("cross-source-a", state.collection)
+  await pickSource("cross-source-b", "join_target")
+  await dialog.locator('[data-testid="cross-source-left-field"]').fill("orderNo")
+  await dialog.locator('[data-testid="cross-source-right-field"]').fill("orderNo")
+  await expect(dialog.locator('[data-testid="cross-source-run"]')).toBeEnabled()
+  await dialog.locator('[data-testid="cross-source-run"]').click()
+  await expect(dialog.locator('[data-testid="cross-source-result"]')).toBeVisible({
+    timeout: 30_000,
+  })
+  await expect(dialog.locator('[data-testid="cross-source-result"]')).toContainText("Alice")
+  await expect(dialog.locator('[data-testid="cross-source-result"]')).toContainText("Bob")
+  await expect(dialog.locator('[data-testid="cross-source-result"]')).toContainText("A.region")
+  await expect(dialog.locator('[data-testid="cross-source-summary"]')).toContainText("A 60")
+  if (process.env.MONGOUI_ANALYSIS_SCREENSHOT) {
+    await page.screenshot({ path: process.env.MONGOUI_ANALYSIS_SCREENSHOT })
+  }
+
+  await dialog.locator('[data-testid="cross-source-mode"]').click()
+  await page.getByRole("option", { name: "Union rows", exact: true }).click()
+  await dialog.locator('[data-testid="cross-source-run"]').click()
+  await expect(dialog.locator('[data-testid="cross-source-result"]')).toContainText("_source")
+  await expect(dialog.locator('[data-testid="cross-source-summary"]')).toContainText("62 result rows")
+})

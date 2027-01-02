@@ -3,6 +3,7 @@ import {
   AlertTriangle,
   Check,
   Eye,
+  GitMerge,
   LayoutDashboard,
   Link2,
   ListFilter,
@@ -18,7 +19,9 @@ import { useAuth } from "@/components/auth-gate"
 import { ChartFilterBox } from "@/components/chart-filter-box"
 import { DashboardAllHidden, DashboardNoCharts } from "@/components/dashboard-empty-states"
 import { DashboardChartCard } from "@/components/dashboard-chart-card"
+import { DashboardCrossSourceDialog } from "@/components/dashboard-cross-source-dialog"
 import { DashboardDeleteConfirm, DashboardNameDialog } from "@/components/dashboard-dialogs"
+import { DashboardSourceDialog } from "@/components/dashboard-source-dialog"
 import { Button } from "@/components/ui/button"
 import {
   Select,
@@ -42,6 +45,7 @@ import {
   normalizeDashboardOrder,
   reorderDashboardCharts,
   readDashboardLayout,
+  replaceDashboardChartKey,
   setDashboardChartSize,
   showAllDashboardCharts,
   toggleDashboardChartHidden,
@@ -110,6 +114,9 @@ export function DashboardView({
   const [layout, setLayout] = React.useState<DashboardLayout>(readDashboardLayout)
   const [editing, setEditing] = React.useState(false)
   const [builderOpen, setBuilderOpen] = React.useState(false)
+  const [analysisOpen, setAnalysisOpen] = React.useState(false)
+  const [sourceEditing, setSourceEditing] = React.useState<DashboardChart | null>(null)
+  const [sourceSaving, setSourceSaving] = React.useState(false)
 
   const [dashboards, setDashboards] = React.useState<DashboardConfig[]>([])
   const [activeId, setActiveId] = React.useState("")
@@ -538,6 +545,78 @@ export function DashboardView({
     patchActive({ columns: next })
   }
 
+  const changeChartSource = async (
+    connectionId: string,
+    database: string,
+    collection: string,
+  ) => {
+    const editingChart = sourceEditing
+    if (!editingChart) return
+    const newScope = `${connectionId}::${database}::${collection}`
+    if (connectionId === editingChart.connection.id && newScope === editingChart.scope) {
+      setSourceEditing(null)
+      return
+    }
+    setSourceSaving(true)
+    try {
+      const [sourceRes, targetRes] = await Promise.all([
+        api.getChartViews(editingChart.scope),
+        api.getChartViews(newScope),
+      ])
+      const sourceViews = Array.isArray(sourceRes.views) ? sourceRes.views : []
+      const sourceView = sourceViews.find((view) => view.id === editingChart.view.id)
+      if (!sourceView) throw new Error(t("dashboard.sourceMissing"))
+      const targetViews = Array.isArray(targetRes.views) ? targetRes.views : []
+      const nextId = targetViews.some((view) => view.id === sourceView.id)
+        ? `${sourceView.id}-${Date.now().toString(36)}`
+        : sourceView.id
+      const movedView = { ...sourceView, id: nextId, pinned: true }
+      const savedTarget = await api.saveChartViews(
+        newScope,
+        [...targetViews, movedView],
+        targetRes.version,
+      )
+      try {
+        await api.saveChartViews(
+          editingChart.scope,
+          sourceViews.filter((view) => view.id !== sourceView.id),
+          sourceRes.version,
+        )
+      } catch (err) {
+        try {
+          await api.saveChartViews(newScope, targetViews, savedTarget.version)
+        } catch {
+          /* best-effort rollback */
+        }
+        throw err
+      }
+      const oldKey = dashboardChartKey(
+        editingChart.connection.id,
+        editingChart.scope,
+        sourceView.id,
+      )
+      const newKey = dashboardChartKey(connectionId, newScope, nextId)
+      const currentOrder = normalizeDashboardOrder(
+        entries.map((entry) => entry.key),
+        layoutRef.current,
+      )
+      updateLayout(
+        replaceDashboardChartKey(
+          { ...layoutRef.current, order: currentOrder },
+          oldKey,
+          newKey,
+        ),
+      )
+      setSourceEditing(null)
+      toast.success(t("dashboard.sourceMoved"))
+      await load()
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : t("dashboard.sourceMoveFailed"))
+    } finally {
+      setSourceSaving(false)
+    }
+  }
+
   React.useEffect(() => {
     const resolveKey = (raw: unknown): string => {
       const text = typeof raw === "string" ? raw.trim() : ""
@@ -794,6 +873,10 @@ export function DashboardView({
   const gridClass = columns > 0 ? "dashboard-grid-custom" : "lg:grid-cols-2 2xl:grid-cols-3"
   const gridStyle =
     columns > 0 ? ({ "--dashboard-cols": columns } as React.CSSProperties) : undefined
+  const availableConnections = React.useMemo(
+    () => connections.filter((connection) => connection.connected),
+    [connections],
+  )
   const firstConnection = connections.find((connection) => connection.connected) ?? connections[0]
   const showSkeleton = loading && charts.length === 0
   const noCharts = initialLoaded && !loading && charts.length === 0
@@ -994,14 +1077,24 @@ export function DashboardView({
       <div className="border-b px-4 py-3">
         <div className="flex items-center justify-between gap-2">
           <span className="text-xs font-medium">{t("dashboard.filter")}</span>
-          <Button
-            variant="outline"
-            size="sm"
-            className="h-7 px-2 text-[11px]"
-            onClick={() => setBuilderOpen(true)}
-          >
-            <ListFilter /> {t("dashboard.builder")}
-          </Button>
+          <div className="flex items-center gap-1.5">
+            <Button
+              variant="outline"
+              size="sm"
+              className="h-7 px-2 text-[11px]"
+              onClick={() => setAnalysisOpen(true)}
+            >
+              <GitMerge /> {t("dashboard.analysis")}
+            </Button>
+            <Button
+              variant="outline"
+              size="sm"
+              className="h-7 px-2 text-[11px]"
+              onClick={() => setBuilderOpen(true)}
+            >
+              <ListFilter /> {t("dashboard.builder")}
+            </Button>
+          </div>
         </div>
         <ChartFilterBox
           value={filterText}
@@ -1077,6 +1170,7 @@ export function DashboardView({
               onChangeSize={resize}
               onToggleHidden={toggleHidden}
               onOpenChart={onOpenChart}
+              onEditSource={setSourceEditing}
             />
           ))}
         </div>
@@ -1113,6 +1207,25 @@ export function DashboardView({
         onOpenChange={setDeleting}
         name={activeDashboard?.name ?? ""}
         onConfirm={() => void deleteActive()}
+      />
+
+      <DashboardSourceDialog
+        open={sourceEditing !== null}
+        chart={sourceEditing}
+        connections={availableConnections}
+        saving={sourceSaving}
+        onOpenChange={(open) => {
+          if (!open && !sourceSaving) setSourceEditing(null)
+        }}
+        onSave={(connectionId, database, collection) =>
+          void changeChartSource(connectionId, database, collection)
+        }
+      />
+
+      <DashboardCrossSourceDialog
+        open={analysisOpen}
+        connections={availableConnections}
+        onOpenChange={setAnalysisOpen}
       />
     </div>
   )

@@ -20,21 +20,24 @@ interface ColumnsPickerProps {
   onHiddenChange: (hidden: string[]) => void
   /** Fields currently frozen to the left edge. */
   pinned: string[]
-  onTogglePinned: (column: string) => void
+  /** Fields currently frozen to the right edge. */
+  pinnedRight: string[]
+  onSetPinned: (column: string, side: "left" | "right" | null) => void
   onReset: () => void
 }
 
 /**
  * Searchable field visibility picker for the documents table. Supports
  * filtering a long field list, select-all and invert, pinning fields to the
- * left edge, and shows how many of the total fields are visible.
+ * left or right edge, and shows how many of the total fields are visible.
  */
 export function ColumnsPicker({
   columns,
   hidden,
   onHiddenChange,
   pinned,
-  onTogglePinned,
+  pinnedRight,
+  onSetPinned,
   onReset,
 }: ColumnsPickerProps) {
   const { t } = useI18n()
@@ -43,6 +46,7 @@ export function ColumnsPicker({
 
   const hiddenSet = React.useMemo(() => new Set(hidden), [hidden])
   const pinnedSet = React.useMemo(() => new Set(pinned), [pinned])
+  const pinnedRightSet = React.useMemo(() => new Set(pinnedRight), [pinnedRight])
   const visibleCount = columns.filter((column) => !hiddenSet.has(column)).length
 
   const filtered = React.useMemo(() => {
@@ -140,9 +144,16 @@ export function ColumnsPicker({
                 </label>
                 <button
                   type="button"
-                  onClick={() => onTogglePinned(column)}
-                  title={pinnedSet.has(column) ? t("docs.unpinColumn") : t("docs.pinColumn")}
-                  aria-label={pinnedSet.has(column) ? t("docs.unpinColumn") : t("docs.pinColumn")}
+                  data-testid={`pin-left-${column}`}
+                  onClick={() =>
+                    onSetPinned(column, pinnedSet.has(column) ? null : "left")
+                  }
+                  title={
+                    pinnedSet.has(column) ? t("docs.unpinColumn") : t("docs.pinColumn")
+                  }
+                  aria-label={
+                    pinnedSet.has(column) ? t("docs.unpinColumn") : t("docs.pinColumn")
+                  }
                   aria-pressed={pinnedSet.has(column)}
                   className={cn(
                     "shrink-0 rounded p-0.5 transition-opacity",
@@ -151,7 +162,43 @@ export function ColumnsPicker({
                       : "text-muted-foreground opacity-100 sm:opacity-0 sm:group-hover:opacity-100 sm:focus-visible:opacity-100",
                   )}
                 >
-                  <Pin className={cn("size-3.5", pinnedSet.has(column) && "fill-current")} />
+                  <Pin
+                    className={cn(
+                      "size-3.5",
+                      pinnedSet.has(column) && "fill-current",
+                    )}
+                  />
+                </button>
+                <button
+                  type="button"
+                  data-testid={`pin-right-${column}`}
+                  onClick={() =>
+                    onSetPinned(column, pinnedRightSet.has(column) ? null : "right")
+                  }
+                  title={
+                    pinnedRightSet.has(column)
+                      ? t("docs.unpinColumn")
+                      : t("docs.pinColumnRight")
+                  }
+                  aria-label={
+                    pinnedRightSet.has(column)
+                      ? t("docs.unpinColumn")
+                      : t("docs.pinColumnRight")
+                  }
+                  aria-pressed={pinnedRightSet.has(column)}
+                  className={cn(
+                    "shrink-0 rounded p-0.5 transition-opacity",
+                    pinnedRightSet.has(column)
+                      ? "text-primary opacity-100"
+                      : "text-muted-foreground opacity-100 sm:opacity-0 sm:group-hover:opacity-100 sm:focus-visible:opacity-100",
+                  )}
+                >
+                  <Pin
+                    className={cn(
+                      "size-3.5 rotate-90",
+                      pinnedRightSet.has(column) && "fill-current",
+                    )}
+                  />
                 </button>
               </div>
             ))}

@@ -68,6 +68,8 @@ import type { ExplainRequest, MongoDocument } from "@/lib/types"
 
 /** Fallback width of the leading row-select column (Tailwind `w-10`). */
 const CHECKBOX_COLUMN_WIDTH = 40
+/** Fallback width of the trailing row-actions column (Tailwind `w-12`). */
+const ROW_ACTIONS_COLUMN_WIDTH = 48
 
 interface DocumentsTabProps {
   connectionId: string
@@ -300,14 +302,17 @@ export function DocumentsTab({
   const allColumns = React.useMemo(() => collectColumns(documents), [documents])
   const {
     pinnedSet,
+    pinnedRightSet,
     columns,
     pinnedColumns,
+    pinnedRightColumns,
     displayColumns,
     setColumnHidden,
     showOnlyColumn,
     resetColumns,
     setColumnColors,
     setColumnRenderer,
+    setColumnPin,
     toggleColumnPinned,
     moveColumn,
     reorderColumn,
@@ -539,9 +544,14 @@ export function DocumentsTab({
   }, [viewsStoreKey, views])
 
   // Frozen columns: the hook measures the pinned header widths and hands back
-  // the `left` offset for each one. The checkbox gutter is measured too, with
-  // this value as the fallback while the table is hidden.
-  const frozen = useFrozenColumns(pinnedColumns, CHECKBOX_COLUMN_WIDTH)
+  // the `left`/`right` offsets for each one. The checkbox and action gutters are
+  // measured too, with these values as fallbacks while the table is hidden.
+  const frozen = useFrozenColumns(
+    pinnedColumns,
+    CHECKBOX_COLUMN_WIDTH,
+    pinnedRightColumns,
+    ROW_ACTIONS_COLUMN_WIDTH,
+  )
 
   // Close the cell context menu on outside click / Escape.
   React.useEffect(() => {
@@ -1107,7 +1117,8 @@ export function DocumentsTab({
               hidden={prefs.hidden}
               onHiddenChange={(hidden) => setPrefs((prev) => ({ ...prev, hidden }))}
               pinned={prefs.pinned}
-              onTogglePinned={toggleColumnPinned}
+              pinnedRight={prefs.pinnedRight}
+              onSetPinned={setColumnPin}
               onReset={resetColumns}
             />
             <ViewsMenu
@@ -1222,6 +1233,8 @@ export function DocumentsTab({
         sortSpec={sortSpec}
         pinnedSet={pinnedSet}
         pinnedColumns={pinnedColumns}
+        pinnedRightSet={pinnedRightSet}
+        pinnedRightColumns={pinnedRightColumns}
         frozen={frozen}
         dragging={dragging}
         selected={selected}
@@ -1255,6 +1268,7 @@ export function DocumentsTab({
         startResize={startResize}
         moveColumn={moveColumn}
         reorderColumn={reorderColumn}
+        setColumnPin={setColumnPin}
         toggleColumnPinned={toggleColumnPinned}
         setColumnHidden={setColumnHidden}
         onSelectColumn={handleSelectColumn}

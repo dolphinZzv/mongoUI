@@ -132,3 +132,32 @@ describe("readColumnPrefs color rules", () => {
     ])
   })
 })
+
+describe("columnPrefs right pinned columns", () => {
+  it("reorders within right-pinned group and preserves left/middle/right order", () => {
+    const right = ["createdAt"]
+    expect(
+      reorderVisibleColumns([], visible, all, pinned, "amount", "name", "before", right),
+    ).toEqual(["_id", "amount", "name", "createdAt", "hidden"])
+    // Cross-group drops are ignored.
+    expect(reorderVisibleColumns([], visible, all, pinned, "createdAt", "name", "before", right)).toEqual([])
+  })
+
+  it("reads right-pinned columns and drops overlap from pinnedRight", () => {
+    const store = new Map<string, string>()
+    vi.stubGlobal("localStorage", {
+      getItem: (key: string) => store.get(key) ?? null,
+      setItem: (key: string, value: string) => store.set(key, value),
+      removeItem: (key: string) => store.delete(key),
+      clear: () => store.clear(),
+    })
+    store.set(
+      "prefs",
+      JSON.stringify({ pinned: ["_id"], pinnedRight: ["createdAt", "_id", "createdAt"] }),
+    )
+    expect(readColumnPrefs("prefs").pinnedRight).toEqual(["createdAt"])
+    store.set("legacy", JSON.stringify({ pinned: ["_id"] }))
+    expect(readColumnPrefs("legacy").pinnedRight).toEqual([])
+    vi.unstubAllGlobals()
+  })
+})

@@ -4,9 +4,11 @@ import {
   COLUMN_MAX_WIDTH,
   COLUMN_MIN_WIDTH,
   DEFAULT_PINNED_COLUMNS,
+  columnPinSide,
   reorderVisibleColumns,
   type ColumnColorRule,
   type ColumnDropPosition,
+  type ColumnPinSide,
   type ColumnPrefs,
   type ColumnRender,
 } from "@/lib/columnPrefs"
@@ -30,6 +32,7 @@ export function useColumnLayout({ prefs, setPrefs, allColumns }: UseColumnLayout
 
   const hiddenSet = React.useMemo(() => new Set(prefs.hidden), [prefs.hidden])
   const pinnedSet = React.useMemo(() => new Set(prefs.pinned), [prefs.pinned])
+  const pinnedRightSet = React.useMemo(() => new Set(prefs.pinnedRight), [prefs.pinnedRight])
   // Visible columns, ordered by the saved preference (new columns appended).
   const columns = React.useMemo(() => {
     const present = allColumns.filter((column) => !hiddenSet.has(column))
@@ -50,15 +53,25 @@ export function useColumnLayout({ prefs, setPrefs, allColumns }: UseColumnLayout
     }
     return ordered
   }, [allColumns, hiddenSet, prefs.order])
-  // Pinned columns always render first so they occupy the frozen left region.
+  // Pinned columns render at the left and right edges; the middle columns stay
+  // in their saved order between the two frozen regions.
   const pinnedColumns = React.useMemo(
     () => columns.filter((column) => pinnedSet.has(column)),
     [columns, pinnedSet],
   )
-  const displayColumns = React.useMemo(
-    () => [...pinnedColumns, ...columns.filter((column) => !pinnedSet.has(column))],
-    [columns, pinnedColumns, pinnedSet],
+  const pinnedRightColumns = React.useMemo(
+    () => columns.filter((column) => pinnedRightSet.has(column) && !pinnedSet.has(column)),
+    [columns, pinnedRightSet, pinnedSet],
   )
+  const displayColumns = React.useMemo(() => {
+    const leftSet = pinnedSet
+    const rightSet = new Set(pinnedRightColumns)
+    return [
+      ...pinnedColumns,
+      ...columns.filter((column) => !leftSet.has(column) && !rightSet.has(column)),
+      ...pinnedRightColumns,
+    ]
+  }, [columns, pinnedColumns, pinnedRightColumns, pinnedSet])
 
   const setColumnHidden = React.useCallback((column: string, hidden: boolean) => {
     setPrefs((prev) => ({
@@ -85,6 +98,7 @@ export function useColumnLayout({ prefs, setPrefs, allColumns }: UseColumnLayout
       hidden: [],
       widths: {},
       pinned: [...DEFAULT_PINNED_COLUMNS],
+      pinnedRight: [],
       dictionaries: prev.dictionaries,
       renderers: prev.renderers,
       colors: prev.colors,
@@ -109,35 +123,56 @@ export function useColumnLayout({ prefs, setPrefs, allColumns }: UseColumnLayout
     })
   }, [])
 
-  const toggleColumnPinned = React.useCallback((column: string) => {
-    setPrefs((prev) => ({
-      ...prev,
-      pinned: prev.pinned.includes(column)
-        ? prev.pinned.filter((candidate) => candidate !== column)
-        : [...prev.pinned, column],
-    }))
+  const setColumnPin = React.useCallback((column: string, side: ColumnPinSide | null) => {
+    setPrefs((prev) => {
+      const pinned = prev.pinned.filter((candidate) => candidate !== column)
+      const pinnedRight = prev.pinnedRight.filter((candidate) => candidate !== column)
+      if (side === "left") pinned.push(column)
+      else if (side === "right") pinnedRight.push(column)
+      const sameLeft =
+        pinned.length === prev.pinned.length &&
+        pinned.every((candidate, index) => candidate === prev.pinned[index])
+      const sameRight =
+        pinnedRight.length === prev.pinnedRight.length &&
+        pinnedRight.every((candidate, index) => candidate === prev.pinnedRight[index])
+      if (sameLeft && sameRight) return prev
+      return { ...prev, pinned, pinnedRight }
+    })
   }, [])
+
+  const toggleColumnPinned = React.useCallback(
+    (column: string) => {
+      setColumnPin(column, pinnedSet.has(column) ? null : "left")
+    },
+    [pinnedSet, setColumnPin],
+  )
 
   const moveColumn = React.useCallback(
     (column: string, direction: -1 | 1) => {
       setPrefs((prev) => {
-        // Reorder only within the pinned or unpinned group, otherwise the swap
-        // is invisible (pinned columns always render first).
-        const isPinned = prev.pinned.includes(column)
-        const group = columns.filter((candidate) => pinnedSet.has(candidate) === isPinned)
+        // Reorder only within the same pin group (left / middle / right),
+        // otherwise a move would be invisible across frozen boundaries.
+        const sideOf = (candidate: string) =>
+          columnPinSide(candidate, prev.pinned, prev.pinnedRight)
+        const side = sideOf(column)
+        const group = columns.filter((candidate) => sideOf(candidate) === side)
         const index = group.indexOf(column)
         const target = index + direction
         if (index < 0 || target < 0 || target >= group.length) return prev
         const next = group.slice()
         ;[next[index], next[target]] = [next[target], next[index]]
-        const pinnedOrder = isPinned ? next : columns.filter((c) => pinnedSet.has(c))
-        const restOrder = isPinned ? columns.filter((c) => !pinnedSet.has(c)) : next
-        const ordered = [...pinnedOrder, ...restOrder]
+        const leftOrder =
+          side === "left" ? next : columns.filter((c) => sideOf(c) === "left")
+        const middleOrder =
+          side === null ? next : columns.filter((c) => sideOf(c) === null)
+        const rightOrder =
+          side === "right" ? next : columns.filter((c) => sideOf(c) === "right")
+        const ordered = [...leftOrder, ...middleOrder, ...rightOrder]
         const rest = allColumns.filter((candidate) => !ordered.includes(candidate))
         return { ...prev, order: [...ordered, ...rest] }
       })
     },
-    [columns, pinnedSet, allColumns],
+    [columns, allColumns],
   )
 
   const reorderColumn = React.useCallback(
@@ -151,6 +186,7 @@ export function useColumnLayout({ prefs, setPrefs, allColumns }: UseColumnLayout
           source,
           target,
           position,
+          prev.pinnedRight,
         )
         return order === prev.order ? prev : { ...prev, order }
       })
@@ -192,14 +228,17 @@ export function useColumnLayout({ prefs, setPrefs, allColumns }: UseColumnLayout
     setPrefs,
     hiddenSet,
     pinnedSet,
+    pinnedRightSet,
     columns,
     pinnedColumns,
+    pinnedRightColumns,
     displayColumns,
     setColumnHidden,
     showOnlyColumn,
     resetColumns,
     setColumnColors,
     setColumnRenderer,
+    setColumnPin,
     toggleColumnPinned,
     moveColumn,
     reorderColumn,

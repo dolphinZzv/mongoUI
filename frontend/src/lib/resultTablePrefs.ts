@@ -15,6 +15,7 @@ export interface ResultTablePrefs {
   /** Explicit column order; new columns are appended after it. */
   order: string[]
   pinned: string[]
+  pinnedRight: string[]
   /** Columns hidden from this result table. */
   hidden: string[]
 }
@@ -24,7 +25,12 @@ export function resultTablePrefsKey(storageKey: string): string {
 }
 
 function defaultPrefs(): ResultTablePrefs {
-  return { order: [], pinned: [...DEFAULT_RESULT_PINNED], hidden: [] }
+  return {
+    order: [],
+    pinned: [...DEFAULT_RESULT_PINNED],
+    pinnedRight: [],
+    hidden: [],
+  }
 }
 
 function stringList(value: unknown): string[] {
@@ -41,14 +47,21 @@ export function readResultTablePrefs(key: string): ResultTablePrefs {
   try {
     const parsed = JSON.parse(raw) as unknown
     // Legacy format: a bare array stored only the pinned columns.
-    if (Array.isArray(parsed)) return { order: [], pinned: stringList(parsed), hidden: [] }
+    if (Array.isArray(parsed)) {
+      return { order: [], pinned: stringList(parsed), pinnedRight: [], hidden: [] }
+    }
     if (!parsed || typeof parsed !== "object") return defaultPrefs()
     const prefs = parsed as Partial<ResultTablePrefs>
+    const pinned = Array.isArray(prefs.pinned)
+      ? stringList(prefs.pinned)
+      : [...DEFAULT_RESULT_PINNED]
+    const pinnedSet = new Set(pinned)
     return {
       order: stringList(prefs.order),
-      pinned: Array.isArray(prefs.pinned)
-        ? stringList(prefs.pinned)
-        : [...DEFAULT_RESULT_PINNED],
+      pinned,
+      pinnedRight: Array.from(new Set(stringList(prefs.pinnedRight))).filter(
+        (column) => !pinnedSet.has(column),
+      ),
       hidden: stringList(prefs.hidden),
     }
   } catch {

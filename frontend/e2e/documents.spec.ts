@@ -375,6 +375,32 @@ test("restores results when the URL query changes externally", async ({ page }) 
   await expect(page.getByTestId("mongo-filter-editor")).toHaveValue('{"region":"APAC"}')
 })
 
+test("pins a column to the right edge", async ({ page }) => {
+  const header = page.locator('th[data-column="amount"]')
+  await header.hover()
+  await header.getByRole("button", { name: "Column actions" }).click()
+  await page.getByRole("menuitem", { name: "Pin to right" }).click()
+
+  await expect
+    .poll(() =>
+      page.evaluate(() => {
+        const key = Object.keys(localStorage).find((name) =>
+          name.startsWith("mongoui-columns:"),
+        )
+        if (!key) return []
+        const prefs = JSON.parse(localStorage.getItem(key) || "{}") as {
+          pinnedRight?: string[]
+        }
+        return prefs.pinnedRight ?? []
+      }),
+    )
+    .toContain("amount")
+
+  await expect(header).toHaveClass(/cell-frozen/)
+  expect(await header.getAttribute("style")).toContain("right:")
+  await expect(page.locator("th[data-sticky-actions]")).toHaveClass(/sticky/)
+})
+
 test("downloads a streaming JSON export", async ({ page }) => {
   await page.getByRole("button", { name: "More actions" }).click()
   await page.getByRole("menuitem", { name: "Export" }).click()

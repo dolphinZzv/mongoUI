@@ -33,6 +33,7 @@ import {
 } from "@/lib/resultTablePrefs"
 import { cn } from "@/lib/utils"
 import {
+  columnPinSide,
   columnRenderMode,
   reorderVisibleColumns,
   type ColumnColorRules,
@@ -48,8 +49,10 @@ import {
 } from "@/components/documents/cell"
 import { CellValueDialog } from "@/components/documents/cell-value-dialog"
 
-/** Inset shadow marking the right edge of the frozen region once scrolled. */
+/** Inset shadow marking the right edge of the frozen left region once scrolled. */
 const PINNED_EDGE_SHADOW = "cell-frozen-edge"
+/** Inset shadow marking the left edge of the frozen right region while scrollable. */
+const PINNED_LEFT_EDGE_SHADOW = "cell-frozen-edge-start"
 
 /** Apply a saved order to the columns present in this result. */
 function orderColumns(columns: string[], order: string[]): string[] {
@@ -88,8 +91,8 @@ interface ResultTableProps {
 
 /**
  * Read-only result grid shared by the SQL, aggregation and script views.
- * Columns can be dragged into a new order and pinned to the left edge so they
- * stay visible while scrolling horizontally; both choices are remembered per
+ * Columns can be dragged into a new order and pinned to either edge so they
+ * stay visible while scrolling horizontally; the choices are remembered per
  * `storageKey`.
  */
 const EMPTY_SELECTION = new Set<number>()
@@ -138,17 +141,35 @@ export function ResultTable({
       ),
     [orderedColumns, prefs.pinned, hiddenSet],
   )
+  const pinnedRightColumns = React.useMemo(
+    () =>
+      orderedColumns.filter(
+        (column) =>
+          prefs.pinnedRight.includes(column) &&
+          !prefs.pinned.includes(column) &&
+          !hiddenSet.has(column),
+      ),
+    [orderedColumns, prefs.pinned, prefs.pinnedRight, hiddenSet],
+  )
+  const pinnedSet = React.useMemo(() => new Set(pinnedColumns), [pinnedColumns])
+  const pinnedRightSet = React.useMemo(
+    () => new Set(pinnedRightColumns),
+    [pinnedRightColumns],
+  )
   const visibleColumns = React.useMemo(
     () => orderedColumns.filter((column) => !hiddenSet.has(column)),
     [orderedColumns, hiddenSet],
   )
-  const displayColumns = React.useMemo(() => {
-    const pinnedSet = new Set(pinnedColumns)
-    return [
-      ...pinnedColumns.filter((column) => !hiddenSet.has(column)),
-      ...visibleColumns.filter((column) => !pinnedSet.has(column)),
-    ]
-  }, [pinnedColumns, visibleColumns, hiddenSet])
+  const displayColumns = React.useMemo(
+    () => [
+      ...pinnedColumns,
+      ...visibleColumns.filter(
+        (column) => !pinnedSet.has(column) && !pinnedRightSet.has(column),
+      ),
+      ...pinnedRightColumns,
+    ],
+    [pinnedColumns, pinnedRightColumns, pinnedRightSet, pinnedSet, visibleColumns],
+  )
   const allSelected = documents.length > 0 && documents.every((_, index) => selected.has(index))
   const someSelected = documents.some((_, index) => selected.has(index))
 
@@ -174,22 +195,30 @@ export function ResultTable({
     }))
   }
 
-  const frozen = useFrozenColumns(pinnedColumns)
-  const pinnedSet = React.useMemo(() => new Set(pinnedColumns), [pinnedColumns])
+  const frozen = useFrozenColumns(
+    pinnedColumns,
+    selectable ? 40 : 0,
+    pinnedRightColumns,
+  )
 
-  const togglePinned = (column: string) => {
-    setPrefs((prev) => ({
-      ...prev,
-      pinned: prev.pinned.includes(column)
-        ? prev.pinned.filter((item) => item !== column)
-        : [...prev.pinned, column],
-    }))
+  const setPinned = (column: string, side: "left" | "right") => {
+    setPrefs((prev) => {
+      const current = columnPinSide(column, prev.pinned, prev.pinnedRight)
+      const next = current === side ? null : side
+      const pinned = prev.pinned.filter((item) => item !== column)
+      const pinnedRight = prev.pinnedRight.filter((item) => item !== column)
+      if (next === "left") pinned.push(column)
+      else if (next === "right") pinnedRight.push(column)
+      return { ...prev, pinned, pinnedRight }
+    })
   }
 
   const canDropColumn = React.useCallback(
     (source: string, target: string) =>
-      source !== target && pinnedSet.has(source) === pinnedSet.has(target),
-    [pinnedSet],
+      source !== target &&
+      columnPinSide(source, pinnedColumns, pinnedRightColumns) ===
+        columnPinSide(target, pinnedColumns, pinnedRightColumns),
+    [pinnedColumns, pinnedRightColumns],
   )
   const reorderColumn = React.useCallback(
     (source: string, target: string, position: ColumnDropPosition) => {
@@ -202,6 +231,7 @@ export function ResultTable({
           source,
           target,
           position,
+          prev.pinnedRight,
         )
         return order === prev.order ? prev : { ...prev, order }
       })
@@ -264,7 +294,10 @@ export function ResultTable({
           <TableHeader className="bg-background sticky top-0 z-20">
             <TableRow className="hover:bg-transparent">
               {selectable ? (
-                <TableHead className="w-10">
+                <TableHead
+                  data-sticky-checkbox
+                  className="cell-frozen sticky left-0 z-30 w-10"
+                >
                   <Checkbox
                     checked={allSelected ? true : someSelected ? "indeterminate" : false}
                     onCheckedChange={(checked) => toggleAll(Boolean(checked))}
@@ -273,10 +306,15 @@ export function ResultTable({
                 </TableHead>
               ) : null}
               {displayColumns.map((column) => {
-                const isPinned = pinnedSet.has(column)
+                const isLeftPinned = pinnedSet.has(column)
+                const isRightPinned = pinnedRightSet.has(column)
+                const isPinned = isLeftPinned || isRightPinned
                 const left = frozen.offsets[column]
-                const isLastPinned =
-                  isPinned && pinnedColumns[pinnedColumns.length - 1] === column
+                const right = frozen.rightOffsets[column]
+                const isLastLeftPinned =
+                  isLeftPinned && pinnedColumns[pinnedColumns.length - 1] === column
+                const isFirstRightPinned =
+                  isRightPinned && pinnedRightColumns[0] === column
                 return (
                   <TableHead
                     key={column}
@@ -288,27 +326,62 @@ export function ResultTable({
                     className={cn(
                       "group cursor-grab font-mono text-xs active:cursor-grabbing",
                       isPinned ? "cell-frozen sticky z-30" : "relative",
-                      isLastPinned && frozen.scrolled && PINNED_EDGE_SHADOW,
+                      isLastLeftPinned && frozen.scrolled && PINNED_EDGE_SHADOW,
+                      isFirstRightPinned && frozen.scrolledRight && PINNED_LEFT_EDGE_SHADOW,
                       dragSource === column && "opacity-50",
                     )}
-                    style={isPinned && left !== undefined ? { left } : undefined}
+                    style={{
+                      ...(isLeftPinned && left !== undefined ? { left } : {}),
+                      ...(isRightPinned && right !== undefined ? { right } : {}),
+                    }}
                   >
                     <div className="flex items-center gap-1">
                       <span className="truncate">{column}</span>
                       <button
                         type="button"
-                        onClick={() => togglePinned(column)}
-                        title={isPinned ? t("docs.unpinColumn") : t("docs.pinColumn")}
-                        aria-label={isPinned ? t("docs.unpinColumn") : t("docs.pinColumn")}
-                        aria-pressed={isPinned}
+                        onClick={() => setPinned(column, "left")}
+                        title={
+                          isLeftPinned ? t("docs.unpinColumn") : t("docs.pinColumn")
+                        }
+                        aria-label={
+                          isLeftPinned ? t("docs.unpinColumn") : t("docs.pinColumn")
+                        }
+                        aria-pressed={isLeftPinned}
                         className={cn(
                           "shrink-0 rounded p-0.5 transition-opacity",
-                          isPinned
+                          isLeftPinned
                             ? "text-primary opacity-100"
                             : "text-muted-foreground opacity-0 group-hover:opacity-100 focus-visible:opacity-100",
                         )}
                       >
-                        {isPinned ? <PinOff className="size-3" /> : <Pin className="size-3" />}
+                        {isLeftPinned ? (
+                          <PinOff className="size-3" />
+                        ) : (
+                          <Pin className="size-3" />
+                        )}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setPinned(column, "right")}
+                        title={
+                          isRightPinned ? t("docs.unpinColumn") : t("docs.pinColumnRight")
+                        }
+                        aria-label={
+                          isRightPinned ? t("docs.unpinColumn") : t("docs.pinColumnRight")
+                        }
+                        aria-pressed={isRightPinned}
+                        className={cn(
+                          "shrink-0 rounded p-0.5 transition-opacity",
+                          isRightPinned
+                            ? "text-primary opacity-100"
+                            : "text-muted-foreground opacity-0 group-hover:opacity-100 focus-visible:opacity-100",
+                        )}
+                      >
+                        {isRightPinned ? (
+                          <PinOff className="size-3" />
+                        ) : (
+                          <Pin className="size-3 rotate-90" />
+                        )}
                       </button>
                     </div>
                     {dropTarget?.column === column && dragSource ? (
@@ -334,7 +407,10 @@ export function ResultTable({
                 style={{ contentVisibility: "auto", containIntrinsicSize: "auto 2rem" }}
               >
                 {selectable ? (
-                  <TableCell className="w-10">
+                  <TableCell
+                    data-sticky-checkbox
+                    className="cell-frozen sticky left-0 z-10 w-10"
+                  >
                     <Checkbox
                       checked={selected.has(index)}
                       onCheckedChange={(checked) => toggleRow(index, Boolean(checked))}
@@ -344,10 +420,15 @@ export function ResultTable({
                 ) : null}
                 {displayColumns.map((column) => {
                   const value = doc[column]
-                  const isPinned = pinnedSet.has(column)
+                  const isLeftPinned = pinnedSet.has(column)
+                  const isRightPinned = pinnedRightSet.has(column)
+                  const isPinned = isLeftPinned || isRightPinned
                   const left = frozen.offsets[column]
-                  const isLastPinned =
-                    isPinned && pinnedColumns[pinnedColumns.length - 1] === column
+                  const right = frozen.rightOffsets[column]
+                  const isLastLeftPinned =
+                    isLeftPinned && pinnedColumns[pinnedColumns.length - 1] === column
+                  const isFirstRightPinned =
+                    isRightPinned && pinnedRightColumns[0] === column
                   const previewable = isPreviewableValue(value)
                   const colorRule = columnColorRule(colors, column, value)
                   return (
@@ -358,10 +439,12 @@ export function ResultTable({
                         "max-w-[320px] truncate",
                         previewable && "cursor-pointer",
                         isPinned && "cell-frozen sticky z-10",
-                        isLastPinned && frozen.scrolled && PINNED_EDGE_SHADOW,
+                        isLastLeftPinned && frozen.scrolled && PINNED_EDGE_SHADOW,
+                        isFirstRightPinned && frozen.scrolledRight && PINNED_LEFT_EDGE_SHADOW,
                       )}
                       style={{
-                        ...(isPinned && left !== undefined ? { left } : undefined),
+                        ...(isLeftPinned && left !== undefined ? { left } : undefined),
+                        ...(isRightPinned && right !== undefined ? { right } : undefined),
                         ...(columnColorStyle(colorRule, "background") ?? {}),
                       }}
                       onClick={(event) => {

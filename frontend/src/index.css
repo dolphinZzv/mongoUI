@@ -201,4 +201,8 @@
   .cell-frozen-edge {
     box-shadow: inset -10px 0 8px -8px color-mix(in oklab, var(--foreground) 25%, transparent);
   }
+  /* Inset shadow on the left edge of a right-frozen column region. */
+  .cell-frozen-edge-start {
+    box-shadow: inset 10px 0 8px -8px color-mix(in oklab, var(--foreground) 25%, transparent);
+  }
 }

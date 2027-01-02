@@ -1,7 +1,12 @@
 import * as React from "react"
 
 import type { FrozenColumns } from "@/hooks/useFrozenColumns"
-import type { ColumnDropPosition, ColumnPrefs, ColumnRender } from "@/lib/columnPrefs"
+import type {
+  ColumnDropPosition,
+  ColumnPinSide,
+  ColumnPrefs,
+  ColumnRender,
+} from "@/lib/columnPrefs"
 import type { FindResult, MongoDocument } from "@/lib/types"
 
 /** State and actions shared by the documents table and its toolbar/menus. */
@@ -16,6 +21,8 @@ export interface DocumentsTableModel {
   sortSpec: { column: string; direction: 1 | -1 } | null
   pinnedSet: Set<string>
   pinnedColumns: string[]
+  pinnedRightSet: Set<string>
+  pinnedRightColumns: string[]
   frozen: FrozenColumns
   dragging: boolean
   selected: Set<string>
@@ -68,6 +75,7 @@ export interface DocumentsTableModel {
   startResize: (column: string, event: React.MouseEvent) => void
   moveColumn: (column: string, delta: 1 | -1) => void
   reorderColumn: (source: string, target: string, position: ColumnDropPosition) => void
+  setColumnPin: (column: string, side: ColumnPinSide | null) => void
   toggleColumnPinned: (column: string) => void
   setColumnHidden: (column: string, hidden: boolean) => void
   onSelectColumn: (column: string, additive: boolean) => void

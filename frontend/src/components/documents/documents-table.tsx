@@ -66,8 +66,10 @@ import { columnColorRule, columnColorStyle } from "@/lib/columnColors"
 import { documentId, prettyJSON } from "@/lib/mongo"
 import { cn } from "@/lib/utils"
 
-/** Inset shadow marking the right edge of the frozen region once scrolled. */
+/** Inset shadow marking the right edge of the frozen left region once scrolled. */
 const PINNED_EDGE_SHADOW = "cell-frozen-edge"
+/** Inset shadow marking the left edge of the frozen right region while scrollable. */
+const PINNED_LEFT_EDGE_SHADOW = "cell-frozen-edge-start"
 
 /** Desktop documents table, reading shared state from DocumentsTableContext. */
 export function DocumentsTable() {
@@ -82,6 +84,8 @@ export function DocumentsTable() {
     sortSpec,
     pinnedSet,
     pinnedColumns,
+    pinnedRightSet,
+    pinnedRightColumns,
     frozen,
     selected,
     selectedColumns,
@@ -112,7 +116,7 @@ export function DocumentsTable() {
     startResize,
     moveColumn,
     reorderColumn,
-    toggleColumnPinned,
+    setColumnPin,
     setColumnHidden,
     onSelectColumn,
     onVisualizeColumn,
@@ -131,10 +135,14 @@ export function DocumentsTable() {
   } = useDocumentsTable()
   const progressive = useProgressiveRows(documents.length)
 
+  const sideOf = React.useCallback(
+    (column: string): "left" | "right" | null =>
+      pinnedSet.has(column) ? "left" : pinnedRightSet.has(column) ? "right" : null,
+    [pinnedRightSet, pinnedSet],
+  )
   const canDropColumn = React.useCallback(
-    (source: string, target: string) =>
-      source !== target && pinnedSet.has(source) === pinnedSet.has(target),
-    [pinnedSet],
+    (source: string, target: string) => source !== target && sideOf(source) === sideOf(target),
+    [sideOf],
   )
   const { dragSource: dragColumn, dropTarget, headerProps } = useColumnDrag({
     canDrop: canDropColumn,
@@ -176,9 +184,15 @@ export function DocumentsTable() {
               {displayColumns.map((column) => {
                 const direction = sortSpec?.column === column ? sortSpec.direction : undefined
                 const width = prefs.widths[column]
-                const isPinned = pinnedSet.has(column)
+                const isLeftPinned = pinnedSet.has(column)
+                const isRightPinned = pinnedRightSet.has(column)
+                const isPinned = isLeftPinned || isRightPinned
                 const left = frozen.offsets[column]
-                const isLastPinned = isPinned && pinnedColumns[pinnedColumns.length - 1] === column
+                const right = frozen.rightOffsets[column]
+                const isLastLeftPinned =
+                  isLeftPinned && pinnedColumns[pinnedColumns.length - 1] === column
+                const isFirstRightPinned =
+                  isRightPinned && pinnedRightColumns[0] === column
                 const isColumnSelected = selectedColumns.has(column)
                 const renderMode = columnRenderMode(
                   prefs.renderers,
@@ -197,13 +211,15 @@ export function DocumentsTable() {
                     className={cn(
                       "group cursor-grab font-mono text-xs active:cursor-grabbing",
                       isPinned ? "cell-frozen sticky z-30" : "relative",
-                      isLastPinned && frozen.scrolled && PINNED_EDGE_SHADOW,
+                      isLastLeftPinned && frozen.scrolled && PINNED_EDGE_SHADOW,
+                      isFirstRightPinned && frozen.scrolledRight && PINNED_LEFT_EDGE_SHADOW,
                       isColumnSelected && "bg-primary/10 text-foreground",
                       dragColumn === column && "opacity-50",
                     )}
                     style={{
                       ...(width ? { width, minWidth: width, maxWidth: width } : {}),
-                      ...(isPinned && left !== undefined ? { left } : {}),
+                      ...(isLeftPinned && left !== undefined ? { left } : {}),
+                      ...(isRightPinned && right !== undefined ? { right } : {}),
                     }}
                   >
                     <div className="flex items-center gap-1">
@@ -383,10 +399,46 @@ export function DocumentsTable() {
                             <ArrowRight /> {t("docs.moveRight")}
                           </DropdownMenuItem>
                           <DropdownMenuSeparator />
-                          <DropdownMenuItem onSelect={() => toggleColumnPinned(column)}>
-                            {isPinned ? <PinOff /> : <Pin />}
-                            {isPinned ? t("docs.unpinColumn") : t("docs.pinColumn")}
-                          </DropdownMenuItem>
+                          {isLeftPinned ? (
+                            <>
+                              <DropdownMenuItem
+                                onSelect={() => setColumnPin(column, "right")}
+                              >
+                                <Pin className="rotate-90" /> {t("docs.pinColumnRight")}
+                              </DropdownMenuItem>
+                              <DropdownMenuItem
+                                onSelect={() => setColumnPin(column, null)}
+                              >
+                                <PinOff /> {t("docs.unpinColumn")}
+                              </DropdownMenuItem>
+                            </>
+                          ) : isRightPinned ? (
+                            <>
+                              <DropdownMenuItem
+                                onSelect={() => setColumnPin(column, "left")}
+                              >
+                                <Pin /> {t("docs.pinColumn")}
+                              </DropdownMenuItem>
+                              <DropdownMenuItem
+                                onSelect={() => setColumnPin(column, null)}
+                              >
+                                <PinOff /> {t("docs.unpinColumn")}
+                              </DropdownMenuItem>
+                            </>
+                          ) : (
+                            <>
+                              <DropdownMenuItem
+                                onSelect={() => setColumnPin(column, "left")}
+                              >
+                                <Pin /> {t("docs.pinColumn")}
+                              </DropdownMenuItem>
+                              <DropdownMenuItem
+                                onSelect={() => setColumnPin(column, "right")}
+                              >
+                                <Pin className="rotate-90" /> {t("docs.pinColumnRight")}
+                              </DropdownMenuItem>
+                            </>
+                          )}
                           <DropdownMenuSeparator />
                           <DropdownMenuItem onSelect={() => hideColumn(column)}>
                             {t("docs.hideColumn")}
@@ -419,7 +471,10 @@ export function DocumentsTable() {
                   </TableHead>
                 )
               })}
-              <TableHead className="w-12" />
+              <TableHead
+                data-sticky-actions
+                className="cell-frozen sticky right-0 z-30 w-12"
+              />
             </TableRow>
           </TableHeader>
           <TableBody
@@ -485,10 +540,15 @@ export function DocumentsTable() {
                     />
                   </TableCell>
                   {displayColumns.map((column) => {
-                    const isPinned = pinnedSet.has(column)
+                    const isLeftPinned = pinnedSet.has(column)
+                    const isRightPinned = pinnedRightSet.has(column)
+                    const isPinned = isLeftPinned || isRightPinned
                     const left = frozen.offsets[column]
-                    const isLastPinned =
-                      isPinned && pinnedColumns[pinnedColumns.length - 1] === column
+                    const right = frozen.rightOffsets[column]
+                    const isLastLeftPinned =
+                      isLeftPinned && pinnedColumns[pinnedColumns.length - 1] === column
+                    const isFirstRightPinned =
+                      isRightPinned && pinnedRightColumns[0] === column
                     const isColumnSelected = selectedColumns.has(column)
                     const isEditing =
                       inlineEdit?.row === index && inlineEdit.column === column
@@ -508,7 +568,8 @@ export function DocumentsTable() {
                           isColumnSelected && "bg-primary/5",
                           isActiveCell && "bg-primary/10 ring-primary/60 ring-1 ring-inset",
                           isPinned && "cell-frozen sticky z-10",
-                          isLastPinned && frozen.scrolled && PINNED_EDGE_SHADOW,
+                          isLastLeftPinned && frozen.scrolled && PINNED_EDGE_SHADOW,
+                          isFirstRightPinned && frozen.scrolledRight && PINNED_LEFT_EDGE_SHADOW,
                         )}
                         style={{
                           ...(prefs.widths[column]
@@ -518,7 +579,8 @@ export function DocumentsTable() {
                                 maxWidth: prefs.widths[column],
                               }
                             : {}),
-                          ...(isPinned && left !== undefined ? { left } : {}),
+                          ...(isLeftPinned && left !== undefined ? { left } : {}),
+                          ...(isRightPinned && right !== undefined ? { right } : {}),
                           ...(columnColorStyle(colorRule, "background") ?? {}),
                         }}
                         onClick={
@@ -571,7 +633,10 @@ export function DocumentsTable() {
                       </TableCell>
                     )
                   })}
-                  <TableCell>
+                  <TableCell
+                    data-sticky-actions
+                    className="cell-frozen sticky right-0 z-10 w-12"
+                  >
                     <DropdownMenu>
                       <DropdownMenuTrigger asChild>
                         <Button variant="ghost" size="icon-sm" aria-label={t("docs.rowActions")}>

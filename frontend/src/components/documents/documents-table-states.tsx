@@ -52,7 +52,10 @@ export function DocumentsTableStates({
                 <Skeleton className="h-4 w-full max-w-[180px]" />
               </TableCell>
             ))}
-            <TableCell>
+            <TableCell
+              data-sticky-actions
+              className="cell-frozen sticky right-0 z-10 w-12"
+            >
               <Skeleton className="h-4 w-6" />
             </TableCell>
           </TableRow>

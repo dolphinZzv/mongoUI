@@ -98,6 +98,8 @@ export interface ColumnPrefs {
   widths: Record<string, number>
   /** Fields frozen to the left edge so they stay visible while scrolling. */
   pinned: string[]
+  /** Fields frozen to the right edge so they stay visible while scrolling. */
+  pinnedRight: string[]
   /** Optional raw-value → display-label mappings per column. */
   dictionaries: ColumnDictionaries
   /** Optional renderer choice per column. */
@@ -110,6 +112,18 @@ export const COLUMN_MIN_WIDTH = 80
 export const COLUMN_MAX_WIDTH = 800
 
 export type ColumnDropPosition = "before" | "after"
+export type ColumnPinSide = "left" | "right"
+
+/** Which frozen region a column belongs to (left takes precedence on overlap). */
+export function columnPinSide(
+  column: string,
+  pinnedLeft: readonly string[],
+  pinnedRight: readonly string[] = [],
+): ColumnPinSide | null {
+  if (pinnedLeft.includes(column)) return "left"
+  if (pinnedRight.includes(column)) return "right"
+  return null
+}
 
 /**
  * Reorder `source` next to `target` and return the new explicit column order.
@@ -125,13 +139,15 @@ export function reorderVisibleColumns(
   source: string,
   target: string,
   position: ColumnDropPosition,
+  pinnedRight: readonly string[] = [],
 ): string[] {
   if (source === target) return order
-  const pinnedSet = new Set(pinned)
-  if (pinnedSet.has(source) !== pinnedSet.has(target)) return order
+  const sideOf = (column: string): ColumnPinSide | null =>
+    columnPinSide(column, pinned, pinnedRight)
+  const sourceSide = sideOf(source)
+  if (sourceSide !== sideOf(target)) return order
 
-  const isPinned = pinnedSet.has(source)
-  const group = visible.filter((column) => pinnedSet.has(column) === isPinned)
+  const group = visible.filter((column) => sideOf(column) === sourceSide)
   const from = group.indexOf(source)
   if (from < 0 || group.indexOf(target) < 0) return order
 
@@ -140,9 +156,12 @@ export function reorderVisibleColumns(
   const targetIndex = next.indexOf(target)
   next.splice(targetIndex + (position === "after" ? 1 : 0), 0, source)
 
-  const pinnedOrder = isPinned ? next : visible.filter((column) => pinnedSet.has(column))
-  const restOrder = isPinned ? visible.filter((column) => !pinnedSet.has(column)) : next
-  const ordered = [...pinnedOrder, ...restOrder]
+  const leftOrder = sourceSide === "left" ? next : visible.filter((column) => sideOf(column) === "left")
+  const middleOrder =
+    sourceSide === null ? next : visible.filter((column) => sideOf(column) === null)
+  const rightOrder =
+    sourceSide === "right" ? next : visible.filter((column) => sideOf(column) === "right")
+  const ordered = [...leftOrder, ...middleOrder, ...rightOrder]
   const seen = new Set(ordered)
   const rest: string[] = []
   for (const column of [...order, ...all]) {
@@ -168,6 +187,7 @@ function emptyPrefs(): ColumnPrefs {
     hidden: [],
     widths: {},
     pinned: [...DEFAULT_PINNED_COLUMNS],
+    pinnedRight: [],
     dictionaries: {},
     renderers: {},
     colors: {},
@@ -271,13 +291,20 @@ export function readColumnPrefs(key: string): ColumnPrefs {
     const raw = storageGet(key)
     if (!raw) return emptyPrefs()
     const parsed = JSON.parse(raw) as Partial<ColumnPrefs>
+    // Older stored prefs have no `pinned` key; fall back to the default.
+    // An explicit empty array means the user un-pinned everything.
+    const pinned = Array.isArray(parsed.pinned)
+      ? stringList(parsed.pinned)
+      : [...DEFAULT_PINNED_COLUMNS]
+    const pinnedSet = new Set(pinned)
     return {
       order: stringList(parsed.order),
       hidden: stringList(parsed.hidden),
       widths: widthMap(parsed.widths),
-      // Older stored prefs have no `pinned` key; fall back to the default.
-      // An explicit empty array means the user un-pinned everything.
-      pinned: Array.isArray(parsed.pinned) ? stringList(parsed.pinned) : [...DEFAULT_PINNED_COLUMNS],
+      pinned,
+      pinnedRight: Array.from(new Set(stringList(parsed.pinnedRight))).filter(
+        (column) => !pinnedSet.has(column),
+      ),
       dictionaries: dictionaryMap(parsed.dictionaries),
       renderers: rendererMap(parsed.renderers),
       colors: colorRulesMap(parsed.colors),

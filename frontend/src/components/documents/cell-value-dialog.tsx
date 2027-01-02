@@ -21,10 +21,16 @@ import {
 } from "@/components/ui/dialog"
 import { filterByValue } from "@/lib/cellQuery"
 import { copyToClipboard } from "@/lib/clipboard"
-import { safeImageSrc, safeLinkHref } from "@/lib/columnRender"
+import {
+  formatDateValue,
+  formatDurationValue,
+  safeImageSrc,
+  safeLinkHref,
+} from "@/lib/columnRender"
 import type { ColumnRender } from "@/lib/columnPrefs"
 import { downloadText } from "@/lib/download"
 import { sanitizeHtml } from "@/lib/htmlSanitize"
+import { useDateTimeZone } from "@/lib/dateTime"
 import { useI18n } from "@/lib/i18n"
 import { highlightJson } from "@/lib/jsonHighlight"
 import { prettyJSONString } from "@/lib/jsonText"
@@ -229,7 +235,8 @@ export function CellValueDialog({
   renderer = "default",
   onQuery,
 }: CellValueDialogProps) {
-  const { t } = useI18n()
+  const { t, locale } = useI18n()
+  const timeZone = useDateTimeZone()
   const type = valueType(value)
   const { text, json } = fullValue(value)
   const html = json && text.length <= HIGHLIGHT_LIMIT ? highlightJson(text) : null
@@ -238,6 +245,8 @@ export function CellValueDialog({
   const imageSrc = renderer === "image" ? safeImageSrc(value) : null
   const qrValue = value === null || value === undefined ? "" : formatValue(value)
   const qr = renderer === "qrcode" ? qrCodeData(qrValue) : null
+  const dateValue = renderer === "date" ? formatDateValue(value, locale, timeZone) : null
+  const durationValue = renderer === "duration" ? formatDurationValue(value) : null
   const htmlContent =
     renderer === "html" && typeof value === "string" ? sanitizeHtml(value) : ""
   const structured = isContainer(value)
@@ -268,7 +277,15 @@ export function CellValueDialog({
           </DialogDescription>
         </DialogHeader>
 
-        {renderer === "qrcode" && qr ? (
+        {renderer === "date" && dateValue ? (
+          <div className="bg-muted/30 rounded-md border p-3 font-mono text-sm">
+            {dateValue}
+          </div>
+        ) : renderer === "duration" && durationValue ? (
+          <div className="bg-muted/30 rounded-md border p-3 font-mono text-sm">
+            {durationValue}
+          </div>
+        ) : renderer === "qrcode" && qr ? (
           <div className="flex flex-col items-center gap-3">
             <svg
               viewBox={`-4 -4 ${qr.size + 8} ${qr.size + 8}`}

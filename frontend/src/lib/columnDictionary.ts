@@ -1,3 +1,4 @@
+import { formatValue } from "@/lib/mongo"
 import type { ColumnDictionaryEntry } from "@/lib/columnPrefs"
 
 /** Stable lookup key for scalar and BSON/Extended-JSON cell values. */
@@ -21,5 +22,10 @@ export function findDictionaryEntry(
 ): ColumnDictionaryEntry | undefined {
   if (!entries || entries.length === 0) return undefined
   const key = dictionaryValueKey(value)
-  return entries.find((entry) => entry.value === key)
+  const formatted =
+    typeof value === "object" && value !== null ? formatValue(value) : null
+  return entries.find(
+    (entry) =>
+      entry.value === key || (formatted !== null && entry.value === formatted),
+  )
 }

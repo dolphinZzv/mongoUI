@@ -1,6 +1,10 @@
 import { describe, expect, it } from "vitest"
 
-import { durationMilliseconds, formatDurationValue } from "@/lib/columnRender"
+import {
+  durationMilliseconds,
+  formatDurationValue,
+  toDisplayDate,
+} from "@/lib/columnRender"
 
 describe("formatDurationValue", () => {
   it("formats millisecond numbers", () => {
@@ -15,6 +19,7 @@ describe("formatDurationValue", () => {
     expect(formatDurationValue("250")).toBe("250 ms")
     expect(formatDurationValue({ $numberLong: "1500" })).toBe("1.50 s")
     expect(formatDurationValue({ $numberDecimal: "60000" })).toBe("1.0 min")
+    expect(formatDurationValue({ $numberDouble: "1500.5" })).toBe("1.50 s")
   })
 
   it("keeps negative durations readable and rejects non-numbers", () => {
@@ -50,5 +55,21 @@ describe("template renderer URL validation", () => {
     expect(safeImageSrc("data:image/svg+xml;base64,AAAA")).toBeNull()
     expect(safeImageSrc("javascript:alert(1)")).toBeNull()
     expect(safeImageSrc(null)).toBeNull()
+  })
+})
+
+describe("toDisplayDate", () => {
+  it("parses BSON dates, ISO strings and extended numeric dates", () => {
+    expect(toDisplayDate({ $date: "2026-12-10T12:00:00.000Z" })?.toISOString()).toBe(
+      "2026-12-10T12:00:00.000Z",
+    )
+    expect(toDisplayDate("2026-12-10T12:00:00.000Z")?.toISOString()).toBe(
+      "2026-12-10T12:00:00.000Z",
+    )
+    expect(toDisplayDate({ $date: { $numberLong: "1700000000000" } })?.getTime()).toBe(
+      1700000000000,
+    )
+    expect(toDisplayDate({ $numberDouble: "1700000000000" })?.getTime()).toBe(1700000000000)
+    expect(toDisplayDate("not a date")).toBeNull()
   })
 })

@@ -493,7 +493,10 @@ export function AggregationTab({
         }
         dictionaries={columnPrefs.dictionaries}
         renderers={columnPrefs.renderers}
+        subqueries={columnPrefs.subqueries}
         colors={columnPrefs.colors}
+        connectionId={connectionId}
+        database={sourceDatabase}
       />
 
       <ExplainDialog

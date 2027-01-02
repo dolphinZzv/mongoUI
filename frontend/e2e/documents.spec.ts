@@ -466,3 +466,50 @@ test("shows a large QR code on hover instead of a tiny inline code", async ({ pa
     await page.screenshot({ path: process.env.MONGOUI_QR_SCREENSHOT })
   }
 })
+
+test("renders BSON dates, durations and dictionary labels", async ({ page }) => {
+  const state = readState()
+  const apiBase = `/api/connections/${state.connectionId}/databases/${state.database}/collections/renderer_items`
+  await page.request.post(`${apiBase}/insert`, {
+    data: {
+      documents: [
+        {
+          when: { $date: "2026-12-10T12:00:00.000Z" },
+          took: { $numberDouble: "1500.5" },
+          code: { $oid: "66f1a1b2c3d4e5f60718293a" },
+        },
+      ],
+    },
+  })
+  const key = `mongoui-columns:${state.connectionId}:${state.database}:renderer_items`
+  await page.evaluate(
+    ({ key }) => {
+      localStorage.setItem(
+        key,
+        JSON.stringify({
+          order: [],
+          hidden: [],
+          widths: {},
+          pinned: ["_id"],
+          pinnedRight: [],
+          dictionaries: {
+            code: [{ value: "66f1a1b2c3d4e5f60718293a", label: "Known code" }],
+          },
+          renderers: { when: "date", took: "duration", code: "dictionary" },
+          subqueries: {},
+          colors: {},
+        }),
+      )
+    },
+    { key },
+  )
+  await page.goto(collectionPath(state, "renderer_items"))
+  await page.locator('th[data-column="when"]').waitFor({ timeout: 60_000 })
+  const row = page.locator('tbody tr[data-row-index="0"]')
+  await expect(row.locator('td[data-column="when"]')).toContainText("2026")
+  await expect(row.locator('td[data-column="took"]')).toHaveText("1.50 s")
+  await expect(row.locator('td[data-column="code"]')).toHaveText("Known code")
+  if (process.env.MONGOUI_RENDERERS_SCREENSHOT) {
+    await page.screenshot({ path: process.env.MONGOUI_RENDERERS_SCREENSHOT })
+  }
+})

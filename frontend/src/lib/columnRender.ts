@@ -34,7 +34,13 @@ export function toDisplayDate(value: unknown): Date | null {
         : value && typeof value === "object"
           ? numberFromExtendedJSON(value as Record<string, unknown>)
           : Number.NaN
-  if (!Number.isFinite(numeric)) return null
+  if (!Number.isFinite(numeric)) {
+    if (typeof value === "string" && value.trim() !== "") {
+      const parsed = new Date(value)
+      return Number.isNaN(parsed.getTime()) ? null : parsed
+    }
+    return null
+  }
 
   // Unix timestamps are normally 10 digits (seconds) or 13 digits
   // (milliseconds); older millisecond dates still exceed 1e11.
@@ -44,7 +50,7 @@ export function toDisplayDate(value: unknown): Date | null {
 }
 
 function numberFromExtendedJSON(record: Record<string, unknown>): number {
-  for (const key of ["$numberLong", "$numberInt", "$numberDecimal"]) {
+  for (const key of ["$numberLong", "$numberInt", "$numberDouble", "$numberDecimal"]) {
     const raw = record[key]
     if (typeof raw === "number") return raw
     if (typeof raw === "string" && raw.trim() !== "") {

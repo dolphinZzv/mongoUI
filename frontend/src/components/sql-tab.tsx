@@ -361,7 +361,10 @@ export function SqlTab({ connectionId, database, collection, modeSwitch }: SqlTa
         }
         dictionaries={columnPrefs.dictionaries}
         renderers={columnPrefs.renderers}
+        subqueries={columnPrefs.subqueries}
         colors={columnPrefs.colors}
+        connectionId={connectionId}
+        database={database}
       />
     </div>
   )

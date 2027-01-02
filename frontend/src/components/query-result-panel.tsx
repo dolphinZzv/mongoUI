@@ -32,6 +32,7 @@ import type {
   ColumnColorRules,
   ColumnDictionaries,
   ColumnRenderers,
+  ColumnSubqueries,
 } from "@/lib/columnPrefs"
 import { useI18n } from "@/lib/i18n"
 import { formatBytes, jsonSizeBytes } from "@/lib/mongo"
@@ -64,7 +65,10 @@ interface QueryResultPanelProps {
   }
   dictionaries?: ColumnDictionaries
   renderers?: ColumnRenderers
+  subqueries?: ColumnSubqueries
   colors?: ColumnColorRules
+  connectionId?: string
+  database?: string
 }
 
 /**
@@ -88,7 +92,10 @@ export function QueryResultPanel({
   pagination,
   dictionaries,
   renderers,
+  subqueries,
   colors,
+  connectionId,
+  database,
 }: QueryResultPanelProps) {
   const { t } = useI18n()
   const [selected, setSelected] = React.useState<Set<number>>(new Set())
@@ -262,7 +269,10 @@ export function QueryResultPanel({
           onSelectedChange={setSelected}
           dictionaries={dictionaries}
           renderers={renderers}
+          subqueries={subqueries}
           colors={colors}
+          connectionId={connectionId}
+          database={database}
         />
       ) : (
         <div className="scrollbar-thin min-h-0 flex-1 overflow-auto p-3">

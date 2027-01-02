@@ -40,6 +40,7 @@ import {
   type ColumnDictionaries,
   type ColumnDropPosition,
   type ColumnRenderers,
+  type ColumnSubqueries,
 } from "@/lib/columnPrefs"
 import type { MongoDocument } from "@/lib/types"
 import {
@@ -86,7 +87,10 @@ interface ResultTableProps {
   /** Optional raw-value → display-label mappings from the collection prefs. */
   dictionaries?: ColumnDictionaries
   renderers?: ColumnRenderers
+  subqueries?: ColumnSubqueries
   colors?: ColumnColorRules
+  connectionId?: string
+  database?: string
 }
 
 /**
@@ -106,7 +110,10 @@ export function ResultTable({
   onSelectedChange,
   dictionaries,
   renderers,
+  subqueries,
   colors,
+  connectionId,
+  database,
 }: ResultTableProps) {
   const { t } = useI18n()
   const progressive = useProgressiveRows(documents.length)
@@ -456,6 +463,9 @@ export function ResultTable({
                         value={value}
                         colorStyle={columnColorStyle(colorRule, "text")}
                         dictionary={dictionaries?.[column]}
+                        subquery={subqueries?.[column]}
+                        connectionId={connectionId}
+                        database={database}
                         renderer={columnRenderMode(renderers, dictionaries, column)}
                         onExpand={() => setValuePreview({ column, value })}
                       />

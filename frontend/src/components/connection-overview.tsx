@@ -20,7 +20,10 @@ import { api } from "@/lib/api"
 import { useI18n } from "@/lib/i18n"
 import { formatBytes } from "@/lib/mongo"
 import type { SavedChartView } from "@/lib/chart"
-import type { Connection, DatabaseInfo, Selection } from "@/lib/types"
+import type { Connection, DatabaseInfo, MongoDocument, Selection } from "@/lib/types"
+
+const EMPTY_DOCUMENTS: MongoDocument[] = []
+const EMPTY_COLUMNS: string[] = []
 
 interface ConnectionOverviewProps {
   connection: Connection
@@ -56,7 +59,7 @@ export function ConnectionOverview({ connection, onOpenChart }: ConnectionOvervi
   const [loading, setLoading] = React.useState(false)
   const [error, setError] = React.useState<string | null>(null)
   const [pinnedCharts, setPinnedCharts] = React.useState<
-    { scope: string; view: SavedChartView }[]
+    { scope: string; view: SavedChartView; filter: unknown }[]
   >([])
 
   const load = React.useCallback(async () => {
@@ -78,7 +81,17 @@ export function ConnectionOverview({ connection, onOpenChart }: ConnectionOvervi
       setServer(serverResult)
       setPinnedCharts(
         Object.entries(chartResult.scopes ?? {}).flatMap(([scope, views]) =>
-          views.filter((view) => view.pinned).map((view) => ({ scope, view })),
+          views
+            .filter((view) => view.pinned)
+            .map((view) => {
+              let filter: unknown = {}
+              try {
+                filter = JSON.parse(view.filter || "{}")
+              } catch {
+                filter = {}
+              }
+              return { scope, view, filter }
+            }),
         ),
       )
     } catch (err) {
@@ -158,15 +171,9 @@ export function ConnectionOverview({ connection, onOpenChart }: ConnectionOvervi
                 {t("overview.pinnedCharts")}
               </h2>
               <div className="grid gap-3 lg:grid-cols-2">
-                {pinnedCharts.map(({ scope, view }) => {
+                {pinnedCharts.map(({ scope, view, filter }) => {
                   const [connectionId, database, collection] = scope.split("::")
                   if (!database || !collection) return null
-                  let filter: unknown = {}
-                  try {
-                    filter = JSON.parse(view.filter || "{}")
-                  } catch {
-                    filter = {}
-                  }
                   return (
                     <div key={`${scope}-${view.id}`} className="rounded-lg border p-2">
                       <div className="mb-1 flex items-center gap-2 px-1">
@@ -195,8 +202,8 @@ export function ConnectionOverview({ connection, onOpenChart }: ConnectionOvervi
                       </div>
                       <ChartView
                         compact
-                        documents={[]}
-                        columns={[]}
+                        documents={EMPTY_DOCUMENTS}
+                        columns={EMPTY_COLUMNS}
                         connectionId={connectionId}
                         database={database}
                         collection={collection}

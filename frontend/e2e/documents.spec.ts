@@ -421,7 +421,11 @@ test("downloads a streaming JSON export", async ({ page }) => {
 test("shows a large QR code on hover instead of a tiny inline code", async ({ page }) => {
   const apiBase = `/api/connections/${state.connectionId}/databases/${state.database}/collections/qr_items`
   await page.request.post(`${apiBase}/insert`, {
-    data: { documents: [{ code: "https://example.com/qr-hover" }] },
+    data: {
+      documents: [
+        { code: "https://example.com/qr-hover", ref: { $oid: "66f1a1b2c3d4e5f60718293a" } },
+      ],
+    },
   })
   const key = `mongoui-columns:${state.connectionId}:${state.database}:qr_items`
   await page.evaluate(
@@ -434,7 +438,7 @@ test("shows a large QR code on hover instead of a tiny inline code", async ({ pa
           widths: {},
           pinned: ["_id"],
           dictionaries: {},
-          renderers: { code: "qrcode" },
+          renderers: { code: "qrcode", ref: "qrcode" },
           colors: {},
         }),
       )
@@ -450,4 +454,15 @@ test("shows a large QR code on hover instead of a tiny inline code", async ({ pa
   await expect(popoverSvg).toBeVisible()
   const box = await popoverSvg.boundingBox()
   expect(box?.width ?? 0).toBeGreaterThanOrEqual(180)
+
+  // Extended JSON values such as ObjectId must also render a hover QR code.
+  const refTrigger = page.locator('td[data-column="ref"] [data-qr-trigger]').first()
+  await expect(refTrigger).toBeVisible()
+  await page.keyboard.press("Escape")
+  await expect(popoverSvg).toBeHidden()
+  await refTrigger.hover()
+  await expect(popoverSvg).toBeVisible()
+  if (process.env.MONGOUI_QR_SCREENSHOT) {
+    await page.screenshot({ path: process.env.MONGOUI_QR_SCREENSHOT })
+  }
 })

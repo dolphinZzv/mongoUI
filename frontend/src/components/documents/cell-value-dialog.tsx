@@ -236,7 +236,8 @@ export function CellValueDialog({
 
   const linkHref = renderer === "link" ? safeLinkHref(value) : null
   const imageSrc = renderer === "image" ? safeImageSrc(value) : null
-  const qr = renderer === "qrcode" ? qrCodeData(value) : null
+  const qrValue = value === null || value === undefined ? "" : formatValue(value)
+  const qr = renderer === "qrcode" ? qrCodeData(qrValue) : null
   const htmlContent =
     renderer === "html" && typeof value === "string" ? sanitizeHtml(value) : ""
   const structured = isContainer(value)
@@ -251,7 +252,7 @@ export function CellValueDialog({
   )
 
   const downloadQr = () => {
-    const markup = qrSvgMarkup(value)
+    const markup = qrSvgMarkup(qrValue)
     if (!markup) return
     const safeName = column.replace(/[^a-zA-Z0-9._-]+/g, "_") || "qr"
     downloadText(`${safeName}.svg`, markup, "image/svg+xml")

@@ -105,6 +105,7 @@ const dict: Record<string, string> = {
   "docs.render.link": "Link",
   "docs.render.image": "Image",
   "docs.render.html": "HTML",
+  "docs.render.qrcodeUnavailable": "Value is empty or exceeds 1500 bytes; QR code unavailable",
   "docs.render.qrcode": "QR code",
   "docs.render.subquery": "Subquery…",
   "docs.selectColumn": "Select column",

@@ -406,8 +406,11 @@ export function CellValue({
     [renderer, value],
   )
   const qr = React.useMemo(
-    () => (renderer === "qrcode" ? qrCodeData(value) : null),
-    [renderer, value],
+    () =>
+      renderer === "qrcode" && value !== null && value !== undefined
+        ? qrCodeData(text)
+        : null,
+    [renderer, text, value],
   )
   const [qrOpen, setQrOpen] = React.useState(false)
   const qrCloseTimerRef = React.useRef<number | null>(null)
@@ -587,6 +590,24 @@ export function CellValue({
         }}
       >
         <span dangerouslySetInnerHTML={{ __html: html }} />
+      </span>
+    )
+  }
+  if (renderer === "qrcode" && !qr && value !== null && value !== undefined) {
+    return (
+      <span
+        data-cell-value
+        className={cn(
+          "block max-w-full truncate font-mono text-xs",
+          classForType(type),
+          expandable &&
+            "cursor-pointer hover:underline hover:decoration-dotted hover:underline-offset-2",
+        )}
+        style={colorStyle}
+        title={t("docs.render.qrcodeUnavailable")}
+        onClick={handleExpand}
+      >
+        {display}
       </span>
     )
   }

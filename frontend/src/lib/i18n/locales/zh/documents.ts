@@ -105,6 +105,7 @@ const dict: Record<string, string> = {
   "docs.render.link": "链接",
   "docs.render.image": "图片",
   "docs.render.html": "HTML",
+  "docs.render.qrcodeUnavailable": "内容为空或超过 1500 字节，无法生成二维码",
   "docs.render.qrcode": "二维码",
   "docs.render.subquery": "子查询…",
   "docs.selectColumn": "选择列",

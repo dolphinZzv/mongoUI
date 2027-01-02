@@ -42,6 +42,7 @@ bash scripts/build.sh            # production front-end + embedded Go binary
 make test-unit                   # Go unit (no Mongo) + frontend typecheck/unit
 make test-e2e-smoke              # critical @smoke Playwright tests
 make test-e2e                    # full Playwright E2E suite
+make docs-screenshots            # regenerate README screenshots (real UI + LongCat)
 make seed MONGO=...              # seed local demo data
 ```
 
@@ -145,8 +146,11 @@ assertions.
   - `LONGCAT_MODEL=LongCat-2.6-Flash-Preview`
   - `LONGCAT_API_KEY=<your key>`
 - Use the real LongCat provider for docs/README AI screenshots rather than a fake
-  AI server; pass the values through environment variables to local scripts and
-  CI secrets (for GitHub Actions, add `LONGCAT_API_KEY` as a repository secret).
+  AI server; `make docs-screenshots` loads the gitignored `.env`, starts an
+  isolated temporary MongoDB when available, and writes `docs/*.png` from the
+  production UI. The `README screenshots` GitHub Action runs the same script and
+  commits refreshed docs images automatically (add `LONGCAT_API_KEY` as a
+  repository secret and, on protected branches, `RELEASE_TOKEN` if needed).
   Do not echo, log or paste key values into commits, PR descriptions or issues.
 - Other contributors can follow the same `.env` workflow for any provider
   credentials they need locally; keep `.env.example` updated with empty

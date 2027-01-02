@@ -1014,7 +1014,8 @@ export function AgentChatDock({ contextLabel, routeContext }: AgentChatDockProps
       data-agent-dock
       style={position ? { left: position.x, top: position.y } : undefined}
       className={cn(
-        "bg-popover text-popover-foreground pointer-events-auto fixed z-40 flex w-[min(760px,calc(100vw-1.5rem))] flex-col rounded-xl border shadow-xl",
+        "bg-popover text-popover-foreground pointer-events-auto fixed z-40 flex w-[min(760px,calc(100vw-1.5rem))] flex-col border shadow-xl",
+        open ? "rounded-xl" : "rounded-full",
         position
           ? ""
           : cn(

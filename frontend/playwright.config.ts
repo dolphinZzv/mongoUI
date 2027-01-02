@@ -5,13 +5,16 @@ const uiPort = 5285
 const dataDir = "/tmp/mongoui-e2e-playwright"
 const chromiumExecutable = process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH
 const workerCount = Math.max(1, Number(process.env.MONGOUI_E2E_WORKERS || "2"))
+const docsMode = process.env.MONGOUI_DOCS_SCREENSHOTS === "1"
 
 export default defineConfig({
   testDir: "./e2e",
   // Files run in parallel workers against isolated per-worker databases; tests
   // inside one file stay sequential because they share seeded/mutated state.
   fullyParallel: false,
-  workers: workerCount,
+  workers: docsMode ? 1 : workerCount,
+  // Screenshot-generation specs are only run by `make docs-screenshots`.
+  grepInvert: docsMode ? undefined : /@docs/,
   timeout: 120_000,
   expect: { timeout: 20_000 },
   reporter: process.env.CI
